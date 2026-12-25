@@ -122,6 +122,16 @@ Marketing final: ## Özet (kullanıcıya teslim)
 - **Allowlist kapıyı atlar**: `fleet.config.json`'da "marketing → design" gibi kalıcı izin. Kapı
   güvenliğini zayıflatır; kullanıcının isteyip istemediği açık değil.
 
+## Terminal session'ları (TASK-730)
+
+`FLEET_TERMINAL=1 pnpm bridge` (ya da `fleet.config.json → "terminal": {"enabled": true}`): bridge
+`~/.claude/projects` altını salt okur ve son 24 saatin terminal session'larını ve subagent'larını
+`source: 'terminal'` olarak yayınlar. **Varsayılan kapalı.** Yalnız izinli alanlar çıkar
+(`server/transcript.ts`, `server/terminal.ts`); komutlar reddedilir. Ayarlar: `windowHours`,
+`maxSessions`, `staleMinutes`, `projects` (proje adı → ada); agent → ada kuralları
+`src/content/terminal.ts`. Bridge yalnız 127.0.0.1'i dinler; origin kontrolü **yok** (tarayıcıda
+açık herhangi bir sayfa feed'i okuyabilir).
+
 ## Dizin yapısı — ada = kendi başına bir Claude Code projesi
 
 Claude Code `CLAUDE.md`'yi cwd'den yukarı doğru hepsini yükler, `.claude/agents` ve `.claude/skills`'i
