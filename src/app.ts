@@ -990,8 +990,10 @@ export async function boot(): Promise<void> {
         const preset = findShot(params.shot);
         if (preset?.fleetList) {
           if (preset.fleetQuery) dk.inspector.setQuery(preset.fleetQuery);
-          const island = preset.fleetList === 'fleet' ? null : preset.fleetList;
-          dk.inspector.open({ kind: 'list', island });
+          const l = preset.fleetList;
+          dk.inspector.open(
+            l === 'inbox' ? { kind: 'inbox' } : { kind: 'list', island: l === 'fleet' ? null : l },
+          );
         }
         if (preset?.fleetOpen) {
           const id =

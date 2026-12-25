@@ -2,7 +2,7 @@ import { DESK } from '../content/desk.ts';
 import { ADMIN, FLEET_CARD } from '../content/fleet.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import type { KbApi } from '../fleet/kb.ts';
-import { pendingGates } from '../fleet/rows.ts';
+import { waitingItems } from '../fleet/inbox.ts';
 import type { ThemeId } from '../world/types.ts';
 import { coveredBoxes, deskLayout, type Box, type DeskLayout } from './desk-layout.ts';
 import { createInspector, type Inspector } from './inspector.ts';
@@ -104,7 +104,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
       o.onFly(t);
     },
     onFleet: (byKey) => inspector.open({ kind: 'list', island: null }, byKey),
-    onWaiting: (byKey) => inspector.nextWaiting(byKey),
+    onWaiting: (byKey) => inspector.open({ kind: 'inbox' }, byKey),
     onOlder: () => inspector.showBoard('sessionlar'),
     onNew(t) {
       inspector.open({ kind: 'draft', island: t });
@@ -129,7 +129,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     o.onLayout(layout);
   }
   const state = (): void => {
-    const n = pendingGates(store).length;
+    const n = waitingItems(store).length;
     const wide = inspector.mode === 'wide';
     if (n === waiting && wide === board) return;
     waiting = n;

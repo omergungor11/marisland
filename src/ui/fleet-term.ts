@@ -1,31 +1,41 @@
-import { FLEET_GATE as G, FLEET_PANEL as P, FLEET_TERM as T } from '../content/fleet.ts';
+import { FLEET_TERM as T } from '../content/fleet.ts';
+import { PORTRAIT } from '../content/fleet-portrait.ts';
+import { SESSION_VIEW as V, TERMINAL_VIEW as X, WORK_STATE as W } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
-import { isLive, type FleetLine, type FleetSession } from '../fleet/protocol.ts';
+import { boxKey, boxState, createDrafts } from '../fleet/composer.ts';
+import { filesWritten, shortPath, tailFrom, type LogBlock } from '../fleet/log.ts';
+import type { FleetSession } from '../fleet/protocol.ts';
+import { sessionDuration, terminalMark } from '../fleet/rows.ts';
+import { relTime } from '../fleet/sessions.ts';
 import {
-  chainOf,
-  linePlan,
-  lineView,
-  pendingGates,
-  sessionDuration,
-  statusGlyph,
-  tailFrom,
-  type ChainNode,
-} from '../fleet/rows.ts';
+  chainLinks,
+  nowView,
+  subagentsOf,
+  type ChainLinks,
+  type NowView,
+} from '../fleet/session-view.ts';
+import { isTerminal, stateGlyph, workState } from '../fleet/state.ts';
 import type { ThemeId } from '../world/types.ts';
-import { PORTRAIT } from '../content/fleet-portrait.ts';
 import { putPortrait, sessionLook } from './bot-portrait.ts';
+import { put, setHtml } from './dom.ts';
+import { escHtml as esc } from './md.ts';
+import { createSessionLog } from './session-log.ts';
 
 /**
- * Session view of the inspector (M41, TASK-569; `styles.ts` `.mar-fterm`). Plain DOM, line nodes
- * appended / dropped by seq (`linePlan`), never rebuilt on a feed line. Back, close and Esc belong
- * to the inspector (`ui/inspector.ts`).
+ * Session view of the inspector (M41, TASK-721; look in `session-styles.ts`). Top to bottom it
+ * answers what the user asks when opening a session:
  *
- *   header — status dot, title, "agent · 12 dk · 3 tur · $0.42"; M42: "İstek: … · 3
- *            session" and the chain strip (island discs in tree order, a click opens that one)
- *   body   — lines by kind; autoscroll unless scrolled up, then a "↓ yeni satırlar" pill
- *   footer — prompt (Enter sends, Shift+Enter newline) → `send` on a finished session,
- *            disabled "çalışıyor…" + Stop while live; draft mode ("Bu adada yeni session") → `start`
+ *   title    — portrait, title, "agent · model · sen başlattın" (or a button to the parent)
+ *   now      — state in words, the running call or the result, whether it waits for the user
+ *   facts    — how long, how many turns, how much
+ *   chain    — what it handed on, one button each (the inspector's Back returns)
+ *   output   — files it wrote (a click lists them)
+ *   log      — `session-log.ts`
+ *   prompt   — always takes text; `fleet/composer.ts` says when it can go out and keeps the drafts
+ *
+ * A terminal session (D-207) has neither log nor prompt: the read-only facts and its subagents.
+ * Back, close and Esc belong to the inspector (`ui/inspector.ts`).
  */
 export interface FleetTerm {
   el: HTMLElement;
@@ -42,295 +52,316 @@ export interface FleetTerm {
 export interface FleetTermOptions {
   accents: Readonly<Record<ThemeId, string>>;
   islandName(theme: ThemeId): string;
-  /** Island icon markup (chain strip discs, M42). */
+  /** Island icon markup (chain buttons). */
   iconFor(theme: ThemeId): string;
-  /** The view moved to another session by itself (chain strip, a draft's `start`). */
+  /** Minutes east of UTC at `now`. */
+  tzMin(now: number): number;
+  /** A chain button: another session (the inspector keeps this one behind it). */
   onSession(id: string): void;
+  /** The draft on screen became this session. */
+  onStarted(id: string): void;
+  /** A pending hand-off of the chain was clicked. */
+  onGate(gateId: string): void;
   /** Something the user did needs a render now. */
   onChange(): void;
   /** Interactive (not capture): focus the prompt box of a draft. */
   focus: boolean;
 }
 
-const put = (e: HTMLElement, text: string): void => {
-  if (e.textContent !== text) e.textContent = text;
-};
-
 export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTerm {
   const el = document.createElement('div');
   el.className = 'mar-fterm';
   el.innerHTML = `
-    <header class="mar-fterm-head">
-      <span class="mar-fbot mar-fterm-bot"></span>
-      <i class="mar-fdot"></i>
-      <div class="mar-fterm-id"><span class="mar-fterm-title"></span><span class="mar-fterm-meta"></span><span class="mar-fterm-req" hidden><span></span><b></b></span></div>
-      <div class="mar-fchain" hidden></div>
+    <header class="mar-ses-head">
+      <div class="mar-ses-id"><span class="mar-fbot"></span><div><h3></h3><p class="mar-ses-sub"></p></div></div>
+      <div class="mar-ses-now"></div>
+      <p class="mar-ses-facts"></p>
+      <div class="mar-ses-chain" hidden></div>
+      <div class="mar-ses-out" hidden></div>
     </header>
-    <div class="mar-fterm-body"><ol class="mar-fterm-lines"></ol><div class="mar-fterm-note"></div></div>
-    <button class="mar-fterm-pill" type="button" hidden>${T.newLines}</button>
-    <footer class="mar-fterm-foot">
-      <textarea class="mar-fterm-prompt" rows="1" spellcheck="false"></textarea>
+    <div class="mar-ses-term" hidden tabindex="0" role="group" aria-label="${X.badge}"></div>
+    <p class="mar-ses-note" hidden></p>
+    <footer class="mar-ses-foot">
+      <p class="mar-ses-state" role="status" id="mar-ses-state"></p>
+      <textarea class="mar-fterm-prompt" rows="1" spellcheck="false" aria-label="${V.box.label}" aria-describedby="mar-ses-state"></textarea>
       <button class="mar-fterm-go" type="button"></button>
       <button class="mar-fterm-stop" type="button">${T.stop}</button>
     </footer>`;
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
-  const bot = q<HTMLElement>('.mar-fterm-bot');
-  const dot = q<HTMLElement>('.mar-fdot');
-  const titleEl = q<HTMLElement>('.mar-fterm-title');
-  const meta = q<HTMLElement>('.mar-fterm-meta');
-  const reqEl = q<HTMLElement>('.mar-fterm-req');
-  const chainEl = q<HTMLElement>('.mar-fchain');
-  const [reqTitle, reqCount] = reqEl.children as unknown as HTMLElement[];
-  const body = q<HTMLElement>('.mar-fterm-body');
-  const list = q<HTMLOListElement>('.mar-fterm-lines');
-  const note = q<HTMLElement>('.mar-fterm-note');
-  const pill = q<HTMLButtonElement>('.mar-fterm-pill');
+  const bot = q<HTMLElement>('.mar-fbot');
+  const titleEl = q<HTMLElement>('h3');
+  const sub = q<HTMLElement>('.mar-ses-sub');
+  const nowEl = q<HTMLElement>('.mar-ses-now');
+  const facts = q<HTMLElement>('.mar-ses-facts');
+  const chainEl = q<HTMLElement>('.mar-ses-chain');
+  const outEl = q<HTMLElement>('.mar-ses-out');
+  const termEl = q<HTMLElement>('.mar-ses-term');
+  const note = q<HTMLElement>('.mar-ses-note');
+  const foot = q<HTMLElement>('.mar-ses-foot');
+  const stateEl = q<HTMLElement>('.mar-ses-state');
   const prompt = q<HTMLTextAreaElement>('.mar-fterm-prompt');
   const go = q<HTMLButtonElement>('.mar-fterm-go');
   const stopBtn = q<HTMLButtonElement>('.mar-fterm-stop');
-  const foot = q<HTMLElement>('.mar-fterm-foot');
+  const log = createSessionLog(o.onChange);
+  el.insertBefore(log.el, note);
 
   let mode: 'closed' | 'session' | 'draft' = 'closed';
   let sessionId = '';
   let draftIsland: ThemeId | null = null;
-  /** After a draft's `start`: the island and the ids that existed, so the new one is recognisable. */
-  let pending: { island: ThemeId; known: Set<string> } | null = null;
-  let fresh = false;
-  let shown: number[] = [];
-  let hint = '';
+  const drafts = createDrafts();
+  let filesOpen = false;
+  let online = store.connected;
 
-  const lineNode = (l: FleetLine): HTMLLIElement => {
-    const v = lineView(l);
-    const li = document.createElement('li');
-    li.className = 'mar-fl';
-    li.dataset.k = v.kind;
-    if (v.fail) li.dataset.fail = '1';
-    if (v.mark) {
-      const m = document.createElement('span');
-      m.className = 'mar-fl-mark';
-      m.textContent = v.mark;
-      li.appendChild(m);
-    }
-    if (v.tool) {
-      const t = document.createElement('b');
-      t.textContent = v.tool;
-      li.appendChild(t);
-    }
-    li.appendChild(document.createTextNode(v.tool && v.text ? ` ${v.text}` : v.text));
-    return li;
-  };
-
-  const atBottom = (): boolean =>
-    body.scrollHeight - body.scrollTop - body.clientHeight <= T.stickPx;
-  const toBottom = (): void => {
-    list.style.paddingBottom = '';
-    body.scrollTop = body.scrollHeight;
-    // clip the top on a line boundary (TASK-579): pad the list end by the cut line's visible part
-    const top = body.getBoundingClientRect().top;
-    const kids = list.children;
-    let lo = 0;
-    let hi = kids.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (kids[mid].getBoundingClientRect().bottom <= top) lo = mid + 1;
-      else hi = mid;
-    }
-    const r = kids[lo]?.getBoundingClientRect();
-    if (r && r.top < top) {
-      list.style.paddingBottom = `${Math.ceil(r.bottom - top)}px`;
-      body.scrollTop = body.scrollHeight;
-    }
-    pill.hidden = true;
-  };
-
-  const renderLines = (): void => {
-    const lines = store.linesOf(sessionId);
-    const stick = fresh || atBottom();
-    const plan = linePlan(
-      shown,
-      lines.map((l) => l.seq),
-    );
-    let added = 0;
-    if (!plan) {
-      list.replaceChildren(...lines.map(lineNode));
-      added = lines.length;
-    } else {
-      for (let i = 0; i < plan.drop; i++) list.firstElementChild?.remove();
-      for (let i = plan.from; i < lines.length; i++, added++) list.appendChild(lineNode(lines[i]));
-    }
-    shown = lines.map((l) => l.seq);
-    const external = store.sessions.get(sessionId)?.source === 'terminal';
-    put(note, hint || (external ? T.terminalNote : lines.length ? '' : T.noLines));
-    if (stick) toBottom();
-    else if (added) pill.hidden = false;
-    fresh = false;
-  };
-
-  /** Island accent (header rule, glyph) and the button label colour on it. */
+  const key = (): string => boxKey(sessionId, draftIsland);
+  /** Island accent (glyphs, buttons) and the button label colour on it. */
   const accent = (t: ThemeId): void => {
     el.style.setProperty('--acc', o.accents[t]);
     el.style.setProperty('--on-acc', T.onAccent[t]);
   };
+  const disc = (t: ThemeId): string =>
+    `<span class="mar-ses-disc" style="background:${o.accents[t]}">${o.iconFor(t)}</span>`;
+  /** State glyph in the accent of that session's island. */
+  const glyph = (s: FleetSession, gates = 0): string => {
+    const g = stateGlyph(workState(s, gates));
+    return `<i class="mar-fdot" style="--acc:${o.accents[s.island]};color:${g.color}">${g.svg}</i>`;
+  };
+  const gatesOf = (id: string): number => {
+    let n = 0;
+    for (const g of store.gates.values()) if (g.fromSessionId === id && g.status === 'pending') n++;
+    return n;
+  };
 
-  const renderHead = (s: FleetSession | undefined, now: number): void => {
-    if (!s) return;
+  // ---- head -----------------------------------------------------------------------------------
+  const subHtml = (s: FleetSession, links: ChainLinks): string => {
+    const term = isTerminal(s);
+    const who = term && !s.parentId ? (s.projectName ?? X.noProject) : s.agent;
+    const parts = [`<b>${term ? `${terminalMark(12)} ` : ''}${esc(who)}</b>`];
+    if (s.model) parts.push(esc(s.model));
+    const p = links.parent;
+    parts.push(
+      p
+        ? `<button class="mar-ses-parent" type="button" data-k="parent" data-id="${esc(p.id)}" title="${esc(V.parentHint(p.title))}">↰ ${esc(term ? V.subParent : V.parent(THEMES[p.island].displayName))}</button>`
+        : term
+          ? V.origin.terminal
+          : V.origin.you,
+    );
+    return parts.join('<i>·</i>');
+  };
+  const nowHtml = (s: FleetSession, v: NowView, gate?: string): string => {
+    const g = stateGlyph(v.state);
+    const body = v.tool || v.text;
+    const mono = v.tool ? ' mar-ses-mono' : '';
+    return `<div class="mar-ses-l1"><i class="mar-fdot" style="color:${g.color}"${v.state === 'running' ? ' data-s="running"' : ''}>${g.svg}</i><b>${esc(v.head)}</b><span>${esc(v.when)}</span></div>${
+      body
+        ? `<p class="mar-ses-what${mono}">${v.tool ? `<b>${esc(v.tool)}</b> ` : ''}${esc(v.text)}</p>`
+        : ''
+    }${v.wait ? `<p class="mar-ses-wait">${esc(v.wait)}</p>` : ''}${gate ? `<button class="mar-ses-decide" type="button" data-k="decide" data-gate="${esc(gate)}">${V.decide}</button>` : ''}${isTerminal(s) ? `<span class="mar-ses-badge">${terminalMark(11)} ${X.badge}</span>` : ''}`;
+  };
+  const chainHtml = (links: ChainLinks): string => {
+    const chips = links.children.map(({ session: s, gate: g }) => {
+      const t = s?.island ?? g?.toIsland;
+      if (!t) return '';
+      const name = esc(THEMES[t].displayName);
+      return s
+        ? `<button type="button" data-k="${esc(s.id)}" data-id="${esc(s.id)}" title="${esc(s.title)}">${disc(t)}<b>${name}</b>${glyph(s, gatesOf(s.id))}<span>${W.label[workState(s, gatesOf(s.id))]}</span></button>`
+        : `<button class="mar-ses-gate" type="button" data-k="${esc(g?.id ?? '')}" data-gate="${esc(g?.id ?? '')}" title="${esc(g?.prompt ?? '')}">${disc(t)}<b>${name}</b><span>${W.label.approval}</span></button>`;
+    });
+    return `<span class="mar-ses-lbl">${V.children}</span>${chips.join('')}`;
+  };
+  const outHtml = (files: readonly string[], live: boolean): string => {
+    if (!files.length)
+      return `<span class="mar-ses-lbl">${live ? V.output.none : V.output.noneEnded}</span>`;
+    const list = filesOpen
+      ? `<ul>${files.map((f) => `<li title="${esc(f)}">${esc(shortPath(f))}</li>`).join('')}</ul>`
+      : '';
+    return `<button type="button" data-k="files" data-files aria-expanded="${filesOpen}" title="${V.output.hint}"><b>${V.output.files(files.length)}</b><span>${esc(files.map((f) => f.split('/').pop() ?? f).join(', '))}</span></button>${list}`;
+  };
+  const renderHead = (s: FleetSession, blocks: readonly LogBlock[], now: number): void => {
     accent(s.island);
-    if (dot.dataset.s !== s.status) {
-      const g = statusGlyph(s.status);
-      dot.dataset.s = s.status;
-      dot.innerHTML = g.svg;
-      dot.style.color = g.color;
-      dot.title = P.statusLabel[s.status];
-    }
-    dot.hidden = false;
-    // TASK-591: the session's bot; a pending gate of its own makes it ask (`?`)
-    const asks = pendingGates(store).some((g) => g.fromSessionId === s.id);
-    putPortrait(bot, sessionLook(s, asks), PORTRAIT.px.term);
+    const links = chainLinks(store, s.id);
+    const v = nowView(s, links, blocks, now);
+    putPortrait(bot, sessionLook(s, v.state === 'approval'), PORTRAIT.px.term);
     bot.hidden = false;
     put(titleEl, s.title);
-    const parts = [s.agent, sessionDuration(s, now), T.turns(s.turns)];
-    if (s.costUsd !== undefined) parts.push(T.cost(s.costUsd));
-    put(meta, parts.join(' · '));
-    const live = isLive(s);
-    const external = s.source === 'terminal';
-    foot.hidden = external;
-    prompt.disabled = live || external;
-    const gates =
-      s.status === 'waiting'
-        ? pendingGates(store).filter((g) => g.fromSessionId === s.id).length
-        : 0;
-    prompt.placeholder = live
-      ? s.status === 'waiting'
-        ? gates
-          ? T.gateWaiting(gates)
-          : T.waiting
-        : T.running
-      : T.placeholder;
-    put(go, T.send);
-    go.hidden = live;
-    stopBtn.hidden = !live;
-    renderChain(s.id);
+    titleEl.title = s.title;
+    setHtml(sub, subHtml(s, links));
+    const live = v.state !== 'done' && v.state !== 'error' && v.state !== 'stopped';
+    nowEl.hidden = false;
+    nowEl.dataset.w = v.needs ? 'needs' : live ? 'live' : v.state;
+    setHtml(nowEl, nowHtml(s, v, links.children.find((c) => c.gate)?.gate?.id));
+    const term = isTerminal(s);
+    const f = [
+      `${V.facts.time} <b>${esc(sessionDuration(s, now))}</b>`,
+      `${V.facts.turns} <b>${s.turns}</b>`,
+    ];
+    if (s.costUsd !== undefined) f.push(`${V.facts.cost} <b>${esc(T.cost(s.costUsd))}</b>`);
+    facts.hidden = false;
+    setHtml(facts, f.map((x) => `<span>${x}</span>`).join(''));
+    chainEl.hidden = term || links.children.length === 0;
+    if (!chainEl.hidden) {
+      setHtml(chainEl, chainHtml(links));
+      chainEl.title = links.request ? V.request(links.request.title, links.request.count) : '';
+    }
+    outEl.hidden = term || blocks.length === 0;
+    if (!outEl.hidden) setHtml(outEl, outHtml(filesWritten(blocks), live));
   };
 
-  // ---- request line + chain strip (M42) -------------------------------------------------------
-  let chainKey = '';
-  const nodeHtml = (n: ChainNode, current: string): string => {
-    const name = THEMES[n.island].displayName;
-    const acc = o.accents[n.island];
-    let disc: string;
-    if (n.session) {
-      const g = statusGlyph(n.session.status);
-      const on = n.session.id === current ? ' mar-fchain-on' : '';
-      disc = `<button class="mar-fchain-disc${on}" type="button" data-id="${n.session.id.replace(/"/g, '')}" title="${name} · ${P.statusLabel[n.session.status]}" style="background:${acc}">${o.iconFor(n.island)}<i class="mar-fchain-badge" style="color:${g.color.startsWith('var(') ? acc : g.color}">${g.svg}</i></button>`;
-    } else
-      disc = `<span class="mar-fchain-disc mar-fchain-gate" title="${name} · ${G.pending}" style="--acc:${acc};color:${acc}">${o.iconFor(n.island)}</span>`;
-    const kids = n.children.length
-      ? `<div class="mar-fchain-kids">${n.children.map((c) => nodeHtml(c, current)).join('')}</div>`
-      : '';
-    return `<div class="mar-fchain-node">${disc}<span class="mar-fchain-name">${name}</span>${kids}</div>`;
-  };
-  const statusKey = (n: ChainNode): string =>
-    `${n.session ? `${n.session.id}:${n.session.status}` : `g:${n.gate?.id ?? ''}`}(${n.children.map(statusKey).join(',')})`;
-  function renderChain(id: string): void {
-    const c = mode === 'session' ? chainOf(store, id) : null;
-    reqEl.hidden = chainEl.hidden = !c;
-    if (!c) {
-      chainKey = '';
-      return;
-    }
-    put(reqTitle, G.request(c.title));
-    put(reqCount, G.sessions(c.count));
-    const key = `${id}|${c.roots.map(statusKey).join(',')}`;
-    if (key === chainKey) return;
-    chainKey = key;
-    chainEl.innerHTML = `<div class="mar-fchain-tree">${c.roots.map((r) => nodeHtml(r, id)).join('')}</div>`;
-  }
-
-  const render = (now: number): void => {
-    if (mode === 'draft' && pending) {
-      // the bridge answers `start` with a `session` event (no ack): the newest unknown live one there
-      let best: FleetSession | null = null;
-      for (const s of store.sessions.values())
-        if (s.island === pending.island && !pending.known.has(s.id) && isLive(s))
-          if (!best || s.startedAt > best.startedAt) best = s;
-      if (best) {
-        pending = null;
-        api.show(best.id);
-        o.onSession(best.id);
-      }
-    }
-    if (mode === 'session') {
-      renderHead(store.sessions.get(sessionId), now);
-      renderLines();
-    } else if (mode === 'draft' && draftIsland) {
-      foot.hidden = false;
-      accent(draftIsland);
-      dot.hidden = true;
-      bot.hidden = true;
-      renderChain('');
-      put(titleEl, T.newTitle);
-      put(meta, `${THEMES[draftIsland].displayName} · ${o.islandName(draftIsland)}`);
-      prompt.disabled = pending !== null;
-      prompt.placeholder = pending ? T.running : T.newPlaceholder;
-      put(go, T.start);
-      go.hidden = pending !== null;
-      stopBtn.hidden = true;
-      list.replaceChildren();
-      shown = [];
-      put(note, hint || T.newHint);
-    }
+  // ---- terminal session: read-only ------------------------------------------------------------
+  const renderTerminal = (s: FleetSession, now: number): void => {
+    const F = X.facts;
+    const main = !s.parentId;
+    const row = (k: string, v: string): string => `<dt>${k}</dt><dd>${v}</dd>`;
+    const subs = main ? subagentsOf(store, s) : [];
+    const subRow = (x: FleetSession): string =>
+      `<li><button type="button" data-k="${esc(x.id)}" data-id="${esc(x.id)}" title="${esc(x.title)}">${disc(x.island)}<span><b>${esc(x.title)}</b><small>${esc(x.agent)} · ${esc(THEMES[x.island].displayName)}</small></span><span class="mar-ses-substate">${glyph(x)}${W.label[workState(x, 0)]}<small>${esc(sessionDuration(x, now))}</small></span></button></li>`;
+    setHtml(
+      termEl,
+      `<dl>${row(F.project, esc(s.projectName ?? X.noProject))}${row(F.agent, esc(main ? X.main : s.agent))}${row(F.started, esc(relTime(s.startedAt, now, o.tzMin(now))))}</dl>${
+        main
+          ? subs.length
+            ? `<h4>${X.subs(subs.length)}</h4><ul>${subs.map(subRow).join('')}</ul>`
+            : `<h4>${X.noSubs}</h4>`
+          : ''
+      }<p class="mar-ses-ro">${X.note}</p>`,
+    );
   };
 
+  // ---- prompt box -----------------------------------------------------------------------------
   const fit = (): void => {
     prompt.style.height = 'auto';
     prompt.style.height = `${Math.min(T.promptPx[1], Math.max(T.promptPx[0], prompt.scrollHeight))}px`;
   };
+  const load = (): void => {
+    const text = drafts.text(key());
+    if (prompt.value === text) return;
+    prompt.value = text;
+    fit();
+  };
+  const renderBox = (s: FleetSession | null, now: number): boolean => {
+    const b = boxState(s, {
+      text: prompt.value,
+      connected: store.connected,
+      gates: s ? gatesOf(s.id) : 0,
+      sentAt: drafts.sentAt(key()),
+      problem: drafts.problem(key()),
+      now,
+    });
+    if (prompt.placeholder !== b.placeholder) prompt.placeholder = b.placeholder;
+    prompt.readOnly = b.busy;
+    put(stateEl, b.note);
+    stateEl.classList.toggle('mar-ses-warn', b.warn);
+    put(go, s ? T.send : T.start);
+    go.hidden = b.stop;
+    // not `disabled`: a focused button would lose the keyboard when the state changes
+    go.setAttribute('aria-disabled', String(!b.canSend));
+    stopBtn.hidden = !b.stop;
+    return b.canSend;
+  };
+
+  let at = 0;
+  const current = (): FleetSession | null =>
+    mode === 'session' ? (store.sessions.get(sessionId) ?? null) : null;
+  /** Ask for the lines this client lacks (the mock answers at once, the bridge with `lines`). */
+  const tail = (): void => {
+    const s = store.sessions.get(sessionId);
+    if (!s || isTerminal(s)) return;
+    const from = tailFrom(store.linesOf(sessionId), s.lastSeq);
+    if (from !== null) store.send({ type: 'tail', sessionId, from });
+  };
+
+  const render = (now: number): void => {
+    at = now;
+    if (mode === 'closed') return;
+    // back after a lost bridge: fill the gap
+    if (store.connected !== online) {
+      online = store.connected;
+      if (online && mode === 'session') tail();
+    }
+    const started = drafts.settle(store).get(key());
+    if (mode === 'draft' && started) return o.onStarted(started);
+    load();
+    if (mode === 'session') {
+      const s = store.sessions.get(sessionId);
+      if (!s) {
+        // left the store (a terminal session past its window): the last picture stays, named as such
+        foot.hidden = true;
+        note.hidden = false;
+        return put(note, V.gone);
+      }
+      const term = isTerminal(s);
+      el.classList.toggle('mar-ses-ext', term);
+      log.el.hidden = foot.hidden = term;
+      termEl.hidden = !term;
+      renderBox(s, now);
+      const w = workState(s, 0);
+      const lines = term ? [] : store.linesOf(sessionId);
+      const blocks = log.render(lines, {
+        live: w === 'running' || w === 'queued',
+        tzMin: o.tzMin(now),
+      });
+      renderHead(s, blocks, now);
+      if (term) renderTerminal(s, now);
+      note.hidden = term || lines.length > 0;
+      put(note, T.noLines);
+    } else if (draftIsland) {
+      accent(draftIsland);
+      el.classList.remove('mar-ses-ext');
+      foot.hidden = false;
+      bot.hidden = nowEl.hidden = facts.hidden = chainEl.hidden = outEl.hidden = true;
+      termEl.hidden = log.el.hidden = true;
+      put(titleEl, T.newTitle);
+      titleEl.title = '';
+      setHtml(
+        sub,
+        `<b>${THEMES[draftIsland].displayName}</b><i>·</i>${esc(o.islandName(draftIsland))}`,
+      );
+      note.hidden = false;
+      put(note, T.newHint);
+      renderBox(null, now);
+    }
+  };
+
+  // ---- events ---------------------------------------------------------------------------------
   const submit = (): void => {
-    const text = prompt.value.trim();
-    if (!text || prompt.disabled) return;
-    let ok = false;
-    if (mode === 'session') ok = store.send({ type: 'send', sessionId, prompt: text });
-    else if (mode === 'draft' && draftIsland) {
-      const known = new Set(store.sessions.keys());
-      pending = { island: draftIsland, known };
-      ok = store.send({ type: 'start', island: draftIsland, prompt: text });
-      if (!ok) pending = null;
-    }
-    hint = ok ? '' : T.offline;
-    if (ok) {
-      prompt.value = '';
-      fit();
-    }
-    o.onChange();
+    if (renderBox(current(), at)) {
+      drafts.submit(store, mode === 'session' ? sessionId : '', draftIsland, at);
+      o.onChange();
+    } else if (prompt.value.trim()) stateEl.classList.add('mar-ses-warn');
   };
   const onKey = (e: KeyboardEvent): void => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-      e.preventDefault();
-      submit();
-    }
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    // a held Enter must not send the next prompt
+    if (!e.repeat) submit();
+  };
+  const onInput = (): void => {
+    drafts.set(key(), prompt.value);
+    fit();
+    renderBox(current(), at);
   };
   const onStop = (): void => {
-    hint = store.send({ type: 'stop', sessionId }) ? '' : T.offline;
+    drafts.stop(store, sessionId);
     o.onChange();
   };
-  const onScroll = (): void => {
-    if (!pill.hidden && atBottom()) pill.hidden = true;
+  const onHead = (e: MouseEvent): void => {
+    const b = (e.target as Element).closest<HTMLElement>('button');
+    if (!b) return;
+    const { id, gate, files } = b.dataset;
+    if (files !== undefined) {
+      filesOpen = !filesOpen;
+      o.onChange();
+    } else if (gate) o.onGate(gate);
+    else if (id && id !== sessionId && store.sessions.has(id)) o.onSession(id);
   };
-  const onChain = (e: MouseEvent): void => {
-    const id = (e.target as Element).closest<HTMLElement>('.mar-fchain-disc[data-id]')?.dataset.id;
-    if (!id || id === sessionId || !store.sessions.has(id)) return;
-    api.show(id);
-    o.onSession(id);
-  };
-  chainEl.addEventListener('click', onChain);
+  const head = q<HTMLElement>('.mar-ses-head');
+  head.addEventListener('click', onHead);
+  termEl.addEventListener('click', onHead);
   go.addEventListener('click', submit);
   stopBtn.addEventListener('click', onStop);
-  pill.addEventListener('click', toBottom);
   prompt.addEventListener('keydown', onKey);
-  prompt.addEventListener('input', fit);
-  body.addEventListener('scroll', onScroll, { passive: true });
+  prompt.addEventListener('input', onInput);
 
-  const api: FleetTerm = {
+  return {
     el,
     get sessionId() {
       return mode === 'session' ? sessionId : '';
@@ -340,45 +371,35 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       mode = 'session';
       sessionId = id;
       draftIsland = null;
-      pending = null;
-      hint = '';
-      shown = [];
-      list.replaceChildren();
-      pill.hidden = true;
-      prompt.value = '';
-      fit();
-      fresh = true;
-      // replay what this client has not seen (the mock answers at once, the bridge with `lines`)
-      store.send({ type: 'tail', sessionId: id, from: tailFrom(store.linesOf(id)) });
+      filesOpen = false;
+      log.reset();
+      load();
+      online = store.connected;
+      tail();
     },
     draft(island) {
       mode = 'draft';
       sessionId = '';
       draftIsland = island;
-      pending = null;
-      hint = '';
-      prompt.value = '';
-      fit();
-      prompt.disabled = false; // left by the last session; a disabled box refuses the focus
+      foot.hidden = false; // hidden by a terminal session; a hidden box refuses the focus
+      load();
       if (o.focus) prompt.focus({ preventScroll: true });
     },
     close() {
       if (mode === 'closed') return;
       mode = 'closed';
-      pending = null;
       prompt.blur();
     },
     render,
     dispose() {
+      head.removeEventListener('click', onHead);
+      termEl.removeEventListener('click', onHead);
       go.removeEventListener('click', submit);
       stopBtn.removeEventListener('click', onStop);
-      pill.removeEventListener('click', toBottom);
       prompt.removeEventListener('keydown', onKey);
-      prompt.removeEventListener('input', fit);
-      body.removeEventListener('scroll', onScroll);
-      chainEl.removeEventListener('click', onChain);
+      prompt.removeEventListener('input', onInput);
+      log.dispose();
       el.remove();
     },
   };
-  return api;
 }

@@ -11,10 +11,8 @@ import {
   isLive,
   type FleetGate,
   type FleetIsland,
-  type FleetLine,
   type FleetRequest,
   type FleetSession,
-  type LineKind,
   type SessionStatus,
 } from './protocol.ts';
 
@@ -40,9 +38,13 @@ export interface PanelRows {
   more: number;
 }
 
+/** A terminal session waiting for its user has nothing running: it stands behind the working ones. */
+const resting = (s: FleetSession): number =>
+  Number(s.source === 'terminal' && s.status === 'waiting');
+
 /**
- * The island's rows: live first (newest start on top, so the feed does not reshuffle them), then
- * the rest by `updatedAt` desc; capped at `cap`.
+ * The island's rows: live first (newest start on top, so the feed does not reshuffle them; idle
+ * terminal sessions last), then the rest by `updatedAt` desc; capped at `cap`.
  */
 export function panelRows(
   sessions: Iterable<FleetSession>,
@@ -52,7 +54,9 @@ export function panelRows(
   const live: FleetSession[] = [];
   const rest: FleetSession[] = [];
   for (const s of sessions) if (s.island === island) (isLive(s) ? live : rest).push(s);
-  live.sort((a, b) => b.startedAt - a.startedAt || (a.id < b.id ? -1 : 1));
+  live.sort(
+    (a, b) => resting(a) - resting(b) || b.startedAt - a.startedAt || (a.id < b.id ? -1 : 1),
+  );
   rest.sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1));
   const all = live.concat(rest);
   return { rows: all.slice(0, cap), live: live.length, more: Math.max(0, all.length - cap) };
@@ -72,7 +76,20 @@ const GLYPH_SVG: Readonly<Record<StatusGlyph, (w: number) => string>> = {
   square: () => '<rect x="2.6" y="2.6" width="6.8" height="6.8" rx="1.6" fill="currentColor"/>',
   dashed: (w) =>
     `<circle cx="6" cy="6" r="4.4" fill="none" stroke="currentColor" stroke-width="${w * 0.75}" stroke-dasharray="2.3 1.8"/>`,
+  ask: (w) =>
+    `<path d="M3.4 4.1C3.4 1.2 8.6 1.2 8.6 4.2C8.6 6 6 6 6 7.6" fill="none" stroke="currentColor" stroke-width="${w * 0.9}" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="10.4" r="1.25" fill="currentColor"/>`,
+  pause: () =>
+    '<rect x="2.6" y="2.2" width="2.5" height="7.6" rx="1" fill="currentColor"/><rect x="6.9" y="2.2" width="2.5" height="7.6" rx="1" fill="currentColor"/>',
+  link: (w) =>
+    `<circle cx="4" cy="6" r="2.9" fill="none" stroke="currentColor" stroke-width="${w * 0.7}"/><circle cx="8" cy="6" r="2.9" fill="none" stroke="currentColor" stroke-width="${w * 0.7}"/>`,
 };
+
+export const glyphSvg = (glyph: StatusGlyph, px: number): string =>
+  `<svg width="${px}" height="${px}" viewBox="0 0 12 12" aria-hidden="true">${GLYPH_SVG[glyph](S.stroke)}</svg>`;
+
+/** The mark of a terminal session: a prompt in a window. */
+export const terminalMark = (px: number): string =>
+  `<svg class="mar-term-mark" width="${px}" height="${px}" viewBox="0 0 12 12" aria-hidden="true"><rect x=".6" y="1.2" width="10.8" height="9.6" rx="2.2" fill="currentColor"/><path d="M3 4.2l1.9 1.8L3 7.8M6.3 8h2.6" fill="none" stroke="#FFF8EC" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 /** Status glyph: its kind, colour (`var(--acc)` for the accent) and inline SVG markup. */
 export function statusGlyph(status: SessionStatus): {
@@ -81,11 +98,10 @@ export function statusGlyph(status: SessionStatus): {
   svg: string;
 } {
   const glyph = S.glyph[status];
-  const px = S.sizePx;
   return {
     glyph,
     color: S.color[status] || 'var(--acc)',
-    svg: `<svg width="${px}" height="${px}" viewBox="0 0 12 12" aria-hidden="true">${GLYPH_SVG[glyph](S.stroke)}</svg>`,
+    svg: glyphSvg(glyph, S.sizePx),
   };
 }
 
@@ -120,7 +136,16 @@ export function matchesQuery(s: FleetSession, islandLabel: string, query: string
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const hay = fold(
-    [s.title, s.agent, s.island, islandLabel, P.statusLabel[s.status], s.status].join(' '),
+    [
+      s.title,
+      s.agent,
+      s.island,
+      islandLabel,
+      P.statusLabel[s.status],
+      s.status,
+      s.source ?? '',
+      s.projectName ?? '',
+    ].join(' '),
   );
   return words.every((w) => hay.includes(w));
 }
@@ -152,36 +177,6 @@ export function fleetBlocks(
 
 // ---- terminal view (M41) ---------------------------------------------------------------------
 
-export interface LineView {
-  kind: LineKind;
-  /** Leading mark ("▸", "↳", …; '' for assistant text). */
-  mark: string;
-  /** Tool name shown bold after the mark (tool_use only). */
-  tool: string;
-  text: string;
-  /** Result bar of a failed run. */
-  fail: boolean;
-}
-
-/** How a reduced line reads in the terminal: `tool_use` "Bash pnpm test" → ▸ **Bash** pnpm test. */
-export function lineView(l: FleetLine): LineView {
-  const v: LineView = { kind: l.kind, mark: T.marks[l.kind], tool: '', text: l.text, fail: false };
-  if (l.kind === 'tool_use') {
-    const tool = l.tool ?? l.text.split(' ')[0];
-    v.tool = tool;
-    v.text = l.text.startsWith(tool) ? l.text.slice(tool.length).trimStart() : l.text;
-  } else if (l.kind === 'tool_result') {
-    v.text = l.text.split('\n')[0];
-  } else if (l.kind === 'result') {
-    v.text = resultBar(l.text);
-    if (!l.text.startsWith('done')) {
-      v.mark = T.failMark;
-      v.fail = true;
-    }
-  }
-  return v;
-}
-
 /** "13 sn", "59 dk", "1 sa 5 dk", "2 sa" (run time of a result bar, TASK-579). */
 export function formatRunTime(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -212,31 +207,6 @@ export function resultBar(text: string): string {
 /** Esc in the terminal (TASK-579): the focused prompt blurs first, the next Esc closes the view. */
 export const termEscape = (promptFocused: boolean): 'blur' | 'close' =>
   promptFocused ? 'blur' : 'close';
-
-/**
- * `tail.from` when a terminal opens: `linesOf(id).length` if the store holds the session's lines
- * dense from 0, else 0 (joined mid-run or capped: replay all, the store dedupes by seq).
- */
-export function tailFrom(lines: readonly Pick<FleetLine, 'seq'>[]): number {
-  const n = lines.length;
-  return n && lines[0].seq === 0 && lines[n - 1].seq === n - 1 ? n : 0;
-}
-
-/**
- * Terminal body update: `drop` lines off the top (the store capped them), then append
- * `next[from..]`; null when the shown lines are not a prefix of the store's (rebuild).
- */
-export function linePlan(
-  shown: readonly number[],
-  next: readonly number[],
-): { drop: number; from: number } | null {
-  let drop = 0;
-  while (drop < shown.length && (next.length === 0 || shown[drop] < next[0])) drop++;
-  const keep = shown.length - drop;
-  if (keep > next.length) return null;
-  for (let i = 0; i < keep; i++) if (shown[drop + i] !== next[i]) return null;
-  return { drop, from: keep };
-}
 
 // ---- keyed rows (M41): DOM nodes survive feed updates, so hover / focus do -------------------
 
@@ -453,81 +423,16 @@ export function trackAnswers(
   }
 }
 
-export interface GateView {
-  gate: FleetGate;
-  /**
-   * `card`: the open pending gate (prompt, buttons); `row`: another pending gate as one compact
-   * row, buttons inline (a click opens it); `line`: answered, collapsed to one muted line.
-   */
-  mode: 'card' | 'row' | 'line';
-  /** Collapsed line text ("izin verildi · az önce"). */
-  text: string;
-}
-
-export interface GateGroup {
-  /** The parent session (the gates' `fromSessionId`). */
-  parentId: string;
-  island: FleetIsland;
-  /** Pending gates of the parent in this list (> 1: the cards get a group head). */
-  pending: number;
-  views: GateView[];
-}
-
 type Parent = Pick<FleetSession, 'status' | 'updatedAt' | 'endedAt'>;
 
-/** Whether an answered gate still shows its collapsed line (TASK-580): see `gateGroups`. */
+/**
+ * Whether an answered gate still shows its line (TASK-580): while the parent is live, capped at
+ * `FLEET_GATE.liveCapS`; once it ended (or is unknown) for `collapseS` from the later of the answer
+ * and the end.
+ */
 export function gateLineShown(at: number, parent: Parent | undefined, now: number): boolean {
   if (at === -Infinity) return false;
   if (parent && isLive(parent)) return now - at <= G.liveCapS * 1000;
   const from = parent ? Math.max(at, parent.endedAt ?? parent.updatedAt) : at;
   return now - from <= G.collapseS * 1000;
-}
-
-/**
- * Gate cards of a list (island filter as `pendingGates`; null = all), grouped by parent (a round
- * of hand-offs), oldest first. One pending gate is the open `card` (`open` when pending here, else
- * the oldest), the other pending ones compact `row`s (TASK-580: 7 gates from HQ stay short).
- * Answers stay a `line` while the parent (in `parents`) is live, capped at `FLEET_GATE.liveCapS`;
- * once it ended (or is unknown) for `collapseS` from the later of the answer and the end.
- */
-export function gateGroups(
-  gates: Iterable<FleetGate>,
-  island: FleetIsland | null,
-  answeredAt: ReadonlyMap<string, number>,
-  now: number,
-  parents: ReadonlyMap<string, Parent> = new Map(),
-  open: string | null = null,
-): GateGroup[] {
-  const views: GateView[] = [];
-  for (const g of [...gates].sort(byAge)) {
-    if (island && g.fromIsland !== island && g.toIsland !== island) continue;
-    if (g.status === 'pending') {
-      views.push({ gate: g, mode: 'row', text: '' });
-      continue;
-    }
-    const at = answeredAt.get(g.id) ?? -Infinity;
-    if (!gateLineShown(at, parents.get(g.fromSessionId), now)) continue;
-    views.push({
-      gate: g,
-      mode: 'line',
-      text: `${G.answered[g.status]} · ${formatDuration(now - at)}`,
-    });
-  }
-  const card =
-    views.find((v) => v.mode === 'row' && v.gate.id === open) ??
-    views.find((v) => v.mode === 'row');
-  if (card) card.mode = 'card';
-  const groups = new Map<string, GateGroup>();
-  for (const v of views) {
-    const id = v.gate.round ?? v.gate.fromSessionId;
-    let gr = groups.get(id);
-    if (!gr)
-      groups.set(
-        id,
-        (gr = { parentId: v.gate.fromSessionId, island: v.gate.fromIsland, pending: 0, views: [] }),
-      );
-    gr.views.push(v);
-    if (v.mode !== 'line') gr.pending++;
-  }
-  return [...groups.values()];
 }

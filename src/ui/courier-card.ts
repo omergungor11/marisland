@@ -1,9 +1,12 @@
 import { CAMERA } from '../content/tiers.ts';
 import { FLEET_CARD as C, FLEET_GATE as G, FLEET_PANEL as P } from '../content/fleet.ts';
 import type { Box } from './desk-layout.ts';
+import { watchCard } from './dom.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import { isLive, type FleetGate, type FleetSession } from '../fleet/protocol.ts';
+import { INBOX } from '../content/inbox.ts';
+import { createApproveGuard } from '../fleet/approve.ts';
 import { formatDuration, requestTitle } from '../fleet/rows.ts';
 import type { CourierPlan } from '../life/courier-state.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
@@ -217,6 +220,22 @@ export function createCourierCard(root: HTMLElement, deps: CourierCardDeps): Cou
   /** gate id → `gateErrors` count when asked (re-enabled on a rise, as the panel does). */
   const asked = new Map<string, number>();
   const pt = { x: 0, y: 0 };
+  /** Same rule as in the inbox (TASK-722): a press on a card just opened, changed or moved is dropped. */
+  const guard = createApproveGuard();
+  let held = '';
+  /** Times the card jumped to another place (a bobbing ship moves it by a few px only). */
+  let jumps = 0;
+  const watch = (): void => {
+    const plan = island === null ? undefined : planOf(island);
+    const g = plan && gateOf(plan);
+    const b = el.querySelector<HTMLElement>('.mar-fcard-gate');
+    watchCard(
+      guard,
+      g && b && api.onScreen
+        ? { id: g.id, sig: `${jumps} ${g.toIsland} ${g.prompt}`, x: b.offsetLeft, y: b.offsetTop }
+        : null,
+    );
+  };
 
   const planOf = (t: ThemeId): CourierPlan | undefined => deps.plans()[THEME_IDS.indexOf(t)];
   const disc = (t: ThemeId): string =>
@@ -248,9 +267,10 @@ export function createCourierCard(root: HTMLElement, deps: CourierCardDeps): Cou
     const req = gate ? requestTitle(store, gate.requestId) : '';
     const s = cardStatus(plan);
     const off = gate && asked.has(gate.id) ? ' disabled' : '';
+    const gid = gate ? ` data-gate="${esc(gate.id)}"` : '';
     const gateBtns =
       gate?.status === 'pending'
-        ? `<button class="mar-fcard-allow" type="button" data-act="allow"${off}>${G.allow}</button><button class="mar-fcard-deny" type="button" data-act="deny"${off}>${G.deny}</button>`
+        ? `<button class="mar-fcard-allow" type="button" data-act="allow"${gid}${off}>${G.allow}</button><button class="mar-fcard-deny" type="button" data-act="deny"${gid}${off}>${G.deny}</button>`
         : '';
     const open =
       (gate?.childId ? `<button type="button" data-act="child">${esc(C.openChild)}</button>` : '') +
@@ -265,7 +285,9 @@ export function createCourierCard(root: HTMLElement, deps: CourierCardDeps): Cou
         : '') +
       `<div class="mar-fcard-status" data-s="${s}"><i></i><span>${esc(statusLine(plan, now))}</span></div>` +
       bar +
-      (gateBtns ? `<div class="mar-fcard-acts mar-fcard-gate">${gateBtns}</div>` : '') +
+      (gateBtns
+        ? `<div class="mar-fcard-acts mar-fcard-gate">${gateBtns}</div><p class="mar-fcard-held" role="status">${esc(held)}</p>`
+        : '') +
       (open ? `<div class="mar-fcard-acts">${open}</div>` : '')
     );
   };
@@ -296,6 +318,8 @@ export function createCourierCard(root: HTMLElement, deps: CourierCardDeps): Cou
     },
     show(t) {
       if (island !== t) full = false;
+      held = '';
+      watchCard(guard, null);
       island = t;
       key = '';
       el.classList.add('mar-fcard-on');
@@ -315,7 +339,7 @@ export function createCourierCard(root: HTMLElement, deps: CourierCardDeps): Cou
       // HUD hidden / fleet UI off / ship outside the view: the card hides until it is back
       const shown = visible && !!plan && deps.anchor(island, pt);
       el.classList.toggle('mar-fcard-on', shown);
-      if (!shown || !plan) return;
+      if (!shown || !plan) return watchCard(guard, null);
       for (const [id, n] of asked) if ((store.gateErrors.get(id) ?? 0) > n) asked.delete(id);
       const gate = gateOf(plan);
       const k = JSON.stringify([
@@ -345,10 +369,12 @@ export function createCourierCard(root: HTMLElement, deps: CourierCardDeps): Cou
       const vh = root.clientHeight;
       const { x, y } = placeCard(pt.x, pt.y, w, h, vw, vh, deps.avoid(), deps.bottomClear());
       if (x !== lastX || y !== lastY) {
+        if (Math.hypot(x - lastX, y - lastY) > INBOX.jumpPx) jumps++;
         lastX = x;
         lastY = y;
         el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
       }
+      watch();
     },
     hover(t, x, y) {
       const plan = t && t !== island ? planOf(t) : undefined;
@@ -369,6 +395,8 @@ export function createCourierCard(root: HTMLElement, deps: CourierCardDeps): Cou
       window.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('pointerup', onUp, true);
       el.removeEventListener('click', onClick);
+      el.removeEventListener('pointerdown', onPress);
+      el.removeEventListener('keydown', onKey);
       el.remove();
       tip.remove();
     },
@@ -386,6 +414,13 @@ export function createCourierCard(root: HTMLElement, deps: CourierCardDeps): Cou
     }
     if (act === 'allow' || act === 'deny') {
       if (!gate || gate.status !== 'pending') return;
+      watch();
+      const v = b.dataset.gate === gate.id ? guard.click(gate.id, e.timeStamp, e.detail) : 'other';
+      held = v === 'go' ? '' : INBOX.held[v];
+      if (v !== 'go') {
+        key = '';
+        return;
+      }
       if (store.send({ type: 'gate', gateId: gate.id, allow: act === 'allow' }))
         asked.set(gate.id, store.gateErrors.get(gate.id) ?? 0);
       key = '';
@@ -394,6 +429,17 @@ export function createCourierCard(root: HTMLElement, deps: CourierCardDeps): Cou
     const last = plan?.phase === 'idle' ? lastGate(store.gates.values(), plan.island) : gate;
     const id = act === 'child' ? last?.childId : last?.fromSessionId;
     if (id) deps.openSession(id);
+  };
+  const gateAt = (e: Event): string =>
+    (e.target as Element).closest<HTMLElement>('[data-gate]')?.dataset.gate ?? '';
+  const onPress = (e: PointerEvent): void => {
+    watch();
+    guard.press(gateAt(e), e.timeStamp);
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.repeat) return e.preventDefault();
+    guard.press(gateAt(e), e.timeStamp);
   };
   /** Esc: capture phase, registered after the inspector's listener, which passes the key on while this card is open. */
   const onEsc = (e: KeyboardEvent): void => {
@@ -418,6 +464,8 @@ export function createCourierCard(root: HTMLElement, deps: CourierCardDeps): Cou
     api.hide();
   };
   el.addEventListener('click', onClick);
+  el.addEventListener('pointerdown', onPress);
+  el.addEventListener('keydown', onKey);
   window.addEventListener('keydown', onEsc, true);
   window.addEventListener('pointerdown', onDown, true);
   window.addEventListener('pointerup', onUp, true);

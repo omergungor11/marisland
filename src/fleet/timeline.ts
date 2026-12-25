@@ -8,17 +8,19 @@
  */
 import { DESK } from '../content/desk.ts';
 import { ADMIN } from '../content/fleet.ts';
+import type { WorkState } from '../content/session-view.ts';
+import { workState } from './state.ts';
 import { isLive, type FleetIsland, type FleetSession } from './protocol.ts';
 
 const T = DESK.timeline;
 const DAY = 86_400_000;
 
-/** `mine`: a gate waits for the user; `handoff`: waits for its own hand-offs only. */
-export type BarState = 'mine' | 'handoff' | 'running' | 'queued' | 'done' | 'error' | 'stopped';
+/** `mine`: cannot go on without the user (a gate, a terminal session's question). */
+export type BarState = 'mine' | Exclude<WorkState, 'approval' | 'question'>;
 
-export function barState(s: Pick<FleetSession, 'status'>, gates: number): BarState {
-  if (gates > 0) return 'mine';
-  return s.status === 'waiting' ? 'handoff' : s.status;
+export function barState(s: Parameters<typeof workState>[0], gates: number): BarState {
+  const w = workState(s, gates);
+  return w === 'approval' || w === 'question' ? 'mine' : w;
 }
 
 /** `Oto`: the shortest range that shows every live session from its start (at most `autoMax`). */
@@ -124,10 +126,13 @@ const RANK: Readonly<Record<BarState, number>> = {
   running: 1,
   handoff: 1,
   queued: 1,
-  error: 2,
-  done: 2,
-  stopped: 2,
+  turn: 2,
+  error: 3,
+  done: 3,
+  stopped: 3,
 };
+/** What a hidden bar of each rank weighs when the spare rows are given out. */
+const HIDDEN = [1000, 30, 4, 1];
 
 function barOf(s: FleetSession, o: LaneOptions): Bar {
   const gates = o.gates.get(s.id) ?? 0;
@@ -250,7 +255,7 @@ export function layoutLanes(sessions: Iterable<FleetSession>, o: LaneOptions): L
   const packed = queue.map((q) => pack(q, 1));
   let used = lanes.length;
   const weight = (left: readonly Bar[]): number =>
-    left.reduce((n, b) => n + [1000, 30, 1][RANK[b.state]], 0);
+    left.reduce((n, b) => n + HIDDEN[RANK[b.state]], 0);
   while (used < o.rows) {
     let best = -1;
     let top = 0;
@@ -317,13 +322,4 @@ export function barNeighbour(
     if (best) return best;
   }
   return id;
-}
-
-/** The pending gate after `current` (oldest first, wraps): the "Sıradaki" button. */
-export function nextGate<G extends { id: string }>(
-  pending: readonly G[],
-  current: string | null,
-): G | null {
-  if (!pending.length) return null;
-  return pending[(pending.findIndex((g) => g.id === current) + 1) % pending.length];
 }

@@ -1,5 +1,7 @@
 import { PORTRAIT } from '../content/fleet-portrait.ts';
 import { FLEET_GATE as G, FLEET_PANEL as P } from '../content/fleet.ts';
+import { INBOX } from '../content/inbox.ts';
+import { TERMINAL_VIEW, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import { isLive, type FleetSession, type SessionStatus } from '../fleet/protocol.ts';
@@ -12,9 +14,11 @@ import {
   requestTitle,
   resultBar,
   sessionDuration,
-  statusGlyph,
   syncKeyed,
+  terminalMark,
 } from '../fleet/rows.ts';
+import { sinceText, waitingItems, waitingSessions } from '../fleet/inbox.ts';
+import { isTerminal, stateGlyph, whoOf, workState } from '../fleet/state.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import { injectPortraitCss, putPortrait, sessionLook } from './bot-portrait.ts';
 import { escHtml as esc } from './md.ts';
@@ -24,6 +28,7 @@ import { escHtml as esc } from './md.ts';
  * rows, or the whole fleet with a search box and one block per island (disc, name, "N canlı", "+").
  *
  *   rows     — portrait, status glyph, agent, duration, title (2 lines), last line; live first
+ *   waiting  — sessions that need the user stand on top, oldest first, with how long (TASK-633)
  *   requests — fleet: a multi-session request's rows sit under its title, children indented
  *
  * Rows are keyed nodes updated in place (`syncKeyed`), so hover and keyboard focus survive the feed.
@@ -34,7 +39,7 @@ export interface FleetList {
   setIsland(t: ThemeId | null): void;
   render(now: number): void;
   setQuery(q: string): void;
-  /** First live session of the list as drawn (capture preset `fleetOpen: 'running'`). */
+  /** First live session of the list as drawn, terminal and waiting ones aside (capture preset `fleetOpen: 'running'`). */
   firstLive(): string;
   dispose(): void;
 }
@@ -53,6 +58,7 @@ export interface FleetListOptions {
 }
 
 interface RowNode {
+  mark: HTMLElement;
   li: HTMLLIElement;
   btn: HTMLButtonElement;
   bot: HTMLElement;
@@ -72,7 +78,7 @@ type Node = { row: RowNode } | { head: HeadNode } | { req: HTMLLIElement };
 type Item =
   | { k: string; head: ThemeId; live: number }
   | { k: string; req: string }
-  | { k: string; s: FleetSession; depth: number };
+  | { k: string; s: FleetSession; depth: number; since?: number };
 
 const put = (e: HTMLElement, text: string): void => {
   if (e.textContent !== text) e.textContent = text;
@@ -102,10 +108,11 @@ export function createFleetList(o: FleetListOptions): FleetList {
 
   const makeRow = (id: string): RowNode => {
     const li = document.createElement('li');
-    li.innerHTML = `<button class="mar-frow" type="button" data-id="${esc(id)}"><span class="mar-fbot"></span><i class="mar-fdot"></i><span class="mar-fagent"></span><span class="mar-fdur"></span><span class="mar-ftitle"></span><span class="mar-fline"></span></button>`;
+    li.innerHTML = `<button class="mar-frow" type="button" data-id="${esc(id)}"><span class="mar-fbot"></span><i class="mar-fdot"></i><span class="mar-fagent"><i hidden>${terminalMark(12)}</i><span></span></span><span class="mar-fdur"></span><span class="mar-ftitle"></span><span class="mar-fline"></span></button>`;
     const btn = li.firstElementChild as HTMLButtonElement;
-    const [bot, dot, agent, dur, title, line] = btn.children as unknown as HTMLElement[];
-    return { li, btn, bot, dot, agent, dur, title, line };
+    const [bot, dot, who, dur, title, line] = btn.children as unknown as HTMLElement[];
+    const [mark, agent] = who.children as unknown as HTMLElement[];
+    return { li, btn, bot, dot, mark, agent, dur, title, line };
   };
   const makeHead = (): HeadNode => {
     const li = document.createElement('li');
@@ -128,18 +135,21 @@ export function createFleetList(o: FleetListOptions): FleetList {
     status: SessionStatus,
     depth: number,
     gated: boolean,
+    since?: number,
   ): void => {
     putPortrait(
       r.bot,
       sessionLook({ ...s, status }, gated),
       island === null ? PORTRAIT.px.fleetRow : PORTRAIT.px.row,
     );
-    if (r.dot.dataset.s !== status) {
-      const g = statusGlyph(status);
+    const w = workState(s, gated ? 1 : 0);
+    if (r.dot.dataset.w !== w) {
+      const g = stateGlyph(w);
+      r.dot.dataset.w = w;
       r.dot.dataset.s = status;
       r.dot.innerHTML = g.svg;
       r.dot.style.color = g.color;
-      r.dot.title = P.statusLabel[status];
+      r.dot.title = WORK_STATE.label[w];
     }
     const d = depth ? String(depth) : '';
     if ((r.li.dataset.depth ?? '') !== d) {
@@ -151,12 +161,24 @@ export function createFleetList(o: FleetListOptions): FleetList {
         r.li.style.removeProperty('--depth');
       }
     }
-    put(r.agent, s.agent);
-    put(r.dur, sessionDuration(s, now));
+    const term = isTerminal(s);
+    r.mark.hidden = !term;
+    put(r.agent, whoOf(s));
+    const waits = since !== undefined;
+    r.dur.classList.toggle('mar-fdur-wait', waits);
+    put(r.dur, waits ? sinceText(since, now) : sessionDuration(s, now));
     put(r.title, s.title);
     // a result line ("done · 13 turns · …") reads as the terminal's Turkish result bar
-    put(r.line, resultBar(s.lastLine ?? ''));
-    r.line.hidden = !s.lastLine;
+    const quiet = w === 'turn' || w === 'question' || w === 'approval';
+    put(
+      r.line,
+      quiet
+        ? WORK_STATE.head[w]
+        : term && s.lastLine
+          ? TERMINAL_VIEW.lastTool(s.lastLine)
+          : resultBar(s.lastLine ?? ''),
+    );
+    r.line.hidden = !quiet && !s.lastLine;
   };
   const setHead = (h: HeadNode, t: ThemeId, live: number): void => {
     if (!h.li.dataset.t) {
@@ -174,19 +196,29 @@ export function createFleetList(o: FleetListOptions): FleetList {
 
   const collect = (): number => {
     items = [];
-    if (island) {
-      const r = panelRows(store.sessions.values(), island, P.rowCap);
-      items = r.rows.map((s) => ({ k: `s:${s.id}`, s, depth: 0 }));
-      return r.more;
-    }
     const label = (s: FleetSession): string =>
       `${THEMES[s.island].displayName} ${o.islandName(s.island)} ${requestTitle(store, s.requestId)}`;
+    const top = new Set<string>();
+    for (const [id, since] of waitingSessions(waitingItems(store))) {
+      const s = store.sessions.get(id);
+      if (!s || (island ? s.island !== island : !matchesQuery(s, label(s), query))) continue;
+      top.add(id);
+      items.push({ k: `s:${id}`, s, depth: 0, since });
+    }
+    const rest = (rows: readonly FleetSession[]): FleetSession[] =>
+      rows.filter((s) => !top.has(s.id));
+    if (island) {
+      const r = panelRows(store.sessions.values(), island, P.rowCap);
+      items.push(...rest(r.rows).map((s) => ({ k: `s:${s.id}`, s, depth: 0 })));
+      return r.more;
+    }
+    if (top.size) items.unshift({ k: 'r:wait', req: INBOX.title });
     let more = 0;
     for (const b of fleetBlocks(store.sessions.values(), THEME_IDS, P.rowCap, (s) =>
       matchesQuery(s, label(s), query),
     )) {
       items.push({ k: `h:${b.island}`, head: b.island, live: b.live });
-      for (const it of groupRows(b.rows, store))
+      for (const it of groupRows(rest(b.rows), store))
         items.push(
           it.kind === 'req'
             ? { k: `r:${b.island}:${it.requestId}`, req: G.group(it.title) }
@@ -250,7 +282,15 @@ export function createFleetList(o: FleetListOptions): FleetList {
           else n.row.li.style.removeProperty('--acc');
           const g = gated.has(it.s.id);
           // a pending gate shows the waiting ring even before the session event says so
-          setRow(n.row, it.s, now, g && isLive(it.s) ? 'waiting' : it.s.status, it.depth, g);
+          setRow(
+            n.row,
+            it.s,
+            now,
+            g && isLive(it.s) ? 'waiting' : it.s.status,
+            it.depth,
+            g,
+            it.since,
+          );
         } else if ('head' in n && 'head' in it) setHead(n.head, it.head, it.live);
         else if ('req' in n && 'req' in it) put(n.req, it.req);
       }
@@ -263,7 +303,9 @@ export function createFleetList(o: FleetListOptions): FleetList {
       query = search.value = q;
     },
     firstLive() {
-      const it = items.find((x) => 's' in x && isLive(x.s));
+      const it = items.find(
+        (x) => 's' in x && x.since === undefined && isLive(x.s) && !isTerminal(x.s),
+      );
       return it && 's' in it ? it.s.id : '';
     },
     dispose() {

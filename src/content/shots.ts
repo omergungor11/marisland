@@ -45,8 +45,8 @@ export interface ShotPreset {
   fleet?: 'mock';
   /** Bot QA staging (`bots=`, TASK-592 / 677): line-up grid, looks row, eyes row or fleet muster. */
   bots?: 'lineup' | 'looks' | 'eyes' | 'muster' | 'pair';
-  /** Inspector (TASK-720): the session list of an island or of the whole fleet. */
-  fleetList?: 'fleet' | ThemeId;
+  /** Inspector (TASK-720): the session list of an island or of the whole fleet, or the inbox (TASK-722). */
+  fleetList?: 'fleet' | 'inbox' | ThemeId;
   /** Inspector: the first live session of `fleetList` (default: the fleet) (M41), or this one (M42). */
   fleetOpen?: 'running' | `mock-${string}`;
   /**
@@ -2435,10 +2435,10 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     fleetOpen: 'running',
     sets: ['dev'],
   },
-  // ---- TASK-575 (M42): Marketing at T2, the parent's two pending hand-off gates on top of the list
+  // ---- TASK-575 (M42): Marketing at T2, the parent that waits for two hand-off gates on top of the list (TASK-722)
   {
     id: 'F-gate',
-    title: 'Fleet gate cards · Marketing',
+    title: 'Waiting session on top of the list · Marketing',
     seed: 1001,
     cam: 'ladder:marketing:110',
     time: 14,
@@ -2671,6 +2671,66 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     fleetList: 'fleet',
     sets: ['dev'],
   },
+  // ---- TASK-721: session view — a terminal session that asks, one at work with its subagents (read-only),
+  // a finished session, and the sheet on a phone
+  ...(
+    [
+      ['F-ses-ask', 'Terminal session · asks', 'mock-term-3', 1280, 720],
+      ['F-ses-term', 'Terminal session · subagents', 'mock-term-0', 960, 540],
+      ['F-ses-done', 'Session view · finished', 'mock-qa-cast3', 1280, 720],
+      ['F-ses-phone', 'Session view · phone', 'mock-marketing-chain', 390, 844],
+    ] as const
+  ).map(([id, title, fleetOpen, width, height]): ShotPreset => ({
+    id,
+    title,
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    ...(height === 720 ? { quality: 'medium' as const } : {}),
+    width,
+    height,
+    hud: true,
+    fleet: 'mock',
+    fleetOpen,
+    sets: ['dev'],
+  })),
+  // ---- TASK-722: the courier card while its gate waits (answer buttons, guarded like the inbox)
+  {
+    id: 'F-courier-card-gate',
+    title: 'Courier card · Marketing waits for the answer',
+    seed: 1001,
+    cam: 'ladder:marketing:140',
+    time: 14,
+    simt: 2,
+    hud: true,
+    fleet: 'mock',
+    fleetCard: 'marketing',
+    sets: ['dev'],
+  },
+  // ---- TASK-722: "Seni bekliyor" at the acceptance sizes and on a phone
+  ...(
+    [
+      ['F-inbox', 960, 540],
+      ['F-inbox-720', 1280, 720],
+      ['F-inbox-1080', 1920, 1080],
+      ['F-inbox-phone', 390, 844],
+    ] as const
+  ).map(([id, width, height]): ShotPreset => ({
+    id,
+    title: `Inbox · ${width}×${height}`,
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    ...(width * height > 620_000 ? { quality: 'medium' as const } : {}),
+    width,
+    height,
+    hud: true,
+    fleet: 'mock',
+    fleetList: 'inbox',
+    sets: ['dev'],
+  })),
   // ---- TASK-622 (M51): F-courier-sail-b's moment with the HUD, Marketing's ship card open (allowed
   // chain: Marketing → Design under way, the Coding gate still pending), at 960×540 and 1600×900; the raw
   // cam of F-courier-pick: the dock's framing margin moves the ladder pose off the ship (TASK-720)

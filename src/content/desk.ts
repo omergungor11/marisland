@@ -90,6 +90,8 @@ export const DESK = {
     outMax: 230,
     /** Px per character of the bar label font: reserves room for a title beside its bar. */
     charPx: 6.1,
+    /** A terminal session's mark fits a bar this wide. */
+    markMin: 22,
     /** Bars this wide also carry the duration. */
     durMin: 118,
     /** Tick steps; the first one at least `tickPx` wide is used. */
@@ -107,8 +109,8 @@ export const DESK = {
     fleet: 'Filo',
     openFleet: 'Filo listesini aç',
     waiting: (n: number): string => `${n} iş seni bekliyor`,
-    next: 'Sıradaki',
-    nextHint: 'Bekleyen işi aç',
+    /** The amber strip's right end: opens the inbox. */
+    answer: 'Cevapla',
     older: (n: number): string => `${n} eski`,
     olderHint: 'Bu aralıktan eski session’ları listede aç',
     offline: 'Bridge koptu, son bilinen durum',
@@ -120,9 +122,6 @@ export const DESK = {
     openIsland: (name: string): string => `${name} listesini aç`,
     laneIdle: 'session yok',
     laneLast: (when: string): string => `son iş ${when}`,
-    /** A bar whose session has a gate for the user / waits for its hand-offs only. */
-    mine: 'seni bekliyor',
-    handoff: 'devir bekliyor',
     started: (when: string): string => `başladı ${when}`,
     inspector: 'İnceleme paneli',
     toFleet: 'Filo',
@@ -147,6 +146,9 @@ export const DESK = {
     liveMix: 0.52,
     doneMix: 0.78,
     stopped: '#E4E1EA',
+    /** A terminal session whose turn ended (live, nothing runs). */
+    turn: '#EDEAF2',
+    turnEdge: '#7F7A96',
   },
 } as const;
 
