@@ -17,6 +17,8 @@ import { smoothHeightAt } from '../../shared/terrain-sample.ts';
 import { appendSettlementProps } from './settlement-props.ts';
 import { Scope } from '../../core/scope.ts';
 import { BLOOM_IN } from '../../content/anim.ts';
+import { CONTACT_SHADE } from '../../content/ground.ts';
+import { blobMaterial, setBlobGround, writeBlobMatrix } from './contact-blobs.ts';
 import { APPEAR_OUT_BELOW, removeFade } from './appear.ts';
 import { clusterScale, deltaE, type Rgb } from './clusters.ts';
 
@@ -475,6 +477,33 @@ describe('T0 blobs and grounding (TASK-373)', () => {
     b.setTier(0, 3);
     b.update(3, 0, 0);
     expect(far()!.visible).toBe(false);
+  });
+
+  it('contact blobs reach past the prop and lie on the current world (TASK-712)', () => {
+    const s = createPropStore(4);
+    s.push(PROP_DEF_INDEX.roundTree, 0, 0, 1, 0, 0, 1, 0, 0, TREE);
+    const g = make(s).groups.find((x) => x.lod === 1 && x.blobs)!;
+    g.blobs!.getMatrixAt(0, m4);
+    const r = v3.setFromMatrixScale(m4).x;
+    writeBlobMatrix(g.blobs!, 0, 0, 1, 0, 0, r - CONTACT_SHADE.pad);
+    g.blobs!.getMatrixAt(0, m4);
+    expect(v3.setFromMatrixScale(m4).x).toBeCloseTo(r, 5);
+    writeBlobMatrix(g.blobs!, 0, 0, 1, 0, 0, 0);
+    g.blobs!.getMatrixAt(0, m4);
+    expect(v3.setFromMatrixScale(m4).x).toBe(0); // hidden stays hidden
+
+    const grid = { originX: -8, originZ: -8, cellSize: 2, n: 9 };
+    const a = new THREE.Texture();
+    const b = new THREE.Texture();
+    const u = blobMaterial().uniforms;
+    const releaseA = setBlobGround(a, grid);
+    const releaseB = setBlobGround(b, grid);
+    releaseA(); // the old world goes after the new one took over
+    expect(u.uBlobHeight.value).toBe(b);
+    expect((u.uBlobGrid.value as THREE.Vector4).w).toBe(9);
+    releaseB();
+    expect(u.uBlobHeight.value).toBeNull();
+    expect((u.uBlobGrid.value as THREE.Vector4).w).toBe(0);
   });
 
   it('island tree palettes pick the blob class (equal hexes → one group across islands)', () => {

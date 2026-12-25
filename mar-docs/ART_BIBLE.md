@@ -24,7 +24,7 @@
 - **Smooth-shaded exceptions:** water, clouds, smoke/steam, eyes (black sphere + 0.3× white highlight), terrain (Catmull-Rom smooth normals with material detail, D-030). Props, buildings, trees and bots stay faceted: the terrain is the only P1 exception.
 - Seeded per-face jitter: L ±3 %, hue ±4°.
 - Baked AO −15 to −25 % L at prop bases, terrain creases and the bluff foot; on sand only the wall-horizon term (open beaches stay bright), on rock × 0.5 (a planar cone flank is not a crease). Daytime land never drops under 15 % L: the terrain shade floor lifts deep shade with the env shadow tint (M50, TASK-617).
-- Contact-shadow blob under every grounded prop: radius 0.6× footprint, opacity 0.25.
+- Contact-shadow blob under every grounded prop: a soft disc 0.24 u wider than its footprint, opacity 0.42 in the middle, lying on the ground (content `CONTACT_SHADE`, TASK-712).
 
 ## 2. Palette
 

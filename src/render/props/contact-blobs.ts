@@ -4,12 +4,13 @@ import { FIELDS_GLSL } from '../shaders/chunks/fields.glsl.ts';
 import { BLOOM_IN } from '../../content/anim.ts';
 import { MIST_GLSL } from '../shaders/chunks/mist.glsl.ts';
 import { APPEAR_OUT_GLSL } from './appear.ts';
+import { CONTACT_SHADE as CS } from '../../content/ground.ts';
 
 /**
- * Contact-shadow blobs (ART_BIBLE §1): a soft dark disc under every grounded prop,
- * radius 0.6 × footprint, opacity 0.25, tinted with the shadow colour. Instanced,
- * sharing the prop group's `aAppear` so blobs bloom in with their props. The only
- * shadows on low quality.
+ * Contact-shadow blobs (ART_BIBLE §1, content CONTACT_SHADE): a soft dark disc under every grounded
+ * prop, a little wider than its footprint, tinted with the shadow colour and laid on the ground
+ * (vertex shader, height texture). Instanced, sharing the prop group's `aAppear` so blobs bloom in
+ * with their props. The only shadows on low quality.
  */
 let geometry: THREE.BufferGeometry | null = null;
 let material: THREE.ShaderMaterial | null = null;
@@ -42,6 +43,29 @@ function blobGeometry(): THREE.BufferGeometry {
   return g;
 }
 
+/** Ground under the blobs: the world's height texture and grid (origin x, z, 1 / cell, n; n 0 = none). */
+const GROUND_UNIFORMS = {
+  uBlobHeight: { value: null as THREE.Texture | null },
+  uBlobGrid: { value: new THREE.Vector4(0, 0, 1, 0) },
+};
+
+/** Lay the blobs on `height` (called with each new terrain); the returned release undoes it. */
+export function setBlobGround(
+  height: THREE.Texture,
+  h: { originX: number; originZ: number; cellSize: number; n: number },
+): () => void {
+  const G = GROUND_UNIFORMS;
+  G.uBlobHeight.value = height;
+  G.uBlobGrid.value.set(h.originX, h.originZ, 1 / h.cellSize, h.n);
+  return () => {
+    if (G.uBlobHeight.value !== height) return; // a newer world took over
+    G.uBlobHeight.value = null;
+    G.uBlobGrid.value.w = 0;
+  };
+}
+
+const g = (v: number): string => v.toFixed(4);
+
 export function blobMaterial(): THREE.ShaderMaterial {
   if (material) return material;
   material = new THREE.ShaderMaterial({
@@ -56,6 +80,7 @@ export function blobMaterial(): THREE.ShaderMaterial {
       uMistColor: SHARED.uMistColor,
       uMistMax: SHARED.uMistMax,
       uMistChannel: SHARED.uMistChannel,
+      ...GROUND_UNIFORMS,
     },
     vertexShader: /* glsl */ `
       ${FIELDS_GLSL}
@@ -67,6 +92,11 @@ export function blobMaterial(): THREE.ShaderMaterial {
       varying vec2 vUv;
       varying float vFadeIn;
       varying vec3 vWorld;
+      uniform highp sampler2D uBlobHeight;
+      uniform vec4 uBlobGrid;
+      float marGround(vec2 xz) {
+        return textureLod(uBlobHeight, ((xz - uBlobGrid.xy) * uBlobGrid.z + 0.5) / uBlobGrid.w, 0.0).r;
+      }
       void main() {
         vUv = uv;
         // reduced motion: the scale spring becomes an alpha fade (matches the lit materials' dither)
@@ -81,8 +111,22 @@ export function blobMaterial(): THREE.ShaderMaterial {
         }
         vec3 p = position * s;
         vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.0);
+        float on = 0.0;
+        float r = length(instanceMatrix[0].xyz);
+        if (uBlobGrid.w > 0.0 && r > 0.0 && r < ${g(CS.drapeRadius[1])}) {
+          vec4 o = modelMatrix * instanceMatrix[3];
+          float g0 = marGround(o.xz);
+          float g1 = marGround(wp.xz);
+          on = (1.0 - smoothstep(${g(0.6 * CS.drape)}, ${g(CS.drape)}, abs(g0 + ${g(CS.lift)} - o.y)))
+             * (1.0 - smoothstep(${g(CS.drapeRadius[0])}, ${g(CS.drapeRadius[1])}, r))
+             * (1.0 - smoothstep(${g(CS.drapeSlope[0])}, ${g(CS.drapeSlope[1])}, abs(g1 - g0) / r));
+          wp.y = mix(wp.y, g1 + ${g(CS.lift)}, on);
+        }
         vWorld = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        vec4 mv = viewMatrix * wp;
+        // along the view ray: same pixels, a little nearer than the ground mesh
+        mv.xyz *= 1.0 - ${g(CS.bias)} * on / max(length(mv.xyz), 1.0);
+        gl_Position = projectionMatrix * mv;
       }
     `,
     fragmentShader: /* glsl */ `
@@ -96,7 +140,7 @@ export function blobMaterial(): THREE.ShaderMaterial {
       void main() {
         if (uDebugMask > 0.5) discard;
         float r = length(vUv);
-        float a = (1.0 - smoothstep(0.55, 1.0, r)) * 0.25 * (1.0 - 0.5 * uNight) * vFadeIn;
+        float a = (1.0 - smoothstep(${g(CS.fall[0])}, ${g(CS.fall[1])}, r)) * ${g(CS.strength)} * (1.0 - 0.5 * uNight) * vFadeIn;
         // the low weather mist (TASK-172) hides the contact shadow with the ground under it
         if (uMist.x > 0.0) a *= 1.0 - marMist(vWorld, cameraPosition);
         if (a < 0.01) discard;
@@ -138,8 +182,8 @@ export function makeBlobs(
   for (let i = 0; i < mesh.count; i++) {
     mesh.getMatrixAt(i, _m);
     _m.decompose(_p, _q, _s);
-    const r = radii[i];
-    _p.y += 0.06;
+    const r = radii[i] > 0 ? radii[i] + CS.pad : 0;
+    _p.y += CS.lift;
     _m.compose(_p, _q, _s.set(r, 1, r));
     blobs.setMatrixAt(i, _m);
   }
@@ -164,9 +208,10 @@ export function writeBlobMatrix(
   rotY: number,
   r: number,
 ): void {
-  _p.set(x, y + 0.06, z);
+  const rr = r > 0 ? r + CS.pad : 0;
+  _p.set(x, y + CS.lift, z);
   _q.setFromAxisAngle(_up, rotY);
-  _m.compose(_p, _q, _s.set(r, 1, r));
+  _m.compose(_p, _q, _s.set(rr, 1, rr));
   blobs.setMatrixAt(k, _m);
   blobs.instanceMatrix.addUpdateRange(k * 16, 16);
   blobs.instanceMatrix.needsUpdate = true;

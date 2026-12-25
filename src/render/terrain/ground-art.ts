@@ -8,6 +8,8 @@ import {
   PRISM_POOLS as PP,
 } from '../../content/ground-art.ts';
 import { MARINA_SITE } from '../../content/themes/hq-horseshoe-site.ts';
+import { CONTACT_SHADE } from '../../content/ground.ts';
+import { CULTURE_GATE } from '../../content/props-themes/m20.ts';
 import { SHARED } from '../uniforms.ts';
 
 /**
@@ -30,6 +32,9 @@ const cultureOf = (variant: number | undefined): number =>
   Math.min(Math.max(variant ?? 0, 0), THEME_IDS.length - 1);
 
 const lin = (hex: string): THREE.Color => new THREE.Color(hex);
+
+const GS = CONTACT_SHADE.gate;
+const f = (v: number): string => v.toFixed(5);
 
 export function groundArtUniforms(world: WorldData): Record<string, THREE.IUniform> {
   // ---- compass: the first 'compass' district (HQ), rays = its island's gates' bearings
@@ -68,8 +73,15 @@ export function groundArtUniforms(world: WorldData): Record<string, THREE.IUnifo
     carpet.set(cd.x, cd.z, Math.cos(cd.rotY), Math.sin(cd.rotY));
     carpetDim.set(cd.w / 2 + CP.edge, cd.d / 2, heightAt(world.height, cd.x, cd.z), 1);
   }
+  // ---- contact shade at the feet of every culture gate: x, z, facing (its passage; 0, 0 = none)
+  const gates = Array.from({ length: GS.max }, () => new THREE.Vector4(0, 0, 0, 0));
+  world.fixtures
+    .filter((f) => f.defId === 'cultureGate')
+    .slice(0, GS.max)
+    .forEach((f, k) => gates[k].set(f.x, f.z, Math.cos(f.rotY), Math.sin(f.rotY)));
   return {
     ...marinaUniforms(world),
+    uGateFoot: { value: gates },
     uCarpet: { value: carpet },
     uCarpetDim: { value: carpetDim },
     uCarpetInk: { value: [CP.pile, CP.trim, CP.plate, CP.star, CP.outline].map(lin) },
@@ -188,14 +200,13 @@ export function marinaUniforms(world: WorldData): Record<string, THREE.IUniform>
   };
 }
 
-const f = (v: number): string => v.toFixed(5);
-
 export const GROUND_ART_PARS_GLSL = /* glsl */ `
 uniform vec4 uMarinaQ[${MQ.maxPoints}];
 uniform vec4 uMarinaStub[2];
 uniform vec4 uMarinaInfo;
 uniform vec4 uMarinaBox;
 uniform vec3 uMarinaInk[3];
+uniform vec4 uGateFoot[${GS.max}];
 uniform vec4 uCarpet;
 uniform vec4 uCarpetDim;
 uniform vec3 uCarpetInk[5];
@@ -442,6 +453,20 @@ export const GROUND_ART_COLOR_GLSL = /* glsl */ `
       diffuseColor.rgb = marC;
     }
   }
+#ifdef MAR_DETAIL
+  if (marFade > 0.0 && marWN.y > 0.5) {
+    // contact shade round the two feet of a culture gate (CONTACT_SHADE.gate)
+    for (int k = 0; k < ${GS.max}; k++) {
+      vec4 gf = uGateFoot[k];
+      vec2 q = vMarWorld.xz - gf.xy;
+      if (dot(q, q) > ${f((CULTURE_GATE.postX + GS.half + GS.reach) ** 2 + GS.reach)} || dot(gf.zw, gf.zw) < 0.5) continue;
+      vec2 p = vec2(abs(q.x * gf.w - q.y * gf.z) - ${f(CULTURE_GATE.postX)}, q.x * gf.z + q.y * gf.w);
+      float d = length(max(abs(p) - ${f(GS.half)}, 0.0));
+      float s = 1.0 - smoothstep(0.0, ${f(GS.reach)}, d);
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(${f(1 - GS.strength * 1.15)}, ${f(1 - GS.strength * 1.05)}, ${f(1 - GS.strength * 0.8)}), s * marFade);
+    }
+  }
+#endif
 `;
 
 /** Prism-arch light pools (added light × albedo, after the cloud shadow). */
