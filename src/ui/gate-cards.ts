@@ -31,6 +31,11 @@ export interface GateCardsOptions {
   iconFor(theme: ThemeId): string;
   /** An answered line with a child session was clicked. */
   onSession(id: string): void;
+  /**
+   * The focused button went away with its answered card. The focus goes to the card's title row, not
+   * to the next "İzin ver": a second Enter must never approve something unread.
+   */
+  onFocusLost(): void;
   /** Something the user did needs a render now. */
   onChange(): void;
 }
@@ -115,12 +120,14 @@ export function createGateCards(o: GateCardsOptions): GateCards {
     ]);
     if (key === shownKey) return;
     shownKey = key;
+    const had = el.contains(document.activeElement);
     el.innerHTML = groups.map(groupHtml).join('');
     // "devamı" only where the clamp cuts the request (or while it is shown whole)
     const p = el.querySelector<HTMLElement>('.mar-fgate-prompt');
     const more = el.querySelector<HTMLElement>('.mar-fgate-more');
     if (p && more)
       more.hidden = !p.classList.contains('mar-fgate-full') && p.scrollHeight <= p.clientHeight + 1;
+    if (had) o.onFocusLost();
   };
 
   /** Render, then put the focus back where the rebuild took it from. */

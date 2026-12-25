@@ -126,6 +126,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     onChange: o.onChange,
   };
   const gates = createGateCards({
+    onFocusLost: () => takeFocus(),
     ...shared,
     onSession: (id) => go({ kind: 'session', id }, 'push'),
   });
@@ -208,6 +209,9 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
   const apply = (v: InspectorView): void => {
     view = v;
     const wide = v.kind === 'board';
+    // first: a new session's prompt box takes the focus, which a hidden card would refuse
+    el.classList.add('mar-insp-on');
+    el.classList.toggle('mar-insp-wide', wide);
     list.el.hidden = v.kind !== 'list';
     term.el.hidden = v.kind !== 'session' && v.kind !== 'draft';
     board.el.hidden = !wide;
@@ -221,8 +225,6 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       term.show(v.id);
     } else if (v.kind === 'draft') term.draft(v.island);
     else term.close();
-    el.classList.add('mar-insp-on');
-    el.classList.toggle('mar-insp-wide', wide);
   };
   function go(v: InspectorView, how: 'reset' | 'push' | 'replace'): void {
     if (how === 'reset') trail = [];

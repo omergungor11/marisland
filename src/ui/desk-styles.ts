@@ -22,7 +22,7 @@ export const DESK_CSS = `
 .mar-insp{z-index:4;}
 .mar-hud-on .mar-tl,.mar-hud-on .mar-insp.mar-insp-on{opacity:1;visibility:visible;pointer-events:auto;}
 .mar-hud-on.mar-panel-photo .mar-tl,.mar-hud-on.mar-panel-edit .mar-tl,.mar-hud-on.mar-panel-photo .mar-insp,.mar-hud-on.mar-panel-edit .mar-insp{opacity:0;visibility:hidden;pointer-events:none;}
-.mar-tl[hidden],.mar-tl [hidden],.mar-insp>[hidden],.mar-insp-nav>[hidden]{display:none;}
+.mar-tl[hidden],.mar-tl [hidden],.mar-insp>[hidden],.mar-insp-nav>[hidden]{display:none!important;}
 .mar-tl :focus-visible,.mar-insp button:focus-visible,.mar-insp select:focus-visible{${ring}}
 
 /* HUD row over the dock: top left under the wordmark, wraps into the free width */
@@ -116,6 +116,7 @@ export const DESK_CSS = `
 .mar-insp-wait b{font-weight:800;}
 .mar-insp-wait span{display:inline-flex;align-items:center;gap:2px;}
 @media (hover:hover){.mar-insp .mar-insp-wait:hover{filter:brightness(.96);}}
+@media (min-width:${L.minWidth}px){.mar-insp.mar-insp-wide .mar-insp-wait{position:absolute;top:11px;right:138px;gap:18px;margin:0;}}
 /* short viewports: the waiting work gets the room; its cards already say the route the chain draws */
 @media (max-height:600px){.mar-insp .mar-fgates{max-height:62%;}.mar-insp .mar-fgates:not(:empty):not([hidden])~.mar-fterm .mar-fchain{display:none;}}
 `;

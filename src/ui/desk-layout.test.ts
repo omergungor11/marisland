@@ -66,7 +66,7 @@ describe('deskLayout (TASK-720)', () => {
   it('small viewport: no dock, the HUD row stays, the inspector is a sheet above it', () => {
     const d = deskLayout(390, 844, 'narrow', true);
     expect(d).toMatchObject({ mode: 'sheet', dock: null, bar: null });
-    expect((d.inspector as Box).b).toBe(844 - DESK.layout.sheet.barClear);
+    expect((d.inspector as Box).b).toBe(844 - DESK.layout.sheet.wrapClear);
     expect(deskLayout(844, 390, 'closed', true)).toMatchObject({ dock: null, inspector: null });
   });
 

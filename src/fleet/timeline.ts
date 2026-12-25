@@ -157,18 +157,19 @@ function barOf(s: FleetSession, o: LaneOptions): Bar {
 }
 
 /**
- * Give each bar the first row where its box is free, at most `rows`; `bars` come most important
+ * Give each bar the first row where its box is free (a short live one with room for its title), at most `rows`; `bars` come most important
  * first, so what is left over (returned) is the least important.
  */
 function pack(bars: readonly Bar[], rows: number): { placed: Bar[]; left: Bar[] } {
   const used: Bar[][] = [];
   const left: Bar[] = [];
+  const from = (b: Bar): number => b.hitX - (b.live && b.w < T.inMin ? T.liveTitle : 0);
   for (const b of bars) {
     let r = 0;
     while (
       r < used.length &&
       used[r].some(
-        (o) => b.hitX < o.hitX + o.hitW + T.rowGap && o.hitX < b.hitX + b.hitW + T.rowGap,
+        (o) => from(b) < o.hitX + o.hitW + T.rowGap && from(o) < b.hitX + b.hitW + T.rowGap,
       )
     )
       r++;

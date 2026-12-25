@@ -47,7 +47,7 @@ export interface ShotPreset {
   bots?: 'lineup' | 'looks' | 'eyes' | 'muster' | 'pair';
   /** Inspector (TASK-720): the session list of an island or of the whole fleet. */
   fleetList?: 'fleet' | ThemeId;
-  /** Inspector: the fleet's first live session (M41), or this one (M42). */
+  /** Inspector: the first live session of `fleetList` (default: the fleet) (M41), or this one (M42). */
   fleetOpen?: 'running' | `mock-${string}`;
   /**
    * Mock request chain variant (M42): the Design gate allowed, its child running (default: both gates pending);
@@ -2290,6 +2290,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     simt: 2,
     hud: true,
     fleet: 'mock',
+    fleetList: 'coding',
     fleetOpen: 'running',
     sets: ['dev'],
   },
@@ -2430,6 +2431,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     simt: 2,
     hud: true,
     fleet: 'mock',
+    fleetList: 'coding',
     fleetOpen: 'running',
     sets: ['dev'],
   },
@@ -2620,6 +2622,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     height: 1080,
     hud: true,
     fleet: 'mock',
+    fleetList: 'coding',
     fleetOpen: 'running',
     sets: ['dev'],
   },

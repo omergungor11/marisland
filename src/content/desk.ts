@@ -40,8 +40,8 @@ export const DESK = {
     compass: { right: 16, top: 16, size: 64 },
     /** The dock is not squeezed below this width. */
     dockMinWidth: 420,
-    /** Sheet (phones): margin, widest box per mode, room for the HUD row under it. */
-    sheet: { margin: 8, narrow: 400, wide: 640, barClear: 84 },
+    /** Sheet (phones): margin, widest box per mode, room for the HUD row under it (two rows on narrow phones). */
+    sheet: { margin: 8, narrow: 400, wide: 640, barClear: 84, wrapBelow: 480, wrapClear: 136 },
     /** Dock rows by viewport height (last match): row height, rows shared by the seven lanes. */
     rows: [
       { minH: 0, row: 16, rows: 8 },
@@ -80,6 +80,8 @@ export const DESK = {
     minBar: 5,
     /** Click / focus box of a short bar (px). */
     minHit: 24,
+    /** Px a short live bar keeps free on its left for its title (finished sessions make room). */
+    liveTitle: 110,
     /** Free px kept between two boxes of a row. */
     rowGap: 3,
     /** The title goes inside a bar this wide, beside a shorter one when `outMin` px are free. */

@@ -80,7 +80,7 @@ export function deskLayout(
         l: vw - S.margin - w,
         t: S.margin,
         r: vw - S.margin,
-        b: vh - S.barClear,
+        b: vh - (vw < S.wrapBelow ? S.wrapClear : S.barClear),
       };
     }
     return out;

@@ -110,6 +110,16 @@ describe('fleet timeline (TASK-720)', () => {
     expect(lane(l, 'coding').hidden).toBe(2);
   });
 
+  it('a short waiting session keeps its title, a finished one beside it makes room', () => {
+    const mine = sess({ ago: 10 * MIN, status: 'waiting' });
+    const done = sess({ ago: 60 * MIN, ran: 20 * MIN });
+    const o = { gates: new Map([[mine.id, 1]]) };
+    const one = lane(layoutLanes([mine, done], opts(o)), 'coding');
+    expect(one).toMatchObject({ hidden: 1 });
+    expect(one.bars[0]).toMatchObject({ id: mine.id, label: 'left' });
+    expect(lane(layoutLanes([mine, done], opts({ ...o, rows: 4 })), 'coding').hidden).toBe(0);
+  });
+
   it('counts what ended before the range', () => {
     const l = layoutLanes([sess({ ago: 30 * H, ran: H })], opts());
     expect(lane(l, 'coding')).toMatchObject({ older: 1, lastEnd: NOW - 29 * H, bars: [] });

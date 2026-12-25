@@ -404,7 +404,7 @@ export const FLEET_PANEL_CSS = `
 .mar-fgroup-on .mar-fgate-route{gap:5px;font-size:15px;}
 @media (hover:hover){.mar-fgates .mar-fgate-allow:hover:not(:disabled){filter:brightness(1.08);}.mar-fgates .mar-fgate-deny:hover:not(:disabled){background:#3B3A5A22;}}
 .mar-fgate-done{font:700 12px/1.3 'Nunito',sans-serif;color:${mixHex(UI.ink, UI.muted, 0.5)};padding:2px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.mar-fgates button.mar-fgate-done{border:0;background:none;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:#3B3A5A40;}
+.mar-fgates button.mar-fgate-done{font:700 11.5px/1.3 'Nunito',sans-serif;border:0;background:none;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:#3B3A5A40;}
 .mar-fgate-route b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 /* another pending gate: one row, the prompt as a snippet, buttons inline; a click opens it */
 .mar-fgate.mar-fgate-row{flex-direction:row;align-items:center;gap:6px;padding:5px 7px 5px 12px;}
