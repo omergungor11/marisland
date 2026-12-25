@@ -660,8 +660,8 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 
 | ID | Task | Agent | Complexity | Status | Dependencies |
 |----|------|-------|-----------|--------|-------------|
-| TASK-701 | CI runners pinned to `ubuntu-24.04` | orchestrator | XS | REVIEW | – |
-| TASK-702 | Fable review of `b219c95..fba313b` | fable | S | IN_PROGRESS | – |
+| TASK-701 | CI runners pinned to `ubuntu-24.04` | orchestrator | XS | COMPLETED (CI green on 96bbd30; `perf` job still red, TASK-560) | – |
+| TASK-702 | Fable review of `b219c95..fba313b` | fable | S | COMPLETED (`mar-docs/qa/fable-review-2026-12-25.md`) | – |
 | TASK-703 | `wow-high` + `ground` on combined main (quiet machine) | orchestrator | S | PENDING | – |
 | TASK-704 | `pnpm bench`: real-GPU frame times, load guard, limits | devops | M | IN_PROGRESS | – |
 | TASK-705 | Hitch hunt and fixes | engine | L | PENDING | TASK-704 |
@@ -669,12 +669,14 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 | TASK-707 | GPU cost per pass, two cheaper | shader | M | PENDING | TASK-704 |
 | TASK-708 | Bundle split | devops | M | PENDING | TASK-720 |
 | TASK-709 | JS heap to budget | engine | M | PENDING | TASK-705 |
-| TASK-711 | Sea floor patches | shader | S | PENDING | – |
+| TASK-711 | Sea floor patches | shader | S | IN_PROGRESS | – |
 | TASK-712 | Ground pattern scale and contact shading | shader | M | PENDING | TASK-711 |
 | TASK-713 | Coast remnants | worldgen | M | PENDING | – |
 | TASK-714 | Empty slopes, Star Stair cypress pairs | worldgen + props | M | PENDING | TASK-713 |
 | TASK-715 | Night readability | shader | S | PENDING | TASK-712 |
 | TASK-716 | QA island palette, soil, tar edges | props | S | PENDING | TASK-712 |
+| TASK-717 | Terrain quad split rounds each height once (review finding 1) | orchestrator | XS | COMPLETED | TASK-702 |
+| TASK-718 | Review follow-ups: puffin distance gate, culling and waddle gap; foundry pools built one per frame; four weak tests | life | S | PENDING | TASK-702 |
 | TASK-720 | Panel v2 shell: timeline dock + inspector | engine | L | IN_PROGRESS | – |
 | TASK-721 | Session view in the inspector | engine | M | PENDING | TASK-720 |
 | TASK-722 | "Seni bekliyor" inbox | engine | S | PENDING | TASK-721 |
