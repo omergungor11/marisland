@@ -2,6 +2,29 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-214: Worlds are generated in a worker and built in 8 ms steps (TASK-706) — 2026-12-25
+
+**Context.** Boot and a new seed froze the page for 2.0–2.4 s. Generation was only a third of it: of 2459 ms, generation 767, prop geometry 918, the rest ground
+detail, whale route and textures.
+
+**Decision.** `core/world-source.ts` generates in one worker per world (terminated with its result); typed arrays are moved, the rest is cloned as one graph. The
+view build is a generator (`core/steps.ts`): sliced at 8 ms when interactive, in one go in capture, same steps and order. `core/latest.ts`: one job at a time, the
+newest request wins. Worker error or 20 s of silence → main thread for the rest of the session. The old world stays live and editable during generation, then goes
+before the build (GPU memory, shared uniforms).
+
+**Result.** Medium, 1920×1080, 5 alternating pairs, medians, load 16–32:
+
+| ms | boot | regen |
+|---|---|---|
+| longest block | 2375 → 95 | 1971 → 119 |
+| total | 3304 → 3281 | 1968 → 2606 |
+
+A regen takes 0.6 s longer (cold worker beside a live scene); the curtain covers most of it. A worker kept alive would win that back for a second heap: not done.
+World data is byte-identical (4 seeds, one with an edit log), hashes unchanged. The worker chunk is 591 kB (gzip 222) without three.js.
+
+**Open.** During the build the picture holds still for about 1.3 s. A long `?edit=` replay is one unsliced step. Safari, Firefox and phones not tried.
+`selftest=worker` is slow under SwiftShader (131 s alone at load 75), so the self-test ready limit is 300 s. `selftest=rebuild` is accepted but runs nothing.
+
 ## D-213: What the cost and time counters count (TASK-723, covers TASK-634 and TASK-619) — 2026-12-25
 
 **Decision.** `src/fleet/stats.ts` is pure (`now` and time zone passed in) and is the source for the reports of TASK-732. "Today" starts at the viewer's local

@@ -665,7 +665,7 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 | TASK-703 | `wow-high` + `ground` on combined main (quiet machine) | orchestrator | S | PENDING | – |
 | TASK-704 | `pnpm bench`: real-GPU frame times, load guard, limits | devops | M | COMPLETED (quiet-machine baseline still to run) | – |
 | TASK-705 | Hitch hunt and fixes (D-208) | engine | L | COMPLETED | TASK-704 |
-| TASK-706 | World generation in a Web Worker | engine | L | IN_PROGRESS | TASK-705 |
+| TASK-706 | World generation in a Web Worker | engine | L | COMPLETED (D-214) | TASK-705 |
 | TASK-707 | GPU cost per pass, two cheaper | shader | M | COMPLETED (D-211) | TASK-704 |
 | TASK-708 | Bundle split | devops | M | PENDING | TASK-720 |
 | TASK-709 | JS heap to budget | engine | M | PENDING | TASK-705 |
