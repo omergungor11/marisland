@@ -238,7 +238,7 @@ function shoreStandIn(world: WorldData, ix: number, iz: number): boolean {
     const share = (yj / (yj - y)) * (k < 4 ? 1 : GROUND_SHORE.standInDiag);
     if (share < GROUND_SHORE.standIn) continue;
     any = true;
-    const c = shoreClass(world.zone[j]);
+    const c = shoreClass(world.zone[j], yj);
     _votes[c] += share;
     if (share > _bestVote[c]) {
       _bestVote[c] = share;
@@ -249,17 +249,21 @@ function shoreStandIn(world: WorldData, ix: number, iz: number): boolean {
   for (let c = 0; c < _votes.length; c++)
     if (_votes[c] > 0 && (win < 0 || _votes[c] > _votes[win])) win = c;
   const j = _bestAt[win];
-  _shore.zone = zoneClass(world.zone[j]) === TerrainClass.veg ? Zone.sandWet : world.zone[j];
+  _shore.zone = win === zoneClass(world.zone[j]) ? world.zone[j] : Zone.sandWet;
   _shore.island = world.islandMap[j];
   return true;
 }
 const _votes = new Float64Array(7);
 const _bestVote = new Float64Array(7);
 const _bestAt = new Int32Array(7);
-/** Class a land neighbour votes for: vegetation meets the water as sand. */
-const shoreClass = (zone: number): number => {
+/**
+ * Class a land neighbour of height y votes for: vegetation meets the water as sand, and so does
+ * paving (no brick runs on under the lagoon, TASK-712) unless it is a quay wall.
+ */
+const shoreClass = (zone: number, y: number): number => {
   const c = zoneClass(zone);
-  return c === TerrainClass.veg ? TerrainClass.sand : c;
+  const sand = c === TerrainClass.veg || (c === TerrainClass.path && y < GROUND_SHORE.standInQuay);
+  return sand ? TerrainClass.sand : c;
 };
 
 /** Zone the material shows on water sample (ix, iz) (`shoreStandIn`), or -1 = its own. */
@@ -630,8 +634,18 @@ function applyShoreMask(
         m++;
       }
       cls[k] = c;
-      // (vegetation at the waterline: the wet-sand seabed colour is the stand-in already)
-      if (m === 0) continue;
+      if (m === 0) {
+        // vegetation or paving at the waterline: the island's own wet sand (TASK-712)
+        const isl = _shore.island > 0 ? world.islands[_shore.island - 1] : undefined;
+        const base = linOf(
+          (isl && THEMES[isl.theme]?.ground[Zone.sandWet]?.base) ??
+            DEFAULT_GROUND[Zone.sandWet].base,
+        );
+        r = linearToSrgb(base.r);
+        g = linearToSrgb(base.g);
+        b = linearToSrgb(base.b);
+        m = 1;
+      }
       const rock = c === TerrainClass.rock || c === TerrainClass.cliff;
       const D = rock ? GROUND_SHORE.standInDepth : GROUND_SHORE.standInSand;
       const sink = smooth(D[0], D[1], -world.height.data[iz * n + ix]);
@@ -838,8 +852,9 @@ const NO_LAYER = 255;
 /**
  * Ground palette (16 zones × 9 texels) × 8 rows: row 0 = no island (defaults), row k = island
  * id k with its theme's `ground` over `DEFAULT_GROUND`. Per (zone, row):
- * - texel 0: R layer 0, G layer 1 (255 = none), B amplitude × 100, A material id
- *   (texel 0 is also the shader's material-group key: equal texels blend smoothly);
+ * - texel 0: R layer 0, G layer 1 (255 = none), B amplitude × 100, A material id + pattern scale
+ *   (texel 0 is also the shader's material-group key: equal texels blend smoothly; two brick sizes
+ *   are two materials, TASK-712);
  * - texel 1: R pattern scale × 64, G layer-1 amplitude × 100, B earth-wall weight × 255
  *   (`GROUND_WALL.zoneWeight`; the shader gates it to land above the water), A wall kind
  *   (0 coastal soil, 128 cliff: soil inland too, 255 rock: own albedo, softer bands);
@@ -896,7 +911,8 @@ export function buildGroundPalette(world: WorldData): Uint8Array {
         li[0] ?? NO_LAYER,
         li[1] ?? NO_LAYER,
         (p.amplitude ?? 1) * PALETTE_SCALE.amp,
-        GROUND_MATERIALS.indexOf(spec.material),
+        (GROUND_MATERIALS.indexOf(spec.material) + Math.round(pattern * PALETTE_SCALE.pattern)) &
+          255,
       ]);
       put(row, zone, 1, [
         pattern * PALETTE_SCALE.pattern,

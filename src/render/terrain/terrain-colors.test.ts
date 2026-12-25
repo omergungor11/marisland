@@ -5,6 +5,7 @@ import { THEMES } from '../../content/themes/index.ts';
 import {
   DEFAULT_GROUND,
   DETAIL_LAYER_IDS,
+  GROUND_SHORE,
   GROUND_WALL,
   MATERIAL_LAYERS,
 } from '../../content/ground.ts';
@@ -111,6 +112,15 @@ describe('albedo grid + ground palette (TASK-372)', () => {
       const pal2 = buildGroundPalette(world);
       expect(texel(pal2, isl + 1, Zone.plaza, 0)[0]).toBe(DETAIL_LAYER_IDS.indexOf('tiles'));
       expect(texel(pal2, isl + 1, Zone.plaza, 1)[0]).toBe(128); // tile 1 u = 2 × the 0.5 u paver
+      // another brick size is another material (the shader never blends two scales as one)
+      ground[Zone.plaza] = {
+        material: 'paving',
+        base: '#C9CED6',
+        layer: { tile: { size: 0.8, grout: '#8A93A0' } },
+      };
+      const other = texel(buildGroundPalette(world), isl + 1, Zone.plaza, 0);
+      expect(other.slice(0, 3)).toEqual(texel(pal2, isl + 1, Zone.plaza, 0).slice(0, 3));
+      expect(other[3]).not.toBe(texel(pal2, isl + 1, Zone.plaza, 0)[3]);
       const alb = buildAlbedoGrid(world);
       let checked = 0;
       for (let i = 0; i < n * n; i++)
@@ -169,6 +179,35 @@ describe('coast remnants (TASK-713)', () => {
       }
     expect(shore).toBeGreaterThan(200);
   });
+
+  it.each([1001, 3003])(
+    'seed %i: paving stops at the water, quay walls keep it (TASK-712)',
+    (seed) => {
+      const w = generateWorld(seed);
+      const { n, data: y } = w.height;
+      let sand = 0;
+      let quay = 0;
+      for (let iz = 1; iz < n - 1; iz++)
+        for (let ix = 1; ix < n - 1; ix++) {
+          const s = shoreZone(w, ix, iz);
+          if (s < 0) continue;
+          let rise = 0;
+          let paved = false;
+          for (let d = 0; d < 9; d++) {
+            const j = iz * n + ix + (Math.floor(d / 3) - 1) * n + (d % 3) - 1;
+            if (y[j] <= 0 || zoneClass(w.zone[j]) !== TerrainClass.path) continue;
+            paved = true;
+            rise = Math.max(rise, y[j]);
+          }
+          if (zoneClass(s) === TerrainClass.path) {
+            expect(rise).toBeGreaterThanOrEqual(GROUND_SHORE.standInQuay);
+            quay++;
+          } else if (paved && rise < GROUND_SHORE.standInQuay) sand++;
+        }
+      expect(sand).toBeGreaterThan(0);
+      if (seed === 1001) expect(quay).toBeGreaterThan(0); // the horseshoe quay
+    },
+  );
 
   const world = generateWorld(1001);
   const h = world.height;

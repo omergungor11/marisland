@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { generateWorld } from '../../world/index.ts';
 import { THEME_IDS, heightAt } from '../../world/types.ts';
 import { CARPET, COMPASS_MOSAIC, MARINA_QUAY, PRISM_POOLS } from '../../content/ground-art.ts';
+import { CONTACT_SHADE } from '../../content/ground.ts';
 import { MARINA_SITE } from '../../content/themes/hq-horseshoe-site.ts';
 import { groundArtUniforms, marinaUniforms } from './ground-art.ts';
 
@@ -27,6 +28,20 @@ describe('ground art uniforms', () => {
       expect(rays[k].y).toBeCloseTo((g.z - d.z) / b, 5);
       const accent = COMPASS_MOSAIC.accents[THEME_IDS[g.variant ?? 0]];
       expect(cols[k].equals(new THREE.Color(accent))).toBe(true);
+    });
+  });
+
+  it('puts contact shade under both feet of every culture gate (TASK-712)', () => {
+    const gates = world.fixtures.filter((f) => f.defId === 'cultureGate');
+    const on = (u.uGateFoot.value as THREE.Vector4[]).filter((v) => v.z !== 0 || v.w !== 0);
+    expect(gates.length).toBeLessThanOrEqual(CONTACT_SHADE.gate.max);
+    expect(on.length).toBe(gates.length);
+    on.forEach((v, k) => {
+      // the shader's foot axis is (facing.y, -facing.x): settlement-props' local +x (sin, -cos)
+      const r = gates[k].rotY;
+      expect([v.x, v.y]).toEqual([gates[k].x, gates[k].z]);
+      expect(v.w).toBeCloseTo(Math.sin(r), 6);
+      expect(v.z).toBeCloseTo(Math.cos(r), 6);
     });
   });
 

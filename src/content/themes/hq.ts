@@ -58,7 +58,7 @@ const STREET_GROUND = Object.fromEntries(
       base: mixHex(PAVING, CULTURE_ACCENT[t], STREET_TINT),
       layer: {
         tile: {
-          size: 0.9,
+          size: 0.8,
           grout: mixHex(GROUT, CULTURE_ACCENT[t], STREET_TINT * STREET_GROUT_TINT),
         },
       },
@@ -108,13 +108,13 @@ export const HQ_THEME: ThemeDef = {
     [Zone.path]: {
       material: 'paving',
       base: '#D9C7A4',
-      layer: { tile: { size: 0.9, grout: '#B8A27E' } },
+      layer: { tile: { size: 0.8, grout: '#B8A27E' } },
     },
     // the compass plaza and the stone quay (TASK-468 paints the compass mosaic over the plaza)
     [Zone.plaza]: {
       material: 'paving',
       base: PAVING,
-      layer: { tile: { size: 1.4, grout: GROUT } },
+      layer: { tile: { size: 0.8, grout: GROUT } },
     },
     [Zone.field]: { material: 'lawn', base: LAWN },
     ...STREET_GROUND,

@@ -67,7 +67,7 @@ export const QA_THEME: ThemeDef = {
     [Zone.plaza]: {
       material: 'paving',
       base: '#E4EFEA',
-      layer: { tile: { size: 2, grout: '#3FBF8F' } },
+      layer: { tile: { size: 1.4, grout: '#3FBF8F' } },
     },
     // the rim walkway (QA_RIM_WALK): a dark safety-rubber floor with a faint hazard fleck (TASK-556:
     // full yellow / white flecks at amplitude 1.3 read as texture noise in every wide park shot)

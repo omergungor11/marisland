@@ -9,9 +9,11 @@ import {
   GROUND_DETAIL,
   GROUND_LIGHT,
   GROUND_WALL,
+  type DetailLayerParams,
 } from '../../content/ground.ts';
 import {
   LIP_ZONE_FLAG,
+  TerrainClass,
   PALETTE_SCALE,
   PALETTE_TEXELS,
   PATTERN_LAYERS,
@@ -437,14 +439,14 @@ ivec2 marTexel(ivec2 t) {
   int m = int(uTerrainGrid.w) - 1;
   return clamp(t, ivec2(0), ivec2(m));
 }
-/** Material class of a zone texel (the albedo smoothing classes of terrain-colors.ts). */
+/** Material class of a zone id (the albedo smoothing classes of terrain-colors.ts). */
 int marZoneClass(float z) {
-  int i = int(z * 255.0 + 0.5) % ${LIP_ZONE_FLAG};
+  int i = int(z + 0.5);
   ${zoneClassGlsl()}
 }
-/** Crisp-border weight of a zone texel (GROUND_DETAIL.crispZone, unset = 1). */
+/** Crisp-border weight of a zone id (GROUND_DETAIL.crispZone, unset = 1). */
 float marCrispW(float z) {
-  int i = int(z * 255.0 + 0.5) % ${LIP_ZONE_FLAG};
+  int i = int(z + 0.5);
   ${crispZoneGlsl()}
 }
 vec4 marPal(float zone, float isl, int c) {
@@ -468,9 +470,9 @@ mat2 marLayerRot(int l) {
   vec4 b = uGLayer2[l];
   return mat2(b.z, b.w, -b.w, b.z);
 }
-/** Flat-ground-only layers (DETAIL_LAYERS flatOnly): no side projections, fade with the slope. */
-bool marFlatOnly(int l) {
-  return ${flatOnlyGlsl()};
+/** Flat-ground-only layers (DETAIL_LAYERS steep, TASK-712): the irregular layer that takes over on slopes, -1 = none. */
+int marSteepLayer(int l) {
+  ${layerRowsGlsl((L) => (L.steep ? String(DETAIL_LAYER_IDS.indexOf(L.steep)) : null), '-1')}
 }
 /**
  * Regular-pattern fold (DETAIL_LAYERS period, TASK-636): (colour, tilt) weights, 1 while a period
@@ -479,6 +481,18 @@ bool marFlatOnly(int l) {
 vec2 marPeriodFade(int l, float fp, float ps) {
   fp /= uGLayer2[l].y > 0.5 ? ps : 1.0;
   ${periodFadeGlsl()}
+}
+/** Amplitude of a pattern's steep companion (DETAIL_LAYERS steepAmp). */
+float marSteepAmp(int l) {
+  ${layerRowsGlsl((L) => (L.steepAmp === undefined ? null : g(L.steepAmp)), '1.0')}
+}
+/** Share of a pattern layer at normal y (DETAIL_LAYERS flat, default GROUND_DETAIL.flat). */
+float marFlatShare(int l, float ny) {
+  ${layerRowsGlsl((L) => (L.flat ? flatBandGlsl(L.flat) : null), flatBandGlsl(GD.flat))}
+}
+/** Amplitude kept in the worn patches of a layer (DETAIL_LAYERS worn, TASK-712; unset = 1). */
+float marWorn(int l) {
+  ${layerRowsGlsl((L) => (L.worn === undefined ? null : g(L.worn)), '1.0')}
 }
 vec4 marLayerTex(int l, vec2 p, vec2 gx, vec2 gy, float ps) {
   float inv = uGLayer[l].x / (uGLayer2[l].y > 0.5 ? ps : 1.0);
@@ -498,65 +512,76 @@ void marApply(int l, vec4 s, float amp, vec3 acc, inout vec3 col) {
   col += a.w * amp * (s.a - uGLayer2[l].x) * (acc - c0);
 }
 /**
- * One ground material on top of col: p0 / p1 = palette texels 0 / 1, acc = accent colour,
- * primary = full evaluation (2 layers, triplanar first layer) else first layer on flat ground.
- * Adds the world-space normal tilt to np.
+ * Layer l triplanar on top of col, amplitude amp: top plane by flatness (flatW), the sides by
+ * |n.x|^4 : |n.z|^4; side planes squash v (world y) so plates / cracks read as horizontal layers on
+ * cliffs. One texture read on flat ground, at most three.
  */
-vec3 marMaterial(vec4 p0, vec4 p1, vec3 acc, vec3 col, vec3 wp, vec3 wn, vec3 dpx, vec3 dpy,
+void marTriplanar(int l, float amp, vec3 acc, vec3 wp, vec3 wn, vec3 dpx, vec3 dpy, float ps, float flatW,
+                  inout vec3 col, inout vec3 np) {
+  const vec2 marSq = vec2(1.0, 2.2);
+  vec2 sw = pow(abs(wn.xz) + 1e-4, vec2(4.0));
+  sw = sw / (sw.x + sw.y) * (1.0 - flatW);
+  vec4 s = vec4(0.0);
+  vec3 t = vec3(0.0);
+  float ws = 0.0;
+  if (flatW > 0.01) {
+    vec4 sy = marLayerTex(l, wp.xz, dpx.xz, dpy.xz, ps);
+    vec2 ty = marTilt(l, sy);
+    s += sy * flatW;
+    t += vec3(ty.x, 0.0, ty.y) * flatW;
+    ws += flatW;
+  }
+  if (sw.x > 0.01) {
+    vec4 sx = marLayerTex(l, wp.zy * marSq, dpx.zy * marSq, dpy.zy * marSq, ps);
+    vec2 tx = marTilt(l, sx);
+    s += sx * sw.x;
+    t += vec3(0.0, tx.y, tx.x) * sw.x;
+    ws += sw.x;
+  }
+  if (sw.y > 0.01) {
+    vec4 sz = marLayerTex(l, wp.xy * marSq, dpx.xy * marSq, dpy.xy * marSq, ps);
+    vec2 tz = marTilt(l, sz);
+    s += sz * sw.y;
+    t += vec3(tz.x, tz.y, 0.0) * sw.y;
+    ws += sw.y;
+  }
+  marApply(l, s / max(ws, 1e-4), amp, acc, col);
+  np += t / max(ws, 1e-4) * amp;
+}
+/**
+ * One ground material on top of col: p0 / p1 = palette texels 0 / 1, acc = accent colour, worn =
+ * 0..1 patch field, primary = full evaluation (2 layers, triplanar first layer) else first layer on
+ * flat ground. Adds the world-space normal tilt to np.
+ */
+vec3 marMaterial(vec4 p0, vec4 p1, vec3 acc, float worn, vec3 col, vec3 wp, vec3 wn, vec3 dpx, vec3 dpy,
                  float fade, bool primary, inout vec3 np) {
   float amp = fade * p0.b * ${g(255 / P.amp)};
   float ps = max(p1.r * ${g(255 / P.pattern)}, 0.05);
   float fp = max(length(dpx.xz), length(dpy.xz));
   float flatW = smoothstep(${g(GD.steep[0])}, ${g(GD.steep[1])}, abs(wn.y));
-  float flatO = smoothstep(${g(GD.flat[0])}, ${g(GD.flat[1])}, abs(wn.y));
   int l0 = int(p0.r * 255.0 + 0.5);
   int l1 = int(p0.g * 255.0 + 0.5);
   if (l0 < ${LAYERS}) {
-    if (primary && flatW < 0.999 && !marFlatOnly(l0)) {
-      // triplanar: top plane by flatness, the sides by |n.x|^4 : |n.z|^4; side planes squash v
-      // (world y) so plates / cracks read as horizontal layers on cliffs
-      const vec2 marSq = vec2(1.0, 2.2);
-      vec2 sw = pow(abs(wn.xz) + 1e-4, vec2(4.0));
-      sw = sw / (sw.x + sw.y) * (1.0 - flatW);
-      vec4 s = vec4(0.0);
-      vec3 t = vec3(0.0);
-      float ws = 0.0;
-      if (flatW > 0.01) {
-        vec4 sy = marLayerTex(l0, wp.xz, dpx.xz, dpy.xz, ps);
-        vec2 ty = marTilt(l0, sy);
-        s += sy * flatW;
-        t += vec3(ty.x, 0.0, ty.y) * flatW;
-        ws += flatW;
-      }
-      if (sw.x > 0.01) {
-        vec4 sx = marLayerTex(l0, wp.zy * marSq, dpx.zy * marSq, dpy.zy * marSq, ps);
-        vec2 tx = marTilt(l0, sx);
-        s += sx * sw.x;
-        t += vec3(0.0, tx.y, tx.x) * sw.x;
-        ws += sw.x;
-      }
-      if (sw.y > 0.01) {
-        vec4 sz = marLayerTex(l0, wp.xy * marSq, dpx.xy * marSq, dpy.xy * marSq, ps);
-        vec2 tz = marTilt(l0, sz);
-        s += sz * sw.y;
-        t += vec3(tz.x, tz.y, 0.0) * sw.y;
-        ws += sw.y;
-      }
-      s /= max(ws, 1e-4);
-      marApply(l0, s, amp, acc, col);
-      np += t / max(ws, 1e-4) * amp;
-    } else {
+    // a regular pattern (bricks, sand ripples) stays on near-flat ground, where the top projection
+    // does not stretch it; its irregular companion layer takes over on the slope (TASK-712)
+    int ls = marSteepLayer(l0);
+    float wf = ls >= 0 ? marFlatShare(l0, abs(wn.y)) : primary ? 1.0 : flatW;
+    if (ls >= 0 || !primary || flatW >= 0.999) {
       vec2 f0 = marPeriodFade(l0, fp, ps);
-      float a0 = amp * (marFlatOnly(l0) ? flatO : primary ? 1.0 : flatW) * f0.x;
-      vec4 s = marLayerTex(l0, wp.xz, dpx.xz, dpy.xz, ps);
-      marApply(l0, s, a0, acc, col);
-      vec2 t = marTilt(l0, s);
-      np += vec3(t.x, 0.0, t.y) * a0 * f0.y;
-    }
+      float a0 = amp * wf * f0.x * mix(marWorn(l0), 1.0, worn);
+      if (a0 > 0.0) {
+        vec4 s = marLayerTex(l0, wp.xz, dpx.xz, dpy.xz, ps);
+        marApply(l0, s, a0, acc, col);
+        vec2 t = marTilt(l0, s);
+        np += vec3(t.x, 0.0, t.y) * a0 * f0.y;
+      }
+    } else marTriplanar(l0, amp, acc, wp, wn, dpx, dpy, ps, flatW, col, np);
+    if (ls >= 0 && primary && wf < 1.0)
+      marTriplanar(ls, amp * marSteepAmp(l0) * (1.0 - wf), acc, wp, wn, dpx, dpy, ps, flatW, col, np);
   }
   if (primary && l1 < ${LAYERS} && flatW > 0.0) {
     vec2 f1 = marPeriodFade(l1, fp, ps);
-    float a1 = amp * (marFlatOnly(l1) ? flatO : flatW) * p1.g * ${g(255 / P.amp)} * f1.x;
+    float a1 = amp * (marSteepLayer(l1) >= 0 ? marFlatShare(l1, abs(wn.y)) : flatW) * p1.g * ${g(255 / P.amp)} * f1.x;
     vec4 s = marLayerTex(l1, wp.xz, dpx.xz, dpy.xz, ps);
     marApply(l1, s, a1, acc, col);
     vec2 t = marTilt(l1, s);
@@ -568,13 +593,17 @@ vec3 marMaterial(vec4 p0, vec4 p1, vec3 acc, vec3 col, vec3 wp, vec3 wn, vec3 dp
 `;
 }
 
-/** GLSL condition of `marFlatOnly`: the DETAIL_LAYERS flatOnly flags as index checks. */
-function flatOnlyGlsl(): string {
-  const ids = DETAIL_LAYER_IDS.flatMap((id, l) =>
-    DETAIL_LAYERS[id].flatOnly ? [`l == ${l}`] : [],
-  );
-  return ids.length ? ids.join(' || ') : 'false';
+/** GLSL function body: a per-layer DETAIL_LAYERS value (null = unset) as index checks, else `other`. */
+function layerRowsGlsl(value: (layer: DetailLayerParams) => string | null, other: string): string {
+  const rows = DETAIL_LAYER_IDS.flatMap((id, l) => {
+    const v = value(DETAIL_LAYERS[id]);
+    return v === null ? [] : [`if (l == ${l}) return ${v};`];
+  });
+  return `${rows.join(' ')}\n  return ${other};`;
 }
+
+const flatBandGlsl = (b: readonly [number, number]): string =>
+  `smoothstep(${b[0].toFixed(5)}, ${b[1].toFixed(5)}, ny)`;
 
 /** GLSL body of `marPeriodFade`: per `period` layer a footprint fold (pixels per period). */
 function periodFadeGlsl(): string {
@@ -641,143 +670,209 @@ const GROUND_COLOR_GLSL = /* glsl */ `
   vec3 marWN = normalize((vec4(vNormal, 0.0) * viewMatrix).xyz);
   vec3 marNP = vec3(0.0);
   float marFade = 0.0;
+#ifdef MAR_DETAIL
+  marFade = 1.0 - smoothstep(${g(GD.fadeNear)}, ${g(GD.fadeFar)}, length(vMarWorld - cameraPosition));
+#endif
+  vec3 marBase;
   {
-    // far / low colour (every quality, identical at every distance): Catmull-Rom albedo (5
-    // bilinear taps, corners dropped) at noise-warped grid coordinates — rounded, organic zone
-    // contours instead of the 2 u staircase while 1-cell paths keep their full colour; the warp
-    // fades out once a cell is under ~1 px (no far shimmer)
+    // noise-warped grid coordinates, shared by the far colour and the near materials (TASK-712: two
+    // warps drew two borders side by side in the fade band): rounded, organic zone contours instead
+    // of the 2 u staircase; the warp fades out once a cell is under ~1 px (no far shimmer)
     vec2 marQ = vMarWorld.xz / ${g(GD.borderWarpScale)};
     vec2 marGp = marG + (vec2(marVNoise(marQ), marVNoise(marQ + 37.0)) * 2.0 - 1.0)
                * ${g(GD.borderWarp)} * (1.0 - smoothstep(0.5, 1.5, marGw));
-    vec2 marT1 = floor(marGp) + 0.5;
-    vec2 marF = marGp + 0.5 - marT1;
-    vec2 marW0 = marF * (-0.5 + marF * (1.0 - 0.5 * marF));
-    vec2 marW1 = 1.0 + marF * marF * (-2.5 + 1.5 * marF);
-    vec2 marW2 = marF * (0.5 + marF * (2.0 - 1.5 * marF));
-    vec2 marW3 = marF * marF * (-0.5 + 0.5 * marF);
-    vec2 marW12 = marW1 + marW2;
-    vec2 marT0 = (marT1 - 1.0) / uTerrainGrid.w;
-    vec2 marT3 = (marT1 + 2.0) / uTerrainGrid.w;
-    vec2 marT12 = (marT1 + marW2 / marW12) / uTerrainGrid.w;
-    float marWs = marW12.x * marW0.y + marW0.x * marW12.y + marW12.x * marW12.y + marW3.x * marW12.y + marW12.x * marW3.y;
-    diffuseColor.rgb = max((texture2D(uAlbedo, vec2(marT12.x, marT0.y)).rgb * (marW12.x * marW0.y)
-                          + texture2D(uAlbedo, vec2(marT0.x, marT12.y)).rgb * (marW0.x * marW12.y)
-                          + texture2D(uAlbedo, marT12).rgb * (marW12.x * marW12.y)
-                          + texture2D(uAlbedo, vec2(marT3.x, marT12.y)).rgb * (marW3.x * marW12.y)
-                          + texture2D(uAlbedo, vec2(marT12.x, marT3.y)).rgb * (marW12.x * marW3.y)) / marWs, 0.0);
-    // crisp edges with round contours: between the nearest corner colour A and the most different
-    // corner B of another material class (sand / vegetation / rock / cliff / paved / crater),
-    // threshold the smooth colour's position at 0.5 (keeping its off-axis part); only where A and
-    // B clearly differ and while a cell spans > 1 px. Same-class patches (forest floor in grass)
-    // stay smooth, so no small patch thresholds away up close (mean-preserving across the ladder).
-    float marK = ${g(GD.borderSharpen)} * (1.0 - smoothstep(0.3, 1.0, marGw));
-    if (marK > 0.0) {
-      ivec2 marI = ivec2(floor(marGp));
-      ivec2 marTa = marTexel(marI + ivec2(step(0.5, marF)));
-      vec3 marCa = texelFetch(uAlbedo, marTa, 0).rgb;
-      float marZa = texelFetch(uTerrainZone, marTa, 0).r;
-      int marKa = marZoneClass(marZa);
-      vec3 marCb = marCa;
-      float marDb = 0.0;
-      float marZb = marZa;
-      for (int k = 0; k < 4; k++) {
-        ivec2 t = marTexel(marI + ivec2(k - 2 * (k / 2), k / 2));
-        vec3 c = texelFetch(uAlbedo, t, 0).rgb;
-        float d = dot(c - marCa, c - marCa);
-        float z = texelFetch(uTerrainZone, t, 0).r;
-        if (d > marDb && marZoneClass(z) != marKa) { marDb = d; marCb = c; marZb = z; }
-      }
-      // per-zone crisp weight (TASK-636): the softer zone of the pair wins
-      marK *= min(marCrispW(marZa), marCrispW(marZb));
-      vec3 marAb = marCb - marCa;
-      float marT = clamp(dot(diffuseColor.rgb - marCa, marAb) / max(marDb, 1e-6), 0.0, 1.0);
-      float marE = clamp(0.75 * marGw, ${g(GD.borderSoft)}, 0.5);
-      vec3 marCrisp = diffuseColor.rgb + marAb * (smoothstep(0.5 - marE, 0.5 + marE, marT) - marT);
-      diffuseColor.rgb = mix(diffuseColor.rgb, marCrisp, marK * smoothstep(${g(GD.borderContrast[0])}, ${g(GD.borderContrast[1])}, sqrt(marDb)));
-    }
-  }
-  vec3 marBase = diffuseColor.rgb;
-#ifdef MAR_DETAIL
-  marFade = 1.0 - smoothstep(${g(GD.fadeNear)}, ${g(GD.fadeFar)}, length(vMarWorld - cameraPosition));
-  if (marFade > 0.0) {
-    // (a) 4-tap zone lookup at noise-warped grid coordinates → organic, crisp material borders
-    vec2 marQ = vMarWorld.xz / ${g(GD.borderWarpScale)};
-    vec2 marWarp = vec2(marVNoise(marQ) + 0.5 * marVNoise(marQ * 2.3 + 11.0),
-                        marVNoise(marQ + 37.0) + 0.5 * marVNoise(marQ * 2.3 + 59.0)) * ${g(2 / 1.5)} - 1.0;
-    vec2 marGp = marG + marWarp * ${g(GD.borderWarp)};
-    ivec2 marI0 = ivec2(floor(marGp));
-    vec2 marF = marGp - floor(marGp);
-    float marW[4];
-    marW[0] = (1.0 - marF.x) * (1.0 - marF.y);
-    marW[1] = marF.x * (1.0 - marF.y);
-    marW[2] = (1.0 - marF.x) * marF.y;
-    marW[3] = marF.x * marF.y;
-    vec4 marKey[4];
+    vec2 marF = fract(marGp);
+    // the 4 corner samples, fetched once: albedo, island row, zone (lip flag stripped)
     vec3 marAlb[4];
     float marZn[4];
     float marIl[4];
-    for (int k = 0; k < 4; k++) {
-      ivec2 t = marTexel(marI0 + ivec2(k - 2 * (k / 2), k / 2));
-      vec4 a = texelFetch(uAlbedo, t, 0);
-      marAlb[k] = a.rgb;
-      marIl[k] = floor(a.a * 255.0 + 0.5);
-      marZn[k] = mod(floor(texelFetch(uTerrainZone, t, 0).r * 255.0 + 0.5), ${LIP_ZONE_FLAG}.0);
-      marKey[k] = marPal(marZn[k], marIl[k], 0);
+    float marK = ${g(GD.borderSharpen)} * (1.0 - smoothstep(0.3, 1.0, marGw));
+    if (marK > 0.0 || marFade > 0.0) {
+      ivec2 marI0 = ivec2(floor(marGp));
+      for (int k = 0; k < 4; k++) {
+        ivec2 t = marTexel(marI0 + ivec2(k - 2 * (k / 2), k / 2));
+        vec4 a = texelFetch(uAlbedo, t, 0);
+        marAlb[k] = a.rgb;
+        marIl[k] = floor(a.a * 255.0 + 0.5);
+        marZn[k] = mod(floor(texelFetch(uTerrainZone, t, 0).r * 255.0 + 0.5), ${LIP_ZONE_FLAG}.0);
+      }
     }
-    // pool corners of the same material; A = dominant material, B = runner-up
-    float marPw[4];
-    for (int k = 0; k < 4; k++) {
-      marPw[k] = 0.0;
-      for (int j = 0; j < 4; j++) if (marKey[j] == marKey[k]) marPw[k] += marW[j];
+    if (marFade < 1.0) {
+      // far / low colour (every quality, identical at every distance): Catmull-Rom albedo (5
+      // bilinear taps, corners dropped), so 1-cell paths keep their full colour. Not read where
+      // the near materials cover it completely (TASK-712).
+      vec2 marT1 = floor(marGp) + 0.5;
+      vec2 marW0 = marF * (-0.5 + marF * (1.0 - 0.5 * marF));
+      vec2 marW1 = 1.0 + marF * marF * (-2.5 + 1.5 * marF);
+      vec2 marW2 = marF * (0.5 + marF * (2.0 - 1.5 * marF));
+      vec2 marW3 = marF * marF * (-0.5 + 0.5 * marF);
+      vec2 marW12 = marW1 + marW2;
+      vec2 marT0 = (marT1 - 1.0) / uTerrainGrid.w;
+      vec2 marT3 = (marT1 + 2.0) / uTerrainGrid.w;
+      vec2 marT12 = (marT1 + marW2 / marW12) / uTerrainGrid.w;
+      float marWs = marW12.x * marW0.y + marW0.x * marW12.y + marW12.x * marW12.y + marW3.x * marW12.y + marW12.x * marW3.y;
+      // textureLod: the albedo has no mips, and a branch has no derivatives
+      diffuseColor.rgb = max((textureLod(uAlbedo, vec2(marT12.x, marT0.y), 0.0).rgb * (marW12.x * marW0.y)
+                            + textureLod(uAlbedo, vec2(marT0.x, marT12.y), 0.0).rgb * (marW0.x * marW12.y)
+                            + textureLod(uAlbedo, marT12, 0.0).rgb * (marW12.x * marW12.y)
+                            + textureLod(uAlbedo, vec2(marT3.x, marT12.y), 0.0).rgb * (marW3.x * marW12.y)
+                            + textureLod(uAlbedo, vec2(marT12.x, marT3.y), 0.0).rgb * (marW12.x * marW3.y)) / marWs, 0.0);
+      // crisp edges with round contours: between the nearest corner colour A and the most different
+      // corner B of another material class (sand / vegetation / rock / cliff / paved / crater),
+      // threshold the smooth colour's position at 0.5 (keeping its off-axis part); only where A and
+      // B clearly differ and while a cell spans > 1 px. Same-class patches (forest floor in grass)
+      // stay smooth, so no small patch thresholds away up close (mean-preserving across the ladder).
+      if (marK > 0.0) {
+        int marNa = (marF.x >= 0.5 ? 1 : 0) + (marF.y >= 0.5 ? 2 : 0);
+        vec3 marCa = marAlb[marNa];
+        int marKa = marZoneClass(marZn[marNa]);
+        vec3 marCb = marCa;
+        float marDb = 0.0;
+        float marZb = marZn[marNa];
+        for (int k = 0; k < 4; k++) {
+          vec3 dc = marAlb[k] - marCa;
+          float d = dot(dc, dc);
+          if (d > marDb && marZoneClass(marZn[k]) != marKa) { marDb = d; marCb = marAlb[k]; marZb = marZn[k]; }
+        }
+        // per-zone crisp weight (TASK-636): the softer zone of the pair wins
+        marK *= min(marCrispW(marZn[marNa]), marCrispW(marZb));
+        vec3 marAb = marCb - marCa;
+        float marT = clamp(dot(diffuseColor.rgb - marCa, marAb) / max(marDb, 1e-6), 0.0, 1.0);
+        float marE = clamp(0.75 * marGw, ${g(GD.borderSoft)}, 0.5);
+        vec3 marCrisp = diffuseColor.rgb + marAb * (smoothstep(0.5 - marE, 0.5 + marE, marT) - marT);
+        diffuseColor.rgb = mix(diffuseColor.rgb, marCrisp, marK * smoothstep(${g(GD.borderContrast[0])}, ${g(GD.borderContrast[1])}, sqrt(marDb)));
+      }
     }
-    int marA = 0;
-    for (int k = 1; k < 4; k++) if (marPw[k] > marPw[marA]) marA = k;
-    int marB = -1;
-    for (int k = 0; k < 4; k++)
-      if (marKey[k] != marKey[marA] && (marB < 0 || marPw[k] > marPw[marB])) marB = k;
-    vec3 marCA = vec3(0.0);
-    vec3 marCB = vec3(0.0);
-    for (int k = 0; k < 4; k++) {
-      if (marKey[k] == marKey[marA]) marCA += marW[k] * marAlb[k];
-      else if (marB >= 0 && marKey[k] == marKey[marB]) marCB += marW[k] * marAlb[k];
-    }
-    marCA /= marPw[marA];
-    float marTB = 0.0;
-    if (marB >= 0) {
+    marBase = diffuseColor.rgb;
+#ifdef MAR_DETAIL
+    if (marFade > 0.0) {
+      // (a) the 4 corners' materials with their bilinear weights → organic material borders
+      float marW[4];
+      marW[0] = (1.0 - marF.x) * (1.0 - marF.y);
+      marW[1] = marF.x * (1.0 - marF.y);
+      marW[2] = (1.0 - marF.x) * marF.y;
+      marW[3] = marF.x * marF.y;
+      vec4 marKey[4];
+      for (int k = 0; k < 4; k++) marKey[k] = marPal(marZn[k], marIl[k], 0);
+      // two materials show: A = the strongest of the dominant class (sand / vegetation / paved / …),
+      // B = the strongest of the runner-up class near its border, else A's runner-up in its own
+      // class. Weights and colours pool by class (TASK-712: grass and meadow counted apart, so the
+      // edge of a lawn jumped to a new line where flowers met paving).
+      int marKc[4];
+      for (int k = 0; k < 4; k++) marKc[k] = marZoneClass(marZn[k]);
+      float marPw[4];
+      float marPc[4];
+      for (int k = 0; k < 4; k++) {
+        marPw[k] = 0.0;
+        marPc[k] = 0.0;
+        for (int j = 0; j < 4; j++) {
+          if (marKc[j] == marKc[k]) marPc[k] += marW[j];
+          if (marKey[j] == marKey[k]) marPw[k] += marW[j];
+        }
+      }
+      int marA = 0;
+      for (int k = 1; k < 4; k++)
+        if (marPc[k] > marPc[marA] || (marKc[k] == marKc[marA] && marPw[k] > marPw[marA])) marA = k;
+      int marB = -1;
+      for (int k = 0; k < 4; k++)
+        if (marKc[k] != marKc[marA]
+            && (marB < 0 || marPc[k] > marPc[marB] || (marKc[k] == marKc[marB] && marPw[k] > marPw[marB]))) marB = k;
+      vec3 marCA = vec3(0.0);
+      vec3 marCB = vec3(0.0);
+      for (int k = 0; k < 4; k++) {
+        if (marKc[k] == marKc[marA]) marCA += marW[k] * marAlb[k];
+        else if (marKc[k] == marKc[marB]) marCB += marW[k] * marAlb[k];
+      }
+      marCA /= marPc[marA];
       // a corner on the cell edge has weight 0 (f = 0 / 1 exactly): guard the 0 / 0
-      marCB /= max(marPw[marB], 1e-6);
-      // TASK-636: a soft zone pair (crispZone) widens the blend toward bilinear
-      float e = mix(0.5, clamp(0.75 * marGw, ${g(GD.borderSoft)}, 0.5),
-                    min(marCrispW(marZn[marA] / 255.0), marCrispW(marZn[marB] / 255.0)));
-      marTB = smoothstep(0.5 - e, 0.5 + e, marPw[marB] / (marPw[marA] + marPw[marB]));
+      marCB = marB < 0 ? marCA : marCB / max(marPc[marB], 1e-6);
+      int marKcA = marKc[marA];
+      int marKcB = marB < 0 ? marKcA : marKc[marB];
+      float marT = marB < 0 ? 0.0 : marPc[marB] / (marPc[marA] + marPc[marB]);
+      // horizontal distance to the waterline (u): height ÷ slope
+      float marSh = vMarWorld.y * marWN.y / max(length(marWN.xz), ${g(GD.kerb.minSlope)});
+      float marFl = smoothstep(${g(GD.kerb.ny[0])}, ${g(GD.kerb.ny[1])}, marWN.y) * smoothstep(-0.05, 0.05, vMarWorld.y);
+      // kerbed paving (brick materials) and the distance (u) into it from its sand / water edge
+      bool marPvA = marKcA == ${TerrainClass.path};
+      bool marPvB = marKcB == ${TerrainClass.path};
+      float marTile = marPvA ? marKey[marA].r : marPvB ? marKey[marB].r : 1.0;
+      marTile = 1.0 - step(0.5, abs(marTile * 255.0 - ${DETAIL_LAYER_IDS.indexOf('tiles')}.0));
+      float marKx = marPvA && marPvB ? marSh - ${g(GD.kerb.at)} : 1e3;
+      if (marPvA != marPvB) {
+        // paving ends at the water: below its edge the other material takes the ground
+        float sg = marPvA ? 1.0 : -1.0;
+        float d = marSh - ${g(GD.kerb.at)};
+        if (marPvA ? marKcB == ${TerrainClass.sand} : marKcA == ${TerrainClass.sand}) marKx = min(d, sg * (0.5 - marT) / uTerrainGrid.z);
+        marT += sg * (1.0 - smoothstep(-0.1, 0.1, d));
+      }
+      float marKerb = marFl * marTile * (1.0 - smoothstep(${g(GD.kerb.width + 0.1)}, ${g(GD.kerb.width + 0.3)}, abs(marKx)));
+      // a small ragged fringe where vegetation meets other ground (tufts) instead of a knife line;
+      // on flat ground only (a wall draws its own lip), leaning the same way whichever side is A
+      if ((marKcA == ${TerrainClass.veg}) != (marKcB == ${TerrainClass.veg}))
+        marT += ${g(GD.fringe)} * (marKcA < marKcB ? marFl : -marFl) * (1.0 - marKerb)
+              * (marVNoise(vMarWorld.xz / ${g(GD.fringeScale)}) - 0.5) * max(4.0 * marT * (1.0 - marT), 0.0);
+      float marTB = 0.0;
+      float marLay = 0.0;
+      if (marB >= 0) {
+        // TASK-636: a soft zone pair (crispZone) widens the blend toward bilinear
+        float e = mix(0.5, clamp(0.75 * marGw, mix(${g(GD.borderSoftNear)}, ${g(GD.kerb.soft)}, marKerb), 0.5),
+                      min(marCrispW(marZn[marA]), marCrispW(marZn[marB])));
+        marTB = smoothstep(0.5 - e, 0.5 + e, marT);
+        // grass lies over the ground beside it: a soft contact line on the other side
+        if ((marKcA == ${TerrainClass.veg}) != (marKcB == ${TerrainClass.veg})) {
+          float v = marKcA == ${TerrainClass.veg} ? 0.5 - marT : marT - 0.5;
+          marLay = marFl * smoothstep(-${g(GD.overlap.width)}, 0.0, v) * (1.0 - smoothstep(0.0, 0.04, v));
+        }
+      }
+      if (marTB <= 0.004) {
+        // inside one class: a second material of it (flowers in grass, a street into a square)
+        // fades in by its detail alone, the colours are blended already
+        marB = -1;
+        for (int k = 0; k < 4; k++)
+          if (marKc[k] == marKcA && marKey[k] != marKey[marA] && (marB < 0 || marPw[k] > marPw[marB])) marB = k;
+        marTB = marB < 0 ? 0.0 : smoothstep(0.25, 0.75, marPw[marB] / (marPw[marA] + marPw[marB]));
+        marCB = marCA;
+      }
+      vec3 marCrisp = mix(marCA, marCB, marTB);
+      marBase = mix(marBase, marCrisp, marFade);
+      // (b, c) material detail: accent 1 / 2 picked per patch
+      float marSel = smoothstep(0.35, 0.65, marVNoise(vMarWorld.xz / ${g(GD.accentPatch)} + 5.1));
+      vec3 marAcc = mix(marSrgbDecode(marPal(marZn[marA], marIl[marA], 2).rgb),
+                        marSrgbDecode(marPal(marZn[marA], marIl[marA], 3).rgb), marSel);
+      vec3 marNA = vec3(0.0);
+      vec3 marCol = marMaterial(marKey[marA], marPal(marZn[marA], marIl[marA], 1), marAcc, marSel, marCrisp,
+                                vMarWorld, marWN, marDPx, marDPy, marFade, true, marNA);
+      marNP = marNA;
+      if (marTB > 0.004) {
+        vec3 marAccB = mix(marSrgbDecode(marPal(marZn[marB], marIl[marB], 2).rgb),
+                           marSrgbDecode(marPal(marZn[marB], marIl[marB], 3).rgb), marSel);
+        vec3 marNB = vec3(0.0);
+        vec3 marColB = marMaterial(marKey[marB], marPal(marZn[marB], marIl[marB], 1), marAccB, marSel, marCrisp,
+                                   vMarWorld, marWN, marDPx, marDPy, marFade, false, marNB);
+        marCol = mix(marCol, marColB, marTB);
+        marNP = mix(marNA, marNB, marTB);
+      }
+      marCol *= 1.0 - ${g(GD.overlap.dark)} * marLay;
+      // kerb: a pale stone course where bricks meet sand or water, a joint on its land side
+      if (marKerb > 0.0) {
+        float marPv = marKerb * (marKcA == marKcB ? float(marPvA) : marPvA ? 1.0 - marTB : marTB);
+        float marKe = marGw / uTerrainGrid.z;
+        float marKs = 1.0 - smoothstep(-marKe, marKe, marKx - ${g(GD.kerb.width)});
+        float marKj = 1.0 - smoothstep(${g(GD.kerb.joint)} - marKe, ${g(GD.kerb.joint)} + marKe, marKx - ${g(GD.kerb.width)});
+        vec3 marKc2 = mix(marCrisp, vec3(dot(marCrisp, vec3(0.2126, 0.7152, 0.0722))), ${g(GD.kerb.grey)}) * ${g(GD.kerb.light)};
+        marCol = mix(marCol, mix(marCol * (1.0 - ${g(GD.kerb.jointDark)} * marKj), marKc2, marKs), marPv);
+        marNP *= 1.0 - marKs * marPv;
+      }
+      // (d) far pixels equal the albedo exactly: the near colour fades in with the detail
+      diffuseColor.rgb = mix(diffuseColor.rgb, marCol, marFade);
     }
-    vec3 marCrisp = mix(marCA, marCB, marTB);
-    // (b, c) material detail: accent 1 / 2 picked per patch
-    float marSel = smoothstep(0.35, 0.65, marVNoise(vMarWorld.xz / ${g(GD.accentPatch)} + 5.1));
-    vec3 marAcc = mix(marSrgbDecode(marPal(marZn[marA], marIl[marA], 2).rgb),
-                      marSrgbDecode(marPal(marZn[marA], marIl[marA], 3).rgb), marSel);
-    vec3 marNA = vec3(0.0);
-    vec3 marCol = marMaterial(marKey[marA], marPal(marZn[marA], marIl[marA], 1), marAcc, marCrisp,
-                              vMarWorld, marWN, marDPx, marDPy, marFade, true, marNA);
-    marNP = marNA;
-    if (marTB > 0.004) {
-      vec3 marAccB = mix(marSrgbDecode(marPal(marZn[marB], marIl[marB], 2).rgb),
-                         marSrgbDecode(marPal(marZn[marB], marIl[marB], 3).rgb), marSel);
-      vec3 marNB = vec3(0.0);
-      vec3 marColB = marMaterial(marKey[marB], marPal(marZn[marB], marIl[marB], 1), marAccB, marCrisp,
-                                 vMarWorld, marWN, marDPx, marDPy, marFade, false, marNB);
-      marCol = mix(marCol, marColB, marTB);
-      marNP = mix(marNA, marNB, marTB);
-    }
-    // (d) far pixels equal the albedo exactly: the near colour fades in with the detail
-    diffuseColor.rgb = mix(diffuseColor.rgb, marCol, marFade);
-  }
 #endif
+  }
   {
     // (k) earth walls (TASK-391, GROUND_WALL): every steep land face reads as layered soil —
     // strata in tones of the island's wall colour, a grass lip with drips over the top edge, a
     // dark line under it, a darker foot and a wet line above the water (every quality)
-    float marIsl = floor(texelFetch(uAlbedo, marTexel(ivec2(floor(marG + 0.5))), 0).a * 255.0 + 0.5);
+    float marIsl = 0.0;
     // wall kind per zone (palette texel 1: B weight, A kind 0 coastal soil / 0.5 cliff / 1 rock),
     // bilinear over the 4 grid corners so wall edges follow the surface, not the 2 u cells: cliff
     // and rock zones are walls on their own band, other zones only when very steep near the coast
@@ -786,6 +881,7 @@ const GROUND_COLOR_GLSL = /* glsl */ `
     float marOwn = 0.0;
     float marSteepCliff = 1.0 - smoothstep(${g(GW.ny.cliff[0])}, ${g(GW.ny.cliff[1])}, marWN.y);
     if (marSteepCliff > 0.0 && vMarWorld.y > ${g(-GW.wetBelow)}) {
+      marIsl = floor(texelFetch(uAlbedo, marTexel(ivec2(floor(marG + 0.5))), 0).a * 255.0 + 0.5);
       float marSteepSoil = 1.0 - smoothstep(${g(GW.ny.soil[0])}, ${g(GW.ny.soil[1])}, marWN.y);
       float marCoast = 1.0 - smoothstep(${g(GW.coast[0])}, ${g(GW.coast[1])}, texture2D(uTerrainSdf, marUv).r);
       ivec2 marC0 = ivec2(floor(marG));

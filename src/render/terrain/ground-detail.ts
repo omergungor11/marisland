@@ -337,23 +337,28 @@ const litter: Builder = (n, seed) => {
   return f;
 };
 
-/** Sand ripples: warped asymmetric crests, grain and rare shell bits (accent). */
+/**
+ * Sand ripples: warped asymmetric crests that run out into smooth sand (TASK-712: an unbroken set
+ * read as ruled lines), grain and rare shell bits (accent).
+ */
 const ripples: Builder = (n, seed) => {
   const f = field(n);
   const warp = fbm(seed + 1, 2, 3, n);
   const warp2 = fbm(seed + 2, 4, 2, n);
   const grain = fbm(seed + 3, 64, 2, n);
+  const run = fbm(seed + 4, 3, 2, n);
   const waves = 12;
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
       const i = y * n + x;
-      const ph = ((y + 9 * warp(x, y) + 3 * warp2(x, y)) / n) * waves;
+      const ph = ((y + 14 * warp(x, y) + 5 * warp2(x, y)) / n) * waves;
       const t = ph - Math.floor(ph);
       // gentle stoss slope, steep lee slope
       const h = t < 0.72 ? smooth(t / 0.72) : smooth((1 - t) / 0.28);
       const g = grain(x, y);
-      f.H[i] = 2.4 * h + 0.25 * g;
-      f.L[i] = 0.45 * (h - 0.5) + 0.55 * g;
+      const m = sstep(-0.3, 0.3, run(x, y));
+      f.H[i] = 2.4 * h * m + 0.25 * g;
+      f.L[i] = 0.45 * (h - 0.5) * m + 0.55 * g;
     }
   const shells = Math.round(220 * (n / 256) ** 2);
   for (let s = 0; s < shells; s++) {
@@ -440,30 +445,40 @@ const packedEarth: Builder = (n, seed) => {
   return f;
 };
 
-/** Pavers: running-bond rectangles (4 × 8 per tile), bevelled, per-paver tone; grout = accent. */
+/**
+ * Pavers: running-bond setts (4 × 8 per tile) laid by hand (TASK-712): slightly wavy joints, round
+ * corners, a low cushion top and a tone per stone; grout = accent.
+ */
 const tiles: Builder = (n, seed) => {
   const f = field(n);
   const wear = fbm(seed + 1, 8, 3, n);
+  const wx = fbm(seed + 2, 6, 2, n);
+  const wy = fbm(seed + 3, 6, 2, n);
   const cols = 4;
   const rows = 8;
   const pw = n / cols;
   const ph = n / rows;
-  const grout = 0.012 * n;
+  const gap = 0.045 * ph;
+  const r = 0.24 * ph;
+  const wob = 0.055 * ph;
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
       const i = y * n + x;
-      const row = Math.floor((y + 0.5) / ph);
-      const xs = wrap(x + 0.5 + (row & 1) * pw * 0.5, n);
+      const px = x + 0.5 + wob * wx(x, y);
+      const py = y + 0.5 + wob * wy(x, y);
+      const row = wrap(Math.floor(py / ph), rows);
+      const xs = wrap(px + (row & 1) * pw * 0.5, n);
       const col = Math.floor(xs / pw);
-      const ex = Math.min(xs - col * pw, (col + 1) * pw - xs);
-      const ey = Math.min(y + 0.5 - row * ph, (row + 1) * ph - (y + 0.5));
-      const e = Math.min(ex, ey);
-      const g = 1 - sstep(grout * 0.5, grout, e);
+      // signed distance to the rounded stone (< 0 inside)
+      const qx = Math.abs(xs - (col + 0.5) * pw) - pw / 2 + gap + r;
+      const qy = Math.abs(wrap(py, n) - (row + 0.5) * ph) - ph / 2 + gap + r;
+      const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+      const g = sstep(-0.045 * ph, 0.03 * ph, d);
       const tone = h01(seed, row, col, 90) - 0.5;
       const wv = wear(x, y);
       f.A[i] = g;
-      f.H[i] = 3 * sstep(grout * 0.5, grout * 2.6, e) + 0.4 * wv;
-      f.L[i] = (1 - g) * (0.6 * tone + 0.3 * wv) - 0.5 * g;
+      f.H[i] = 2.2 * sstep(0, 0.3 * ph, -d) + 0.5 * wv;
+      f.L[i] = (1 - g) * (0.9 * tone + 0.45 * wv) - 0.5 * g;
     }
   return f;
 };

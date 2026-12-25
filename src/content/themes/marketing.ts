@@ -43,12 +43,12 @@ export const MARKETING_THEME: ThemeDef = {
     [Zone.path]: {
       material: 'paving',
       base: '#C9675E',
-      layer: { layers: ['tiles'], tile: { size: 0.7, grout: '#8E4A44' } },
+      layer: { layers: ['tiles'], tile: { size: 0.6, grout: '#8E4A44' } },
     },
     [Zone.plaza]: {
       material: 'paving',
       base: '#E9D3B3',
-      layer: { tile: { size: 1.4, grout: '#C9AE88' } },
+      layer: { tile: { size: 0.9, grout: '#C9AE88' } },
     },
   },
   // the stack top is lawn, not bare rock (the archetype makes everything above 30 % of the peak

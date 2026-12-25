@@ -13,6 +13,7 @@ import {
   mergeChunkGeometries,
 } from './terrain-mesh.ts';
 import { createTerrainMaterial } from './terrain-material.ts';
+import { setBlobGround } from '../props/contact-blobs.ts';
 import { makeDepthMaterial } from '../materials/factory.ts';
 
 /**
@@ -139,6 +140,7 @@ export function buildTerrain(
   const { material } = createTerrainMaterial(world, textures, quality);
   addTerrainSurface(material, textures.height, world.height);
   scope.add(material);
+  scope.defer(setBlobGround(textures.height, world.height));
   // Shadow casting through the props' depth program (D-016): chunks are 1-instance
   // InstancedMeshes (identity instance matrix, exact) so the factory's instanced depth material
   // (no wind / bloom / fade on terrain) replaces three's default non-instanced depth program.
