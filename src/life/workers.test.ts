@@ -140,9 +140,19 @@ describe('workers: planning', () => {
       for (const q of ['low', 'medium', 'high'] as const) {
         const w = rig(seed, q).w;
         expect(w.residentsOf(research).length).toBe(1);
-        expect(w.guaranteed).toBe(q === 'high' ? 0 : 1);
         expect(w.residents).toBe(LIFE_PLAN[q].workers);
       }
+  });
+
+  it('wakes the Research bot for a session, inside the agent count (TASK-573)', () => {
+    const r = rig(1001, 'low');
+    const bot = r.w.residentsOf(THEME_OF.indexOf('research'))[0];
+    run(r, 40);
+    expect(r.w.awake).toBe(r.w.residents);
+    r.w.pin(bot);
+    run(r, 40);
+    expect(r.w.active[bot]).toBe(1);
+    expect(r.w.awake).toBe(r.w.residents);
   });
 
   it('planWorkers is pure: same inputs, same plan', () => {
@@ -329,7 +339,7 @@ describe('workers: behaviour', () => {
     r.tier.v = 2;
     r.life.onTier(2);
     run(r, 5);
-    expect(r.w.awake).toBe(r.w.residents + r.w.guaranteed); // ambient slots sleep until the camera focuses
+    expect(r.w.awake).toBe(r.w.residents); // ambient slots sleep until the camera focuses
     expect(r.w.liveCount).toBe(0); // simulated, but the camera (400 u up) is past the reveal band
     const k = Array.from({ length: r.w.capacity }, (_, j) => j).find((j) => r.w.active[j])!;
     r.cam.set(r.w.x[k], r.w.y[k] + 10, r.w.z[k]);

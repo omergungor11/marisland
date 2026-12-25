@@ -147,8 +147,9 @@ session başlatamaz; GitHub Pages demosu da bridge'e bağlanamaz.
   bitti, ✓ bitti, × hata / durdu. Subagent'ınki küçüktür ve parent'ının ada rengini taşır. Elleri yalnız
   çalışırken klavyededir. Panel session'ları elmas işaretini korur.
 - **"Seni bekliyor" kararı** panelin gelen kutusuyla aynı fonksiyondur (`fleet/inbox.ts`).
-- **Research'te yerleşik bot** (TASK-573): kota sıfır verirse (low / medium) bir bot eklenir, başka adadan
-  alınmaz; world verisi ve hash değişmez.
+- **Research'te yerleşik bot** (TASK-573): kota sıfır verirse (low / medium) Research'ün kendi botu vardır;
+  session'ı olunca ya da kamera adaya bakınca uyanır ve havuzdan bir yer alır (agent sayısı artmaz). World
+  verisi ve hash değişmez.
 
 ## Dizin yapısı — ada = kendi başına bir Claude Code projesi
 

@@ -12,15 +12,16 @@ const attrNames = (g: { attributes: Record<string, unknown> }): string[] =>
   Object.keys(g.attributes).sort();
 
 describe('fleet beacon geometry (TASK-571)', () => {
-  it('is one small tinted gem + stalk + saucer, emissive class 1, mode 0 (static)', () => {
+  it('holds the gem and the terminal window as variants of one small mesh (TASK-731)', () => {
     const g = buildFleetBeacon();
-    expect(g.getAttribute('position').count / 3).toBeLessThanOrEqual(80);
+    expect(g.getAttribute('position').count / 3).toBeLessThanOrEqual(120);
     const limb = g.getAttribute('limb');
     const emi = g.getAttribute('emissive');
     for (let i = 0; i < limb.count; i++) {
-      expect(limb.getW(i)).toBe(0);
-      expect(limb.getX(i)).toBe(0);
-      expect(emi.getX(i)).toBe(1);
+      expect(limb.getW(i)).toBe(8);
+      // the gem glows at night only; the window's glyphs are a screen
+      if (limb.getX(i) === 30) expect(emi.getX(i)).toBe(1);
+      if (limb.getX(i) >= 45) expect(emi.getX(i)).toBe(2);
     }
   });
 });

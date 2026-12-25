@@ -228,7 +228,7 @@ export interface WorkerSpawn {
   ambient?: boolean;
   /** A story-spot tableau bot (TASK-432): an ambient slot that stands (or lies) at its spot. */
   tableau?: TableauBot;
-  /** The guaranteed department bot (TASK-573), see `WorkerPlan.extra`. */
+  /** The department bot the quota left out (TASK-573), see `WorkerPlan.extra`. */
   extra?: boolean;
 }
 
@@ -314,8 +314,9 @@ export interface WorkerPlan {
   /** Outpost anchors per island (empty for graph islands). */
   anchors: Anchor[][];
   /**
-   * The guaranteed bot of a department the quota left empty (`GUARANTEED_BOT`, TASK-573), on top of
-   * `total`; appended after the ambient slots, so no other bot's slot (and hash stream) moves.
+   * The bot of a department the quota left empty (`GUARANTEED_BOT`, TASK-573). Appended after the
+   * ambient slots, so no other bot's slot (and hash stream) moves; like them it sleeps until the camera
+   * focuses its island or it holds a session, and then takes one of the pool's places.
    */
   extra: WorkerSpawn[];
 }
@@ -373,14 +374,24 @@ export function planWorkers(
     info.map((i) => ({ weight: i.weight, cap: i.cap })),
   );
 
-  const residents: WorkerSpawn[] = [];
+  const spawns: WorkerSpawn[] = [];
   const extra: WorkerSpawn[] = [];
   const anchors: Anchor[][] = info.map((i) => i.anchors);
   info.forEach((it, k) => {
-    const short = quota[k] <= 0 && it.cap > 0 && it.theme === GUARANTEED_BOT;
-    const q = short ? 1 : quota[k];
-    if (q <= 0) return;
-    const spawns = short ? extra : residents;
+    const q = quota[k];
+    if (q <= 0) {
+      if (it.cap > 0 && it.theme === GUARANTEED_BOT)
+        extra.push({
+          island: it.id,
+          theme: it.theme,
+          comp: it.comp,
+          node: -1,
+          seat: -1,
+          anchor: -1,
+          extra: true,
+        });
+      return;
+    }
     const r = rng.fork('workers', it.id);
     // seated at t = 0: prefer seats that type (visible work), the rest in shuffled order
     const order = r.shuffle(it.reach.slice());
@@ -444,8 +455,7 @@ export function planWorkers(
     for (const node of chosen)
       spawns.push({ island: it.id, theme: it.theme, comp: it.comp, node, seat: -1, anchor: -1 });
   });
-  for (const s of extra) s.extra = true;
-  return { spawns: residents, seats, anchors, extra };
+  return { spawns, seats, anchors, extra };
 }
 
 /**

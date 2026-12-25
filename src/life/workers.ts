@@ -164,7 +164,7 @@ export class Workers extends LandKind {
   private readonly mood: Uint8Array;
   /** A pin changed: run `rebalance` again so a sleeping pinned bot wakes. */
   private pinsChanged = false;
-  /** Slots of the departments' guaranteed bot (TASK-573), appended after the ambient slots. */
+  /** Slots of the department bot the quota left out (TASK-573), appended after the ambient slots. */
   private readonly extraIdx: number[] = [];
   /** The desk a pinned bot walks to (seat index, −1 = any free seat of the lot it reaches). */
   private readonly wantSeat: Int32Array;
@@ -505,7 +505,7 @@ export class Workers extends LandKind {
     for (let i = 0; i < n; i++) {
       this.gStep[i] =
         Math.floor(this.phase[i] * 97) % Math.max(1, this.itins[this.themeOf[i]].length);
-      if (!spawns[i].ambient) this.spawn(i, spawns[i]);
+      if (!spawns[i].ambient && !spawns[i].extra) this.spawn(i, spawns[i]);
       else {
         this.compOf[i] = spawns[i].comp;
         this.islandOf[i] = spawns[i].island;
@@ -1571,11 +1571,6 @@ export class Workers extends LandKind {
 
   // ---- fleet binding (TASK-564)
 
-  /** Guaranteed department bots on top of `residents` (TASK-573). */
-  get guaranteed(): number {
-    return this.extraIdx.length;
-  }
-
   /** Always-on workers of a department (THEME_IDS index), in slot order. */
   residentsOf(theme: number): number[] {
     const out: number[] = [];
@@ -2131,8 +2126,12 @@ export class Workers extends LandKind {
         want[i] = 1;
         used++;
       }
-    // the guaranteed bot (TASK-573) is always up and takes nothing from the pool
-    for (const i of this.extraIdx) want[i] = 1;
+    // Research's own bot (TASK-573): up with a session or on its island, inside the pool (budget)
+    for (const i of this.extraIdx)
+      if (this.beacon[i] || this.islandOf[i] === this.focus) {
+        want[i] = 1;
+        used++;
+      }
     // the harbour town first while the camera is at the quay (they take pool slots: the agent count holds)
     this.townIdx.forEach((i, k) => {
       const reserve = this.tab[i]?.site === 'luna' ? LUNA_LIFE.reserve : MARINA_LIFE.reserve;
