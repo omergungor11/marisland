@@ -435,6 +435,27 @@ describe('distance LOD (TASK-371)', () => {
     s.dispose();
   });
 
+  it('TASK-705: a camera at rest stops building (prefetch never evicts and rebuilds in turn)', () => {
+    for (const q of ['medium', 'high'] as const) {
+      const { t, s } = fresh(q);
+      t.update(0, v3(isl.cx, 900, isl.cz + 600));
+      for (const cam of [
+        v3(isl.cx, 40, isl.cz + 60),
+        v3(isl.cx, 90, isl.cz + 160),
+        v3(isl.cx + 40, 20, isl.cz),
+      ]) {
+        for (let f = 0; f < 60; f++) t.update(0, cam);
+        const ids = (): number[] =>
+          t.chunks.flatMap((c) => c.levels.map((m) => m?.geometry.id ?? 0));
+        const before = ids();
+        for (let f = 0; f < 5; f++) t.update(0, cam);
+        expect(ids()).toEqual(before);
+        expect(t.pending).toBe(0);
+      }
+      s.dispose();
+    }
+  });
+
   it('is deterministic: same camera → byte-identical buffers', () => {
     const a = fresh('high');
     const b = fresh('high');

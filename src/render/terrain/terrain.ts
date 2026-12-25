@@ -316,19 +316,24 @@ export function buildTerrain(
       }
       if (sync) for (const [c, lv] of queue) buildLevel(c, lv);
       else {
-        const need = queue.length;
-        for (const c of active) {
-          const want = prefetchLevel(c.dist, finest);
-          if (want > c.level && !c.levels[want]) {
-            c.used[want] = frame;
-            queue.push([c, want]);
-          }
-        }
+        // Prefetch fills only the cache slots the drawn levels leave free, nearest first, and holds
+        // the ones it filled: more than that evicted a mesh each frame to rebuild it the next
+        // (TASK-705: ≈ 1 ms on two frames of three over a whole flight, also at rest).
         const byDist = (a: [TerrainChunk, number], b: [TerrainChunk, number]): number =>
           a[0].dist - b[0].dist || b[1] - a[1];
-        const needed = queue.slice(0, need).sort(byDist);
-        const ahead = queue.slice(need).sort(byDist);
-        const todo = [...needed, ...ahead];
+        const free = L.cache.map((cap, lv) => cap - active.filter((c) => c.level === lv).length);
+        const ahead: [TerrainChunk, number][] = [];
+        for (const c of active) {
+          const want = prefetchLevel(c.dist, finest);
+          if (want > c.level) ahead.push([c, want]);
+        }
+        const todo = [...queue].sort(byDist);
+        for (const e of ahead.sort(byDist)) {
+          const [c, want] = e;
+          if (free[want]-- <= 0) continue;
+          c.used[want] = frame;
+          if (!c.levels[want]) todo.push(e);
+        }
         for (const [c, lv] of todo.slice(0, L.buildsPerFrame)) buildLevel(c, lv);
         view.pending = Math.max(0, todo.length - L.buildsPerFrame);
       }
