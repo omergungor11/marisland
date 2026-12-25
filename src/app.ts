@@ -1290,7 +1290,10 @@ export async function boot(): Promise<void> {
       } finally {
         r.setRenderTarget(null);
       }
-      return api.memory();
+      // low has no buffer: that draw went to the canvas the harness screenshots
+      const m = api.memory();
+      render();
+      return m;
     };
     if (params.selftest === 'regen') await selftestRegen(api, params.seed, ctx, memoryAll);
     if (params.selftest === 'edit' && liveWorld) {
