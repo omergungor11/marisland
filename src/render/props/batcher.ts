@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Scope } from '../../core/scope.ts';
+import { runSteps, type Steps } from '../../core/steps.ts';
 import type { PropStore } from '../../world/prop-store.ts';
 import { PropFlag } from '../../world/prop-store.ts';
 import { PROP_DEFS, PROP_DEF_INDEX, type PropDef } from '../../content/props.ts';
@@ -290,7 +291,11 @@ export function isLargeStructure(def: PropDef, size: { x: number; y: number; z: 
   return size.y >= STRUCTURE_MIN_SIZE || Math.min(size.x, size.z) >= STRUCTURE_MIN_SIZE;
 }
 
-export function createPropBatcher(store: PropStore, d: BatcherDeps): PropBatcher {
+export const createPropBatcher = (store: PropStore, d: BatcherDeps): PropBatcher =>
+  runSteps(propBatcherSteps(store, d));
+
+/** `createPropBatcher`, one instance group (and its geometries) per step. */
+export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropBatcher> {
   const root = new THREE.Group();
   root.name = 'props';
   const geoCache = new Map<string, THREE.BufferGeometry>();
@@ -635,6 +640,7 @@ export function createPropBatcher(store: PropStore, d: BatcherDeps): PropBatcher
     const bucket = Number(key.slice(key.indexOf(gc ? ':c' : ':i') + 2));
     const members = Int32Array.from(arr);
     makeGroup(def, defIndex, variant, 0, bucket, gc, members, placeFrom(members));
+    yield;
     if (gc) {
       groundCover += members.length;
       continue;
@@ -653,6 +659,7 @@ export function createPropBatcher(store: PropStore, d: BatcherDeps): PropBatcher
   for (const { def, defIndex, variant, arr } of farMembers.values()) {
     const members = Int32Array.from(arr);
     makeGroup(def, defIndex, variant, 1, ALL_ISLANDS, false, members, placeFrom(members));
+    yield;
   }
 
   // ---- T0 cluster proxies from clusterable trees: one blob per 8 u cell with ≥ 1 tree,
@@ -698,6 +705,7 @@ export function createPropBatcher(store: PropStore, d: BatcherDeps): PropBatcher
       mine.forEach((c, k) => cellSlot.set(c.key, { g, k, rotY: cellRotY(c), cls }));
       blobGroups.set(cls, g);
       instances += mine.length;
+      yield;
     }
   }
 

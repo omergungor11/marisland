@@ -3,6 +3,7 @@ import type { ThemeId, WorldData, ZoneId } from '../../world/types.ts';
 import { isStreetZone, Zone, ZONE_COUNT } from '../../world/types.ts';
 import { slopeAtCell } from '../../world/index.ts';
 import { createRng } from '../../core/rng.ts';
+import { runSteps, type Steps } from '../../core/steps.ts';
 import { createNoise, type Noise } from '../../core/noise.ts';
 import { THEMES } from '../../content/themes/index.ts';
 import {
@@ -431,10 +432,19 @@ const macroNoise = (world: WorldData): Noise => {
   return m;
 };
 
-export function buildAlbedoGrid(world: WorldData): AlbedoGrid {
+export const buildAlbedoGrid = (world: WorldData): AlbedoGrid => runSteps(albedoGridSteps(world));
+
+/** Rows per step of the full albedo build. */
+const ALBEDO_ROWS = 32;
+
+/** `buildAlbedoGrid` in bands of rows (a band equals the same rows of a full pass). */
+export function* albedoGridSteps(world: WorldData): Steps<AlbedoGrid> {
   const n = world.height.n;
   const grid: AlbedoGrid = { rgba: new Uint8Array(n * n * 4) };
-  fillAlbedoGrid(world, grid, 0, n - 1, 0, n - 1);
+  for (let z = 0; z < n; z += ALBEDO_ROWS) {
+    fillAlbedoGrid(world, grid, 0, n - 1, z, z + ALBEDO_ROWS - 1);
+    yield;
+  }
   return grid;
 }
 

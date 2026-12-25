@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { GPU_GROUP } from './gpu-memory.ts';
 import type { Scope } from '../core/scope.ts';
+import type { Steps } from '../core/steps.ts';
 import type { System } from '../core/loop.ts';
 import type { Quality } from '../core/params.ts';
-import { generateWorld, type WorldData, heightAt, sampleGrid, Zone } from '../world/index.ts';
-import { createWorldTextures, type WorldTextures } from './world-textures.ts';
+import { type WorldData, heightAt, sampleGrid, Zone } from '../world/index.ts';
+import { worldTextureSteps, type WorldTextures } from './world-textures.ts';
 import { buildTerrain, type TerrainView } from './terrain/terrain.ts';
 import { createWater, type WaterView } from './water/water.ts';
 import { createSky, type SkyView } from './sky/sky.ts';
@@ -27,7 +28,7 @@ import { remap } from '../core/math/index.ts';
 import type { CameraWorld } from '../camera/controls.ts';
 import { islandFrames } from '../camera/frames.ts';
 import type { Counters } from '../capture/api.ts';
-import { createPropBatcher, type PropBatcher } from './props/batcher.ts';
+import { propBatcherSteps, type PropBatcher } from './props/batcher.ts';
 import { createPropMaterials } from './materials/prop-materials.ts';
 import { PROP_DEFS, type PropDef } from '../content/props.ts';
 import { PropFlag, type PropStore } from '../world/prop-store.ts';
@@ -145,7 +146,7 @@ export interface WorldViewDeps {
   renderer?: SubImageRenderer | null;
   /** Capture (`freeze=1`): edits rebuild synchronously and props appear / vanish instantly. */
   instantEdits?: boolean;
-  /** Right after `generateWorld`, before anything is built: the `?edit=` log replay. */
+  /** On the generated world, before anything is built: the `?edit=` log replay. */
   beforeBuild?: (world: WorldData) => void;
   /** Orbit target (writes `out`): life wakes the campus being looked at (M14c). */
   getCameraTarget?: (out: THREE.Vector3) => void;
@@ -165,24 +166,32 @@ const _view = new THREE.Frustum();
 const _viewPV = new THREE.Matrix4();
 const _aerial = new THREE.Color(AERIAL.color);
 
-export function buildWorldView(seed: number, d: WorldViewDeps): WorldView {
+/**
+ * The view of a generated `world` (which it owns from here on), built in steps (TASK-706). Nothing may
+ * render or step the loop between them. Stopped half way, `d.scope.dispose()` frees what was made.
+ */
+export function* worldViewSteps(world: WorldData, d: WorldViewDeps): Steps<WorldView> {
+  const { seed } = world;
   const timings: Record<string, number> = {};
   const t0 = d.now();
-  const world = generateWorld(seed, { now: d.now });
   // the generated ground decides what can flood (D1): a `?edit=` log replayed below may already
   // have sunk a village, which must then start hidden, not be taken for a seabed village
   const pristine = d.beforeBuild ? { ...world.height, data: world.height.data.slice() } : null;
   d.beforeBuild?.(world);
-  timings.gen = d.now() - t0;
+  // the generator's own clock (it may have run in a worker) + the replay
+  timings.gen = world.timings.total + d.now() - t0;
+  yield;
 
   const t1 = d.now();
-  const textures = createWorldTextures(world, d.scope, d.renderer ?? null);
+  const textures = yield* worldTextureSteps(world, d.scope, d.renderer ?? null);
   const group = new THREE.Group();
   group.name = 'world';
   const terrain = buildTerrain(world, textures, d.quality, d.scope);
   group.add(terrain.group);
+  yield;
   const water = createWater(world, textures, d.quality, d.scope);
   group.add(water.mesh);
+  yield;
   const sky = createSky(d.scene, d.scope, d.quality, seed, world.islands);
   if (sky.mesh) group.add(sky.mesh);
   const lights = createLightRig(d.quality, d.scope);
@@ -201,6 +210,7 @@ export function buildWorldView(seed: number, d: WorldViewDeps): WorldView {
     },
     pristine ?? undefined,
   );
+  yield;
   // night lights (TASK-171): lantern-pool texture → SHARED, lighthouse beam mesh
   const pools = createLanternPools(settlement.props, d.scope, d.renderer ?? null);
   // TASK-549: the turning cones fade over land (shore SDF), they light the sea and the air
@@ -213,6 +223,7 @@ export function buildWorldView(seed: number, d: WorldViewDeps): WorldView {
   group.add(beacons.group);
   const fireworks = createFireworks(d.scope, d.quality, world);
   if (fireworks.mesh) group.add(fireworks.mesh);
+  yield;
   // drone couriers between HQ and the docks (TASK-384)
   const drones = createDrones(world, d.quality, d.scope, seed);
   if (drones.mesh) group.add(drones.mesh);
@@ -225,6 +236,7 @@ export function buildWorldView(seed: number, d: WorldViewDeps): WorldView {
   if (movers.tugs) group.add(movers.tugs);
   if (movers.lines) group.add(movers.lines.group);
   if (movers.beacon) group.add(movers.beacon.group);
+  yield;
   // M53 TASK-672: the sea-top fun park's swing / drop / carousel tops, coaster train and bumper boats
   const luna = createLunaMovers(world, d.scope);
   if (luna) group.add(luna.group);
@@ -237,22 +249,27 @@ export function buildWorldView(seed: number, d: WorldViewDeps): WorldView {
     beamLand,
   );
   group.add(cultureMovers.group);
+  yield;
   const tideSub = createTideSub(world, d.scope);
   if (tideSub) group.add(tideSub.mesh);
+  yield;
   const coaster = createCoasterMovers(world, d.quality, d.scope);
   if (coaster) group.add(coaster.group);
   const foundry = createFoundryMovers(world, d.quality, d.scope);
   if (foundry) group.add(foundry.group);
   const coasterGeometry = coasterTrackGeometry(world, d.quality);
   const foundryGeometry = foundryKitGeometry(world, d.quality);
+  yield;
   const whale = createWhale(world, seed, d.scope);
   if (whale) group.add(whale.mesh);
+  yield;
   // hot-air balloons + airship over the archipelago (TASK-335)
   const skyCraft =
     d.skyCraft === false
       ? { meshes: [], update: () => undefined }
       : createSkyCraft(world, d.quality, d.scope, seed);
   for (const m of skyCraft.meshes) group.add(m);
+  yield;
   const clouds = createClouds(world, d.quality, d.scope);
   group.add(clouds.group);
   /** Owner render index (house or single prop) → its chimney / vent emitters (follow re-grounding, off while flooded / removed). */
@@ -276,6 +293,7 @@ export function buildWorldView(seed: number, d: WorldViewDeps): WorldView {
   };
   for (const c of settlement.emitters.chimneys)
     addChimney(c, c.prop ?? settlement.groups.lots[c.lot]?.[0]);
+  yield;
   // waterfalls off the bluff lips + mist puffs at their feet, after the chimneys (TASK-395)
   const falls = createWaterfalls(world, d.quality, d.scope, clouds.puffs);
   if (falls.mesh) group.add(falls.mesh);
@@ -283,6 +301,7 @@ export function buildWorldView(seed: number, d: WorldViewDeps): WorldView {
   cultureMovers.bindPuffs(clouds.puffs);
   whale?.bindPuffs(clouds.puffs);
   clouds.puffs.finalize();
+  yield;
   const life = createLife({
     world,
     scope: d.scope,
@@ -303,6 +322,7 @@ export function buildWorldView(seed: number, d: WorldViewDeps): WorldView {
   if (mirror.floodedDocks.size) life.setDocksHidden(mirror.floodedDocks);
   setWind(world.windDir, 1);
 
+  yield;
   const tScatter = d.now();
   const scatter = { props: settlement.props, counts: {} as Record<string, number> };
   timings.scatter = d.now() - tScatter;
@@ -313,7 +333,7 @@ export function buildWorldView(seed: number, d: WorldViewDeps): WorldView {
     : createMailCables(settlement.props, seed, d.scope, pm, cableLoops(world.islands));
   if (cables.mesh) group.add(cables.mesh);
   if (cables.beacon) group.add(cables.beacon);
-  const props = createPropBatcher(scatter.props, {
+  const props = yield* propBatcherSteps(scatter.props, {
     scope: d.scope,
     seed,
     counters: d.counters,
@@ -335,6 +355,7 @@ export function buildWorldView(seed: number, d: WorldViewDeps): WorldView {
       coasterGeometry(id, lod) ?? foundryGeometry(id, lod, variant),
   });
   group.add(props.group);
+  yield;
   const rebuild = createRebuilder({
     world,
     terrain,
