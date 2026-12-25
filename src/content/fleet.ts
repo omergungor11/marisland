@@ -98,6 +98,8 @@ export const FLEET_TERM = {
   noLines: 'Henüz satır yok',
   newHint: 'İlk prompt session’ı başlatır; başlık prompt’un ilk satırı olur.',
   offline: 'Bridge bağlı değil, komut gitmedi',
+  /** TASK-730: a terminal session has no prompt box. */
+  terminalNote: 'Terminal session · salt okunur',
   turns: (n: number): string => `${n} tur`,
   cost: (usd: number): string => `$${usd.toFixed(2)}`,
   /** The body counts as "at the bottom" (keeps autoscrolling) within this many px. */

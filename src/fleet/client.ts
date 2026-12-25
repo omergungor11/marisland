@@ -92,6 +92,10 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
     case 'session':
       st.sessions.set(ev.session.id, ev.session);
       break;
+    case 'drop':
+      st.sessions.delete(ev.sessionId);
+      st.lines.delete(ev.sessionId);
+      break;
     case 'project':
       st.projects.set(ev.project.id, ev.project);
       break;

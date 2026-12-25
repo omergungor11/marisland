@@ -14,8 +14,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
+import { homedir, tmpdir, userInfo } from 'node:os';
+import { basename, join, resolve } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
   FLEET_PROTOCOL_VERSION,
@@ -49,6 +49,7 @@ import {
   maxPerMessage,
   parseConfig,
   withEnvPort,
+  terminalConfig,
   parseConfigText,
   parseManifestText,
   type FleetConfig,
@@ -63,6 +64,7 @@ import {
   userRecord,
   onlyCurrent,
 } from './resume.ts';
+import { createTerminalWatcher } from './terminal.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
 import { addProject, loadProjects } from './projects.ts';
 import {
@@ -88,10 +90,14 @@ import {
 } from './store.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const RUNS = resolve(ROOT, 'fleet/runs');
+/** `FLEET_RUNS_DIR`: a test bridge keeps its index away from the real one. */
+const RUNS = resolve(ROOT, process.env.FLEET_RUNS_DIR ?? 'fleet/runs');
 const CONFIG_PATH = resolve(ROOT, 'fleet/fleet.config.json');
 const MEM_LINES = 2000;
 const KILL_GRACE_MS = 5000;
+/** Loopback only: the feed carries the user's work (no origin check, so keep it off the network). */
+const HOST = '127.0.0.1';
+const VIEW_ONLY = 'terminal session is view-only';
 /** Partial-message `lastLine` updates are broadcast at most this often. */
 const LAST_LINE_MS = 300;
 
@@ -197,6 +203,27 @@ function linesFrom(id: string, from: number): FleetLine[] {
     .filter((l) => l.seq >= from)
     .slice(0, TAIL_MAX);
 }
+
+/* ---------------------------------------------------------------- terminal sessions (TASK-730) */
+
+const termCfg = terminalConfig(cfg, process.env);
+const terminal = termCfg.enabled
+  ? createTerminalWatcher({
+      root: join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects'),
+      windowMs: termCfg.windowHours * 3_600_000,
+      maxSessions: termCfg.maxSessions,
+      staleMs: termCfg.staleMinutes * 60_000,
+      projects: termCfg.projects,
+      banned: [userInfo().username, basename(homedir())].map((w) => w.toLowerCase()),
+      home: homedir(),
+      isOwn: (id) => runs.has(id) || index.sessions.some((s) => s.id === id),
+      // never persisted: these stay out of fleet/runs
+      publish: (session) => broadcast({ type: 'session', session }),
+      drop: (sessionId) => broadcast({ type: 'drop', sessionId }),
+    })
+  : undefined;
+const viewOnly = (id: string): boolean => terminal?.has(id) === true;
+const allSessions = (): FleetSession[] => [...index.sessions, ...(terminal?.sessions() ?? [])];
 
 /* ---------------------------------------------------------------- spawn */
 
@@ -426,6 +453,7 @@ async function reportBack(child: Run, status: ReportStatus): Promise<void> {
 }
 
 async function decideGate(gateId: string, allow: boolean): Promise<void> {
+  if (viewOnly(gateId)) throw new Error(`gate: ${VIEW_ONLY}`);
   const gate = index.gates.find((g) => g.id === gateId);
   if (!gate) throw new Error('gate: unknown gate');
   if (gate.status !== 'pending') throw new Error('gate: already decided');
@@ -621,6 +649,7 @@ async function sendSession(
   /** The bridge's own resume of a `waiting` parent (gate decided / child reported). */
   fromChain = false,
 ): Promise<FleetSession> {
+  if (viewOnly(sessionId)) throw new Error(`send: ${VIEW_ONLY}`);
   const known = index.sessions.find((x) => x.id === sessionId);
   if (!known) throw new Error(`send: unknown session ${sessionId}`);
   const blocked = (s: FleetSession): string | undefined =>
@@ -739,6 +768,8 @@ function parseStart(v: unknown): Extract<FleetCommand, { type: 'start' }> | stri
   if (typeof v.island !== 'string' || !(THEME_IDS as readonly string[]).includes(v.island))
     return `start: island must be one of ${THEME_IDS.join(', ')}`;
   if (typeof v.prompt !== 'string' || !v.prompt.trim()) return 'start: prompt is required';
+  if ([v.parentId, v.requestId].some((id) => typeof id === 'string' && viewOnly(id)))
+    return `start: ${VIEW_ONLY}`;
   return {
     type: 'start',
     island: v.island as FleetIsland,
@@ -770,6 +801,8 @@ function handleCommand(ws: WebSocket, raw: string): void {
       return;
     }
     case 'stop':
+      if (typeof v.sessionId === 'string' && viewOnly(v.sessionId))
+        return reply({ type: 'error', message: `stop: ${VIEW_ONLY}`, command: 'stop' });
       if (typeof v.sessionId !== 'string' || !stopSession(v.sessionId))
         reply({ type: 'error', message: 'stop: no such live session', command: 'stop' });
       return;
@@ -843,7 +876,7 @@ const server = createServer((req, res) => {
       return res.end();
     }
     if (req.method === 'GET' && url.pathname === '/api/sessions')
-      return json(res, 200, { sessions: index.sessions, requests: index.requests });
+      return json(res, 200, { sessions: allSessions(), requests: index.requests });
     if (req.method === 'GET' && url.pathname === '/api/gates')
       return json(res, 200, { gates: index.gates.map(publicGate) });
     if (req.method === 'GET' && url.pathname === '/api/kb/tree')
@@ -920,7 +953,7 @@ wss.on('connection', (ws) => {
   const snap: FleetEvent = {
     type: 'snapshot',
     bridge: { version: FLEET_PROTOCOL_VERSION, root: ROOT, startedAt },
-    sessions: index.sessions,
+    sessions: allSessions(),
     requests: index.requests,
     gates: index.gates.map(publicGate),
     projects: loadProjects(ROOT),
@@ -928,11 +961,18 @@ wss.on('connection', (ws) => {
   ws.send(JSON.stringify(snap));
 });
 
-server.listen(cfg.port, () =>
-  console.info(`fleet bridge: http://localhost:${cfg.port}  ws ${FLEET_WS_PATH}`),
-);
+server.listen(cfg.port, HOST, () => {
+  console.info(`fleet bridge: http://localhost:${cfg.port}  ws ${FLEET_WS_PATH}`);
+  if (!terminal) return;
+  const t0 = performance.now();
+  terminal.start();
+  console.info(
+    `fleet terminal: ${terminal.sessions().length} sessions, first scan ${Math.round(performance.now() - t0)} ms`,
+  );
+});
 
 const shutdown = (): void => {
+  terminal?.stop();
   for (const id of runs.keys()) stopSession(id);
   setTimeout(() => process.exit(0), 300);
 };
