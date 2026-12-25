@@ -115,33 +115,41 @@ describe('placeCard', () => {
   const W = 288;
   const H = 200;
   it('right of and above the ship when it fits', () => {
-    expect(placeCard(400, 400, W, H, 1600, 900, null)).toEqual({
+    expect(placeCard(400, 400, W, H, 1600, 900, [])).toEqual({
       x: 400 + C.dx,
       y: 400 - C.dy - H,
     });
   });
 
   it('flips left near the right edge and below near the top', () => {
-    const p = placeCard(1500, 120, W, H, 1600, 900, null);
+    const p = placeCard(1500, 120, W, H, 1600, 900, []);
     expect(p.x).toBe(1500 - C.dx - W);
     expect(p.y).toBe(120 + C.dy);
   });
 
   it('never covers the fleet panel', () => {
     const avoid = { l: 16, t: 72, r: 376, b: 700 };
-    const p = placeCard(200, 400, W, H, 1600, 900, avoid);
+    const p = placeCard(200, 400, W, H, 1600, 900, [avoid]);
     expect(p.x).toBeGreaterThanOrEqual(avoid.r + C.avoidPad);
   });
 
+  it('goes left of the inspector and above the timeline (TASK-720)', () => {
+    const insp = { l: 924, t: 12, r: 1268, b: 450 };
+    const dock = { l: 12, t: 460, r: 1268, b: 708 };
+    const p = placeCard(900, 400, W, H, 1280, 720, [dock, insp], 12);
+    expect(p.x + W).toBeLessThanOrEqual(insp.l - C.avoidPad);
+    expect(p.y + H).toBeLessThanOrEqual(dock.t - C.avoidPad);
+  });
+
   it('stays inside the viewport and above the dock when nothing fits', () => {
-    const p = placeCard(480, 500, W, 420, 960, 540, null);
+    const p = placeCard(480, 500, W, 420, 960, 540, []);
     expect(p.x).toBeGreaterThanOrEqual(C.margin);
     expect(p.x + W).toBeLessThanOrEqual(960 - C.margin);
     expect(p.y).toBeGreaterThanOrEqual(C.top);
   });
 
   it('keeps clear of the bottom dock', () => {
-    const p = placeCard(480, 520, W, H, 960, 540, null);
-    expect(p.y + H).toBeLessThanOrEqual(540 - P.bottomClear);
+    const p = placeCard(480, 520, W, H, 960, 540, []);
+    expect(p.y + H).toBeLessThanOrEqual(540 - C.bottomClear);
   });
 });

@@ -10,7 +10,6 @@ import {
   sessionDuration,
   statusGlyph,
   tailFrom,
-  termEscape,
   type ChainNode,
 } from '../fleet/rows.ts';
 import type { ThemeId } from '../world/types.ts';
@@ -18,11 +17,11 @@ import { PORTRAIT } from '../content/fleet-portrait.ts';
 import { putPortrait, sessionLook } from './bot-portrait.ts';
 
 /**
- * Terminal view of one session (M41, TASK-569): an overlay of the fleet panel card (slides in over
- * the list; `styles.ts` `.mar-fterm`). Plain DOM, line nodes appended / dropped by seq
- * (`linePlan`), never rebuilt on a feed line.
+ * Session view of the inspector (M41, TASK-569; `styles.ts` `.mar-fterm`). Plain DOM, line nodes
+ * appended / dropped by seq (`linePlan`), never rebuilt on a feed line. Back, close and Esc belong
+ * to the inspector (`ui/inspector.ts`).
  *
- *   header — back arrow, status dot, title, "agent · 12 dk · 3 tur · $0.42"; M42: "İstek: … · 3
+ *   header — status dot, title, "agent · 12 dk · 3 tur · $0.42"; M42: "İstek: … · 3
  *            session" and the chain strip (island discs in tree order, a click opens that one)
  *   body   — lines by kind; autoscroll unless scrolled up, then a "↓ yeni satırlar" pill
  *   footer — prompt (Enter sends, Shift+Enter newline) → `send` on a finished session,
@@ -32,14 +31,11 @@ export interface FleetTerm {
   el: HTMLElement;
   /** Shown session ('' closed or in draft mode). */
   readonly sessionId: string;
-  readonly open: boolean;
   show(sessionId: string): void;
   /** New-session prompt box for an island. */
   draft(island: ThemeId): void;
   close(): void;
-  /** Store changed: re-render on the next `update`. */
-  touch(): void;
-  update(now: number): void;
+  render(now: number): void;
   dispose(): void;
 }
 
@@ -48,30 +44,23 @@ export interface FleetTermOptions {
   islandName(theme: ThemeId): string;
   /** Island icon markup (chain strip discs, M42). */
   iconFor(theme: ThemeId): string;
-  /** The view opened / closed (the card resizes, the list re-marks its selected row). */
+  /** The view moved to another session by itself (chain strip, a draft's `start`). */
+  onSession(id: string): void;
+  /** Something the user did needs a render now. */
   onChange(): void;
   /** Interactive (not capture): focus the prompt box of a draft. */
   focus: boolean;
 }
 
-const BACK =
-  '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-
 const put = (e: HTMLElement, text: string): void => {
   if (e.textContent !== text) e.textContent = text;
 };
 
-export function createFleetTerm(
-  card: HTMLElement,
-  store: FleetStore,
-  o: FleetTermOptions,
-): FleetTerm {
+export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTerm {
   const el = document.createElement('div');
   el.className = 'mar-fterm';
-  el.setAttribute('aria-hidden', 'true');
   el.innerHTML = `
     <header class="mar-fterm-head">
-      <button class="mar-fterm-back" type="button" aria-label="${T.back}" title="${T.back}">${BACK}</button>
       <span class="mar-fbot mar-fterm-bot"></span>
       <i class="mar-fdot"></i>
       <div class="mar-fterm-id"><span class="mar-fterm-title"></span><span class="mar-fterm-meta"></span><span class="mar-fterm-req" hidden><span></span><b></b></span></div>
@@ -84,9 +73,7 @@ export function createFleetTerm(
       <button class="mar-fterm-go" type="button"></button>
       <button class="mar-fterm-stop" type="button">${T.stop}</button>
     </footer>`;
-  card.appendChild(el);
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
-  const back = q<HTMLButtonElement>('.mar-fterm-back');
   const bot = q<HTMLElement>('.mar-fterm-bot');
   const dot = q<HTMLElement>('.mar-fdot');
   const titleEl = q<HTMLElement>('.mar-fterm-title');
@@ -107,11 +94,8 @@ export function createFleetTerm(
   let draftIsland: ThemeId | null = null;
   /** After a draft's `start`: the island and the ids that existed, so the new one is recognisable. */
   let pending: { island: ThemeId; known: Set<string> } | null = null;
-  let dirty = true;
   let fresh = false;
   let shown: number[] = [];
-  let lastSec = NaN;
-  let durText = '';
   let hint = '';
 
   const lineNode = (l: FleetLine): HTMLLIElement => {
@@ -202,8 +186,7 @@ export function createFleetTerm(
     putPortrait(bot, sessionLook(s, asks), PORTRAIT.px.term);
     bot.hidden = false;
     put(titleEl, s.title);
-    durText = sessionDuration(s, now);
-    const parts = [s.agent, durText, T.turns(s.turns)];
+    const parts = [s.agent, sessionDuration(s, now), T.turns(s.turns)];
     if (s.costUsd !== undefined) parts.push(T.cost(s.costUsd));
     put(meta, parts.join(' · '));
     const live = isLive(s);
@@ -260,8 +243,6 @@ export function createFleetTerm(
   }
 
   const render = (now: number): void => {
-    dirty = false;
-    lastSec = Math.floor(now / 1000);
     if (mode === 'draft' && pending) {
       // the bridge answers `start` with a `session` event (no ack): the newest unknown live one there
       let best: FleetSession | null = null;
@@ -271,7 +252,7 @@ export function createFleetTerm(
       if (best) {
         pending = null;
         api.show(best.id);
-        return;
+        o.onSession(best.id);
       }
     }
     if (mode === 'session') {
@@ -315,7 +296,7 @@ export function createFleetTerm(
       prompt.value = '';
       fit();
     }
-    dirty = true;
+    o.onChange();
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -323,56 +304,31 @@ export function createFleetTerm(
       submit();
     }
   };
-  /**
-   * Esc (TASK-579): the prompt blurs (camera keys work again), the next Esc closes the view.
-   * TASK-580: the terminal is the topmost layer, so it listens in the capture phase and marks the
-   * key handled (`preventDefault`); the HUD's Esc (Settings, photo, edit) skips a handled one.
-   */
-  const onEsc = (e: KeyboardEvent): void => {
-    if (e.key !== 'Escape' || mode === 'closed' || e.isComposing || e.defaultPrevented) return;
-    if (getComputedStyle(el).visibility !== 'visible') return; // HUD hidden / photo mode
-    const t = e.target as HTMLElement | null;
-    const typing = t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA' || t?.isContentEditable;
-    if (typing && t !== prompt) return;
-    e.preventDefault();
-    if (termEscape(t === prompt) === 'blur') prompt.blur();
-    else api.close();
-  };
-  const onBack = (): void => api.close();
   const onStop = (): void => {
     hint = store.send({ type: 'stop', sessionId }) ? '' : T.offline;
-    dirty = true;
+    o.onChange();
   };
   const onScroll = (): void => {
     if (!pill.hidden && atBottom()) pill.hidden = true;
   };
   const onChain = (e: MouseEvent): void => {
     const id = (e.target as Element).closest<HTMLElement>('.mar-fchain-disc[data-id]')?.dataset.id;
-    if (id && store.sessions.has(id)) api.show(id);
+    if (!id || id === sessionId || !store.sessions.has(id)) return;
+    api.show(id);
+    o.onSession(id);
   };
   chainEl.addEventListener('click', onChain);
-  back.addEventListener('click', onBack);
   go.addEventListener('click', submit);
   stopBtn.addEventListener('click', onStop);
   pill.addEventListener('click', toBottom);
   prompt.addEventListener('keydown', onKey);
-  window.addEventListener('keydown', onEsc, true);
   prompt.addEventListener('input', fit);
   body.addEventListener('scroll', onScroll, { passive: true });
-
-  const setOpen = (on: boolean): void => {
-    el.classList.toggle('mar-fterm-on', on);
-    el.setAttribute('aria-hidden', String(!on));
-    o.onChange();
-  };
 
   const api: FleetTerm = {
     el,
     get sessionId() {
       return mode === 'session' ? sessionId : '';
-    },
-    get open() {
-      return mode !== 'closed';
     },
     show(id) {
       if (mode === 'session' && id === sessionId) return;
@@ -387,8 +343,6 @@ export function createFleetTerm(
       prompt.value = '';
       fit();
       fresh = true;
-      dirty = true;
-      setOpen(true);
       // replay what this client has not seen (the mock answers at once, the bridge with `lines`)
       store.send({ type: 'tail', sessionId: id, from: tailFrom(store.linesOf(id)) });
     },
@@ -400,8 +354,7 @@ export function createFleetTerm(
       hint = '';
       prompt.value = '';
       fit();
-      dirty = true;
-      setOpen(true);
+      prompt.disabled = false; // left by the last session; a disabled box refuses the focus
       if (o.focus) prompt.focus({ preventScroll: true });
     },
     close() {
@@ -409,27 +362,13 @@ export function createFleetTerm(
       mode = 'closed';
       pending = null;
       prompt.blur();
-      setOpen(false);
     },
-    touch() {
-      dirty = true;
-    },
-    update(now) {
-      if (mode === 'closed') return;
-      if (dirty) return render(now);
-      const sec = Math.floor(now / 1000);
-      if (sec === lastSec || mode !== 'session') return;
-      lastSec = sec;
-      const s = store.sessions.get(sessionId);
-      if (s && sessionDuration(s, now) !== durText) renderHead(s, now);
-    },
+    render,
     dispose() {
-      back.removeEventListener('click', onBack);
       go.removeEventListener('click', submit);
       stopBtn.removeEventListener('click', onStop);
       pill.removeEventListener('click', toBottom);
       prompt.removeEventListener('keydown', onKey);
-      window.removeEventListener('keydown', onEsc, true);
       prompt.removeEventListener('input', fit);
       body.removeEventListener('scroll', onScroll);
       chainEl.removeEventListener('click', onChain);

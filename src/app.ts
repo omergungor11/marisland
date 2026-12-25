@@ -62,8 +62,8 @@ import { EDIT_PANEL } from './content/edit-ui.ts';
 import { createFleetClient, fleetModeOf } from './fleet/client.ts';
 import { FLEET_PORT, FLEET_WS_PATH } from './fleet/protocol.ts';
 import { createKb, httpBaseOf } from './fleet/kb.ts';
-import { createAdminWin, type AdminWin } from './ui/admin-win.ts';
-import { createFleetPanel } from './ui/fleet-panel.ts';
+import { createDesk, type Desk } from './ui/desk.ts';
+import { deskInsets, deskLayout } from './ui/desk-layout.ts';
 import { createFleetTip } from './ui/fleet-tip.ts';
 import { createCourierCard } from './ui/courier-card.ts';
 import { capturePick } from './capture/pick.ts';
@@ -72,7 +72,7 @@ import { createBotFx } from './life/bot-fx.ts';
 import { createBotLineup } from './life/bot-lineup.ts';
 import { Couriers } from './life/couriers.ts';
 import { bindFleetToBots, type FleetBots } from './life/fleet-bots.ts';
-import { FLEET, FLEET_CARD, FLEET_PANEL } from './content/fleet.ts';
+import { FLEET, FLEET_CARD } from './content/fleet.ts';
 import { THEME_IDS, type ThemeId } from './world/types.ts';
 import { THEMES } from './content/themes.ts';
 import { themeIcon } from './ui/theme-icons.ts';
@@ -663,6 +663,15 @@ export async function boot(): Promise<void> {
     cam.setWorld(testScene.cameraWorld);
     // Fitted presets keep clear of the HUD dock + label row when the HUD is on (D2).
     cam.setSafeInsets(params.hud && !params.gallery ? FRAMING.hudInsets : FRAMING.bareInsets);
+    // … and of the panel v2 cards (TASK-720): the fleet dock (a live one arrives with the first
+    // snapshot, after this pose), a preset's open inspector
+    if (params.hud && !params.gallery && fleet.mode !== 'off') {
+      const s = findShot(params.shot);
+      const mode =
+        params.panel === 'admin' ? 'wide' : s?.fleetOpen || s?.fleetList ? 'narrow' : 'closed';
+      const [vw, vh] = [window.innerWidth, window.innerHeight];
+      cam.setSafeInsets(deskInsets(deskLayout(vw, vh, mode, true), vw, vh, FRAMING.hudInsets));
+    }
     cam.applyPreset(params.cam || 'overview', false);
 
     // `introt` (capture) renders the intro at a fixed time, curtain included.
@@ -792,8 +801,8 @@ export async function boot(): Promise<void> {
       events.emit('photoMode', { active: hud?.photoMode ?? false, frozen: on });
     };
     let hud: Hud | null = null;
-    /** M43 admin window (with a fleet): projects + knowledge base, opened from the dock. */
-    let admin: AdminWin | null = null;
+    /** Panel v2 (with a fleet, TASK-720): timeline dock + inspector. */
+    let desk: Desk | null = null;
     let syncFleet = (): void => {};
     if (params.hud && !params.gallery) {
       hud = createHud(
@@ -838,7 +847,7 @@ export async function boot(): Promise<void> {
           },
           onEditPanel: (open) => editMode?.setActive(open),
           onFov: (deg) => cam.setFov(deg),
-          onAdmin: (open) => admin?.setOpen(open),
+          onAdmin: (open) => desk?.setBoardOpen(open),
           onFreeze: setFrozen,
           onShutter: () =>
             new Promise((resolve) => {
@@ -882,16 +891,15 @@ export async function boot(): Promise<void> {
         if (active && !hud?.editing) hud?.openPanel('edit');
         else if (!active && hud?.editing) hud.openPanel('');
       });
-      // ---- fleet island panel (TASK-563): the sessions of the island under the orbit target at
-      // tier >= 1; hidden in photo / edit mode, with the HUD hidden (H) and before it pops in.
+      // ---- panel v2 (TASK-720): timeline dock + inspector; hidden in photo / edit mode, with the
+      // HUD hidden (H) and before it pops in.
       if (fleet.mode !== 'off') {
         const h = hud;
         const isleOf = (t: ThemeId): string =>
           testScene.cameraWorld.islands.find((i) => themeOf(i) === t)?.name ?? '';
-        // M43: created before the fleet panel so its capture-phase Esc runs before the terminal's
-        // (the window stacks above the card); a project chip opens the session in the terminal
-        let openSession = (_id: string): void => {};
-        const aw = (admin = createAdminWin(h.el, {
+        let focusTheme: ThemeId | null = null;
+        // created before the courier card: its capture-phase Esc runs first
+        const dk = (desk = createDesk(h.el, {
           store: fleet,
           kb: createKb(fleet.mode, {
             httpBase: httpBaseOf(fleetUrl),
@@ -903,14 +911,23 @@ export async function boot(): Promise<void> {
           islandName: isleOf,
           now: wallNow,
           capture: params.freeze,
-          onOpenSession: (id) => openSession(id),
-          onChange: (open) => h.setState({ admin: open ? 'open' : 'closed' }),
+          onFly: (t) => {
+            if (cam.tier === 0 || focusTheme !== t) void cam.flyToIsland(isleOf(t));
+          },
+          onLayout: (l) => {
+            cam.setSafeInsets(
+              deskInsets(l, window.innerWidth, window.innerHeight, FRAMING.hudInsets),
+            );
+            h.setTopBar(l.bar !== null);
+            h.relayout();
+          },
+          onState: ({ board, waiting }) =>
+            h.setState({ admin: board ? 'open' : 'closed', waiting }),
           covered: () => h.el.classList.contains('mar-panel-settings'),
+          cardOpen: () => cc.onScreen,
         }));
-        appScope.defer(() => aw.dispose());
-        h.setState({ admin: 'closed' });
-        // M51 courier card (TASK-622): created between the admin window and the fleet panel, so its
-        // capture-phase Esc runs after the window's and before the terminal's
+        appScope.defer(() => dk.dispose());
+        // M51 courier card (TASK-622)
         const shipAt = new THREE.Vector3();
         const ship = new THREE.Matrix4();
         const cc = createCourierCard(h.el, {
@@ -929,29 +946,15 @@ export async function boot(): Promise<void> {
             out.y = ((1 - shipAt.y) / 2) * canvas.clientHeight;
             return true;
           },
-          openSession: (id) => openSession(id),
-          avoid: () => fp.box(),
+          openSession: (id) => dk.inspector.open({ kind: 'session', id }),
+          avoid: () => dk.covered,
+          bottomClear: () => dk.bottomClear,
         });
         appScope.defer(() => cc.dispose());
-        const fp = createFleetPanel(h.el, fleet, {
-          accents: THEME_ACCENTS,
-          iconFor: (t) => themeIcon(THEMES[t].icon, 15),
-          islandName: isleOf,
-          onFly: (t) => void cam.flyToIsland(isleOf(t)),
-          focus: !params.freeze,
-        });
-        appScope.defer(() => fp.dispose());
-        openSession = (id) => fp.open(id);
-        // TASK-572: the T0 island labels keep clear of the card (pushed right of / below it)
-        const pad = FLEET_PANEL.labelAvoidPadPx;
-        h.setLabelAvoid(() => {
-          const b = fp.box();
-          return b && { l: b.l - pad, t: b.t - pad, r: b.r + pad, b: b.b + pad };
-        });
+        // TASK-572: the T0 island labels keep clear of the cards
+        h.setLabelAvoid(() => dk.covered);
         appScope.defer(() => h.setLabelAvoid(null));
-        let boxKey = '';
-        // M41: a bound bot opens its session's terminal, any other department bot a new-session box
-        let focusTheme: ThemeId | null = null;
+        // M41: a bound bot opens its session, any other department bot a new-session box
         appScope.defer(
           events.on('picked', ({ kind, id }) => {
             if (kind === 'agent:couriers') return cc.show(THEME_IDS[id]);
@@ -959,15 +962,22 @@ export async function boot(): Promise<void> {
             if (kind !== 'agent:workers' || !fleetBots) return;
             const s = fleetBots.sessionOf(id);
             const isl = s ? null : (fleetBots.islandOf(id) ?? focusTheme);
-            if (s) fp.open(s.id);
-            else if (isl) fp.draft(isl);
+            if (s) dk.inspector.open({ kind: 'session', id: s.id });
+            else if (isl) dk.inspector.open({ kind: 'draft', island: isl });
           }),
         );
-        // capture presets (F-terminal / F-fleet): open the first live row, type a search
+        // capture presets: a list, its search text, a session
         const preset = findShot(params.shot);
-        if (preset?.fleetQuery) fp.setQuery(preset.fleetQuery);
-        if (preset?.fleetOpen === 'running') fp.openFirstLive();
-        else if (preset?.fleetOpen) fp.open(preset.fleetOpen);
+        if (preset?.fleetList) {
+          if (preset.fleetQuery) dk.inspector.setQuery(preset.fleetQuery);
+          const island = preset.fleetList === 'fleet' ? null : preset.fleetList;
+          dk.inspector.open({ kind: 'list', island });
+        }
+        if (preset?.fleetOpen) {
+          const id =
+            preset.fleetOpen === 'running' ? dk.inspector.firstLive(wallNow()) : preset.fleetOpen;
+          dk.inspector.open({ kind: 'session', id });
+        }
         if (preset?.fleetCard) cc.show(preset.fleetCard);
         const tip = createFleetTip(h.el);
         appScope.defer(() => tip.dispose());
@@ -980,17 +990,11 @@ export async function boot(): Promise<void> {
         // the island is re-picked only once the target moved `focusMoveU` (or the world changed)
         let fx = NaN;
         let fz = NaN;
-        let focusName = '';
         events.on('seedChanged', () => (fx = NaN));
         const target = new THREE.Vector3();
         syncFleet = () => {
-          // tier 0 or open sea: the fleet view (all islands)
           const on =
-            fleet.ready &&
-            !h.photoMode &&
-            !h.editing &&
-            h.visible &&
-            h.el.classList.contains('mar-hud-on');
+            !h.photoMode && !h.editing && h.visible && h.el.classList.contains('mar-hud-on');
           if (on) {
             cam.controls.getTarget(target);
             if (!(Math.hypot(target.x - fx, target.z - fz) < FLEET.focusMoveU)) {
@@ -998,23 +1002,11 @@ export async function boot(): Promise<void> {
               fz = target.z;
               const isl = islandNear(testScene.cameraWorld, fx, fz, FLEET.focusReach);
               focusTheme = isl ? (themeOf(isl) ?? null) : null;
-              focusName = isl?.name ?? '';
             }
-            const t = cam.tier >= 1 ? focusTheme : null;
-            fp.setIsland(t, t ? focusName : '');
-            fp.setTier(cam.tier);
+            dk.setFocusIsland(cam.tier >= 1 ? focusTheme : null);
           }
-          fp.setVisible(on);
-          fp.update(wallNow());
-          cc.update(courierKind?.nowMs ?? wallNow(), on);
-          aw.update();
-          // the card appeared / resized: the labels move now (capture renders no further HUD frame)
-          const b = fp.box();
-          const key = b ? `${b.l},${b.t},${b.r},${b.b}` : '';
-          if (key !== boxKey) {
-            boxKey = key;
-            h.relayout();
-          }
+          dk.update(wallNow(), on);
+          cc.update(courierKind?.nowMs ?? wallNow(), on && fleet.ready);
         };
       }
       loop.add({
@@ -1377,9 +1369,9 @@ export async function boot(): Promise<void> {
     const bootEdit = editMode as EditMode | null;
     if (params.panel === 'edit' && params.panelTool) bootEdit?.setTool(params.panelTool);
     if (params.panel) hud?.openPanel(params.panel);
-    if (params.panel === 'admin' && params.admin) admin?.show(params.admin);
-    // capture: the edit panel's thumbnails (the admin window's KB loads) must be done before the screenshot
-    if (params.panel && hud) await Promise.all([hud.settled(), admin?.settled()]);
+    if (params.panel === 'admin' && params.admin) desk?.inspector.showBoard(params.admin);
+    // capture: the edit panel's thumbnails (the wide mode's KB loads) must be done before the screenshot
+    if (params.panel && hud) await Promise.all([hud.settled(), desk?.inspector.settled()]);
     // TASK-650: `?pick=` (capture only) clicks through the real pick path; (assigned inside buildWorld: widen)
     const pickIa = interaction as Interaction | null;
     if (params.pick && pickIa) {

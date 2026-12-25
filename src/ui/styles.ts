@@ -1,5 +1,6 @@
 import { LOADER_CSS } from './loader.ts';
 import { CURTAIN_CSS } from './curtain.ts';
+import { DESK_CSS } from './desk-styles.ts';
 import { UI } from '../content/palette.ts';
 import { HUD } from '../content/ui.ts';
 import { mixHex } from './hud-math.ts';
@@ -12,6 +13,7 @@ import {
   FLEET_STATUS,
   FLEET_TERM,
 } from '../content/fleet.ts';
+import { DESK } from '../content/desk.ts';
 import { THEMES } from '../content/themes.ts';
 import { THEME_IDS } from '../world/types.ts';
 
@@ -28,6 +30,7 @@ ${HUD_CSS}
 ${EDIT_PANEL_CSS}
 ${FLEET_PANEL_CSS}
 ${ADMIN_CSS}
+${DESK_CSS}
 ${CURTAIN_CSS}
 `;
   document.head.appendChild(style);
@@ -296,19 +299,16 @@ export const EDIT_PANEL_CSS = `
 `;
 
 /**
- * Fleet island panel (TASK-563, `fleet-panel.ts`): a cream card on the left under the wordmark,
- * clear of the bottom dock; `--acc` is the island accent (header rule, running dot).
+ * Views of the inspector and the fleet's small cards: session list (`fleet-list.ts`), session view
+ * (`fleet-term.ts`), gate cards (`gate-cards.ts`), courier card, bot tip. `--acc` is the island
+ * accent. The cards themselves and the timeline: `desk-styles.ts`.
  */
 const F = FLEET_PANEL;
 export const FLEET_PANEL_CSS = `
-.mar-fleet{position:absolute;left:16px;top:${F.top}px;width:${F.width}px;max-width:calc(100vw - 32px);max-height:calc(100% - ${F.top + F.bottomClear}px);display:flex;flex-direction:column;
-  background:${UI.surface};border-radius:18px;box-shadow:${lip},${soft};padding:10px 8px 8px;pointer-events:auto;isolation:isolate;opacity:0;visibility:hidden;transform:translateX(-12px);
-  transition:opacity ${fade},transform .3s ${ease},visibility 0s ${fade};}
-.mar-fleet.mar-fleet-on{opacity:1;visibility:visible;transform:none;transition:opacity ${fade},transform .3s ${ease},visibility 0s;}
-.mar-fleet-head{display:flex;align-items:center;gap:8px;padding:0 6px 8px;margin-bottom:4px;border-bottom:2.5px solid var(--acc,${UI.secondary});}
+[hidden].mar-fleet,[hidden].mar-fterm{display:none;}
+.mar-fleet{flex:1;min-height:0;display:flex;flex-direction:column;}
 .mar-fleet-disc{width:26px;height:26px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;color:#fff;box-shadow:inset 0 -2px 0 #3B3A5A1F;}
 .mar-fleet-disc svg{display:block;}
-.mar-fleet-name{flex:1;min-width:0;font:${F.fonts.header};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mar-fleet-isle{font:700 12px/1 'Nunito',sans-serif;color:${mixHex(UI.ink, UI.muted, 0.45)};padding-left:6px;}
 .mar-fleet-isle::before{content:'·';margin-right:5px;}
 .mar-fleet-live{flex:none;font:800 12px/1 'Nunito',sans-serif;color:${UI.ink};background:#3B3A5A10;border-radius:999px;padding:5px 9px;}
@@ -318,7 +318,6 @@ export const FLEET_PANEL_CSS = `
 .mar-fleet-new[hidden]{display:none;}
 .mar-fblock .mar-fleet-new{width:22px;height:22px;font-size:16px;}
 .mar-fleet-rows{position:relative;list-style:none;margin:0;padding:0;overflow-y:auto;overscroll-behavior:contain;min-height:0;scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;}
-.mar-fleet-scroll .mar-fleet-rows{-webkit-mask-image:linear-gradient(#000 calc(100% - ${F.fadePx}px),transparent);mask-image:linear-gradient(#000 calc(100% - ${F.fadePx}px),transparent);padding-bottom:20px;}
 .mar-frow{display:grid;grid-template-columns:14px 1fr auto;column-gap:6px;row-gap:1px;width:100%;text-align:left;border:0;background:none;border-radius:12px;padding:6px 8px;cursor:pointer;
   font:${F.fonts.row};color:${UI.ink};transition:background-color .15s;}
 @media (hover:hover){.mar-hud .mar-frow:hover{background:#3B3A5A0A;}}
@@ -332,40 +331,22 @@ export const FLEET_PANEL_CSS = `
 .mar-fdur{font:800 12px/1.2 'Nunito',sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;}
 .mar-ftitle{grid-column:2 / 4;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
 .mar-fline{grid-column:2 / 4;font:700 12px/1.3 'Nunito',sans-serif;color:${mixHex(UI.ink, UI.muted, 0.5)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.mar-fleet-more{flex:none;padding:6px 10px 2px;font:800 12px/1 'Nunito',sans-serif;color:${mixHex(UI.ink, UI.muted, 0.45)};}
-.mar-fleet-more[hidden],.mar-fleet-live[hidden],.mar-fline[hidden]{display:none;}
-/* M41: fleet view (no island focused) and an open terminal widen the card; the terminal takes its full height */
-.mar-fleet-wide{width:${F.fleetWidth}px;}
-.mar-fleet-termon{height:calc(100% - ${F.top + F.bottomClear}px);}
-/* TASK-572: the terminal is opaque and on top; the list layer behind it does not paint (sticky block heads used to bleed through) */
-.mar-fleet-termon>:not(.mar-fterm){visibility:hidden;}
-/* close-up tiers: a narrow strip, the live rows' titles only */
-.mar-fleet-compact{width:${F.compact.width}px;}
-.mar-fleet-compact .mar-fleet-head{gap:6px;padding:0 4px 6px;}
-.mar-fleet-compact .mar-fleet-disc{width:22px;height:22px;}
-.mar-fleet-compact .mar-fleet-name{font-size:15px;}
-.mar-fleet-compact .mar-fleet-head .mar-fleet-isle{display:none;}
-.mar-fleet-compact .mar-frow{padding:4px 6px;row-gap:0;}
-.mar-fleet-compact .mar-fagent,.mar-fleet-compact .mar-fdur,.mar-fleet-compact .mar-fline{display:none;}
-.mar-fleet-compact .mar-ftitle{grid-row:1;grid-column:2 / 4;font-size:12.5px;line-height:1.25;}
-.mar-fleet-all .mar-fleet-head .mar-fleet-disc{display:none;}
-.mar-fleet-search{flex:none;margin:2px 4px 6px;height:34px;border:0;border-radius:999px;background:#3B3A5A0D;padding:0 14px;font:700 13px/1 'Nunito',sans-serif;color:${UI.ink};outline:none;-webkit-appearance:none;appearance:none;}
+.mar-fleet .mar-fleet-more{flex:none;align-self:flex-start;margin:4px 6px 2px;border:0;border-radius:999px;padding:7px 11px;background:#3B3A5A10;font:800 12px/1 'Nunito',sans-serif;color:${UI.ink};cursor:pointer;}
+.mar-fleet-none{margin:14px 10px;font:700 12.5px/1.4 'Nunito',sans-serif;color:${mixHex(UI.ink, UI.muted, 0.4)};text-align:center;}
+.mar-fleet .mar-fleet-more[hidden],.mar-fleet-none[hidden],.mar-fleet-live[hidden],.mar-fline[hidden]{display:none;}
+.mar-fleet-search{flex:none;margin:0 2px 4px;height:32px;border:0;border-radius:999px;background:#3B3A5A0D;padding:0 14px;font:700 13px/1 'Nunito',sans-serif;color:${UI.ink};outline:none;-webkit-appearance:none;appearance:none;}
 .mar-fleet-search:focus-visible{box-shadow:inset 0 0 0 2px ${UI.secondary};outline:none;}
 .mar-fleet-search::placeholder{color:${mixHex(UI.ink, UI.muted, 0.5)};}
 .mar-fleet-search[hidden]{display:none;}
-.mar-fblock{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:7px;padding:8px 8px 4px;background:${UI.surface};font:600 15px/1.1 'Fredoka',sans-serif;}
-.mar-fblock:not(:first-child){margin-top:4px;border-top:1.5px solid #3B3A5A12;}
+.mar-fblock{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:7px;height:34px;padding:0 8px;background:${UI.surface};font:600 15px/1.1 'Fredoka',sans-serif;}
+.mar-fblock:not(:first-child){border-top:1.5px solid #3B3A5A12;}
 .mar-fblock .mar-fleet-disc{width:20px;height:20px;}
 .mar-fblock-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mar-fblock .mar-fleet-live{padding:4px 8px;font-size:11px;}
-/* terminal view (M41, fleet-term.ts): slides in over the list */
-.mar-fterm{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;background:${UI.surface};border-radius:18px;padding:10px 8px 8px;
-  opacity:0;visibility:hidden;transform:translateX(18px);transition:opacity .18s ease,transform .3s ${ease},visibility 0s .3s;}
-.mar-fterm.mar-fterm-on{opacity:1;visibility:visible;transform:none;transition:opacity .18s ease,transform .3s ${ease},visibility 0s;}
+/* session view (M41, fleet-term.ts) */
+.mar-fterm{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;}
 .mar-fterm [hidden]{display:none!important;}
-.mar-fterm-head{flex:none;display:flex;align-items:flex-start;gap:7px;padding:0 4px 8px 0;border-bottom:2.5px solid var(--acc,${UI.secondary});}
-.mar-fterm-back{flex:none;width:30px;height:30px;border:0;border-radius:50%;padding:0;background:#3B3A5A10;display:flex;align-items:center;justify-content:center;cursor:pointer;}
-@media (hover:hover){.mar-hud .mar-fterm-back:hover{background:#3B3A5A1C;}}
+.mar-fterm-head{flex:none;display:flex;align-items:flex-start;gap:7px;padding:2px 4px 7px;border-bottom:2.5px solid var(--acc,${UI.secondary});}
 .mar-fterm-head .mar-fdot{flex:none;margin-top:8px;}
 .mar-fterm-id{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;padding-top:2px;}
 .mar-fterm-title{font:600 15px/1.25 'Fredoka',sans-serif;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
@@ -398,17 +379,11 @@ export const FLEET_PANEL_CSS = `
 .mar-fterm .mar-fterm-go{background:var(--acc,${UI.secondary});color:var(--on-acc,#fff);}
 .mar-fterm .mar-fterm-stop{background:#3B3A5A12;color:${UI.ink};}
 .mar-hud-instant .mar-fhalo{animation:none!important;}
-@media (max-width:${F.minViewport - 1}px){.mar-fleet{display:none;}}
-@media (max-height:480px){.mar-fleet{top:60px;max-height:calc(100% - ${60 + 84}px);}}
 @media (prefers-reduced-motion:reduce){.mar-fdot .mar-fhalo{animation:none;}}
-/* M42 hand-off gates (fleet-panel.ts): cards over the list; HUD-scoped (.mar-hud button rule, D-146) */
-.mar-fleet-gatecount{flex:none;font:800 12px/1 'Nunito',sans-serif;color:#3B3A5A;background:${FLEET_GATE.colors.bar};border-radius:999px;padding:5px 9px;}
-.mar-fleet-gatecount[hidden]{display:none;}
-.mar-fgbox{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;margin:0 0 6px;}
-.mar-fgbox:has(>.mar-fgates:empty){display:none;}
-.mar-fgates{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;display:flex;flex-direction:column;gap:6px;}
+/* M42 hand-off gates (gate-cards.ts); HUD-scoped (.mar-hud button rule, D-146) */
+.mar-fgates{flex:0 0 auto;max-height:${FLEET_GATE.maxShare * 100}%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;display:flex;flex-direction:column;gap:6px;margin-bottom:6px;}
 .mar-fgates>*{flex:none;}
-.mar-fgates:empty{display:none;}
+.mar-fgates:empty,.mar-fgates[hidden]{display:none;}
 .mar-fgroup{display:flex;flex-direction:column;gap:6px;}
 .mar-fgroup-on{background:${FLEET_GATE.colors.cardBg};border-radius:14px;box-shadow:inset 4px 0 0 ${FLEET_GATE.colors.bar};padding:8px 8px 8px 12px;}
 .mar-fgroup-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font:600 15px/1.15 'Fredoka',sans-serif;color:${UI.ink};}
@@ -427,28 +402,17 @@ export const FLEET_PANEL_CSS = `
 .mar-fgates .mar-fgate-deny{flex:0 0 auto;padding:0 16px;background:${FLEET_GATE.colors.denyBg};color:${UI.ink};}
 .mar-fgates button:disabled{opacity:.5;cursor:default;}
 .mar-fgroup-on .mar-fgate-route{gap:5px;font-size:15px;}
-.mar-fgroup-on .mar-fgate-acts{margin:0 0 0 auto;gap:5px;}
-.mar-fgates .mar-fgroup-on .mar-fgate-allow,.mar-fgates .mar-fgroup-on .mar-fgate-deny{flex:none;height:28px;padding:0 12px;font-size:12.5px;}
-.mar-fgates .mar-fgroup-on .mar-fgate-allow{box-shadow:0 2px 0 #2A6B3C;}
 @media (hover:hover){.mar-fgates .mar-fgate-allow:hover:not(:disabled){filter:brightness(1.08);}.mar-fgates .mar-fgate-deny:hover:not(:disabled){background:#3B3A5A22;}}
 .mar-fgate-done{font:700 12px/1.3 'Nunito',sans-serif;color:${mixHex(UI.ink, UI.muted, 0.5)};padding:2px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.mar-fleet-compact .mar-fgate-label,.mar-fleet-compact .mar-fgroup-head span:last-child{display:none;}
-.mar-fleet-compact .mar-fgate-prompt{-webkit-line-clamp:2;font-size:12px;}
+.mar-fgates button.mar-fgate-done{font:700 11.5px/1.3 'Nunito',sans-serif;border:0;background:none;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:#3B3A5A40;}
 .mar-fgate-route b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.mar-fleet-compact .mar-fgate-route{flex-wrap:wrap;font-size:14px;}
-.mar-fleet-compact .mar-fgate-route>b:not(:last-of-type){display:none;}
-/* TASK-580: the block is capped (share of the card) inside .mar-fgbox, which yields to the list floor (fleet-panel.ts measure): the list shrinks first (a factor < 1 on the box would only take that share of the overflow; a max-height on the box itself would freeze it at the cap); it fades when it scrolls */
-.mar-fleet-rows{flex-shrink:20;}
-.mar-fgates{max-height:calc((100vh - ${F.top + F.bottomClear}px) * ${FLEET_GATE.maxShare});}
-@media (max-height:480px){.mar-fgates{max-height:calc((100vh - ${60 + 84}px) * ${FLEET_GATE.maxShare});}}
-.mar-fgates-scroll{-webkit-mask-image:linear-gradient(#000 calc(100% - 18px),transparent);mask-image:linear-gradient(#000 calc(100% - 18px),transparent);padding-bottom:12px;}
 /* another pending gate: one row, the prompt as a snippet, buttons inline; a click opens it */
-.mar-fgate.mar-fgate-row{padding:6px 8px 6px 12px;cursor:pointer;}
-.mar-fgroup-on .mar-fgate.mar-fgate-row{padding:6px 8px 6px 10px;}
-.mar-fgate-row .mar-fgate-route{gap:5px;font-size:15px;}
+.mar-fgate.mar-fgate-row{flex-direction:row;align-items:center;gap:6px;padding:5px 7px 5px 12px;}
+.mar-fgate-row .mar-fgate-route{flex:1;min-width:0;border:0;background:none;padding:4px 0;text-align:left;cursor:pointer;gap:5px;font-size:15px;}
+.mar-fgate-row .mar-fgate-route b{flex:none;}
 .mar-fgate-snip{flex:1 1 0;min-width:0;font:700 12px/1.2 'Nunito',sans-serif;color:${mixHex(UI.ink, UI.muted, 0.45)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mar-fgate-snip::before{content:'· ';}
-.mar-fgate-row .mar-fgate-acts{margin:0 0 0 auto;gap:5px;flex:none;}
+.mar-fgate-row .mar-fgate-acts{margin:0;gap:5px;flex:none;}
 .mar-fgates .mar-fgate-row .mar-fgate-allow,.mar-fgates .mar-fgate-row .mar-fgate-deny{flex:none;height:26px;padding:0 10px;font-size:12px;}
 .mar-fgates .mar-fgate-row .mar-fgate-allow{box-shadow:0 2px 0 #2A6B3C;}
 /* "devamı" under the clamped prompt (TASK-698: it used to sit over the last line and cut the final words); "daha az" under the whole one */
@@ -468,7 +432,7 @@ export const FLEET_PANEL_CSS = `
 .mar-fterm-req{display:flex;min-width:0;font:800 11.5px/1.25 'Nunito',sans-serif;color:${UI.ink};white-space:nowrap;}
 .mar-fterm-req span{min-width:0;overflow:hidden;text-overflow:ellipsis;}
 .mar-fterm-req b{flex:none;font-weight:800;color:${mixHex(UI.ink, UI.muted, 0.4)};}
-.mar-fchain{flex:1 0 100%;padding:8px 0 2px 37px;overflow-x:auto;scrollbar-width:none;}
+.mar-fchain{flex:1 0 100%;padding:8px 0 2px 4px;overflow-x:auto;scrollbar-width:none;}
 .mar-fchain-tree{display:flex;gap:${FLEET_GATE.strip.gapPx}px;}
 .mar-fchain-node{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:${FLEET_GATE.strip.currentPx + 26}px;}
 .mar-fchain-kids{position:relative;display:flex;gap:${FLEET_GATE.strip.gapPx}px;margin-top:14px;}
@@ -495,7 +459,7 @@ export const FLEET_PANEL_CSS = `
   background:${UI.surface};border-radius:16px;box-shadow:inset 5px 0 0 var(--acc,${UI.secondary}),${lip},${soft};padding:10px 12px 11px 17px;color:${UI.ink};pointer-events:auto;opacity:0;visibility:hidden;transition:opacity .14s;}
 .mar-fcard.mar-fcard-on{opacity:1;visibility:visible;}
 .mar-panel-photo .mar-fcard,.mar-panel-edit .mar-fcard,.mar-panel-photo .mar-fcard-tip,.mar-panel-edit .mar-fcard-tip{opacity:0;visibility:hidden;pointer-events:none;}
-@media (max-width:${F.minViewport - 1}px){.mar-fcard{display:none;}}
+@media (max-width:${DESK.layout.minWidth - 1}px){.mar-fcard{display:none;}}
 .mar-fcard-head{display:flex;align-items:center;gap:6px;min-width:0;font:600 16px/1.15 'Fredoka',sans-serif;}
 .mar-fcard-head b{min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mar-fcard-head .mar-fgate-arrow{color:var(--acc,${UI.secondary});}
@@ -525,9 +489,8 @@ export const FLEET_PANEL_CSS = `
 `;
 
 /**
- * Admin window (M43 TASK-585, `admin-win.ts`): the fleet card's vocabulary at window size —
- * cream surface, 18 px radius, Fredoka titles, Nunito body, island accents (`--acc`) and the
- * project colour (`--pc`). Above the fleet card and the dock, under an open settings sheet.
+ * Wide mode of the inspector (M43 TASK-585, `board.ts`): tab bar and search over the tab bodies;
+ * island accents (`--acc`) and the project colour (`--pc`).
  */
 const muted = (k: number): string => mixHex(UI.ink, UI.muted, k);
 const mono = "ui-monospace,'SF Mono',Menlo,monospace";
@@ -536,30 +499,16 @@ const allDisc = `conic-gradient(${THEME_IDS.map((t) => THEMES[t].accent).join(',
 export const ADMIN_CSS = `
 .mar-hud .mar-settings{z-index:5;}
 .mar-dock .mar-btn[hidden]{display:none;}
-.mar-admin{position:absolute;left:0;top:0;width:${ADMIN.win.w}px;height:${ADMIN.win.h}px;z-index:4;display:flex;flex-direction:column;background:${UI.surface};border-radius:18px;
-  box-shadow:${lip},${soft};pointer-events:auto;isolation:isolate;overflow:hidden;font:${ADMIN.fonts.body};color:${UI.ink};
-  opacity:0;visibility:hidden;transform:translateY(8px) scale(.98);transition:opacity .16s ease,transform .22s ${ease},visibility 0s .22s;}
-.mar-admin.mar-admin-on{opacity:1;visibility:visible;transform:none;transition:opacity .16s ease,transform .22s ${ease},visibility 0s;}
-.mar-panel-photo .mar-admin,.mar-panel-edit .mar-admin{opacity:0;visibility:hidden;pointer-events:none;}
-.mar-admin-drag{-webkit-user-select:none;user-select:none;}
-.mar-admin [hidden]{display:none!important;}
-.mar-admin-bar{flex:none;display:flex;align-items:center;gap:10px;padding:10px 10px 8px 12px;cursor:grab;touch-action:none;}
-.mar-admin-drag .mar-admin-bar{cursor:grabbing;}
-.mar-admin-ico{flex:none;width:28px;height:28px;border-radius:50%;background:${UI.secondary};color:#fff;display:inline-flex;align-items:center;justify-content:center;box-shadow:inset 0 -2px 0 #3B3A5A1F;}
-.mar-admin-ico svg{display:block;}
-.mar-admin-title{flex:none;font:${ADMIN.fonts.title};}
-.mar-admin-search{flex:1;min-width:90px;max-width:300px;margin-left:auto;height:32px;border:0;border-radius:999px;background:#3B3A5A0D;padding:0 14px;font:700 13px/1 'Nunito',sans-serif;color:${UI.ink};outline:none;-webkit-appearance:none;appearance:none;cursor:text;}
+.mar-board{flex:1;min-height:0;display:flex;flex-direction:column;font:${ADMIN.fonts.body};color:${UI.ink};}
+.mar-board[hidden],.mar-board [hidden]{display:none!important;}
+.mar-board-bar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 2px 8px;}
+.mar-admin-search{flex:1 1 170px;min-width:140px;max-width:340px;margin-left:auto;height:32px;border:0;border-radius:999px;background:#3B3A5A0D;padding:0 14px;font:700 13px/1 'Nunito',sans-serif;color:${UI.ink};outline:none;-webkit-appearance:none;appearance:none;cursor:text;}
 .mar-admin-search:focus-visible{box-shadow:inset 0 0 0 2px ${UI.secondary};outline:none;}
 .mar-admin-search::placeholder{color:${muted(0.5)};}
-.mar-admin-x{flex:none;width:30px;height:30px;border:0;border-radius:50%;background:#3B3A5A10;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;}
-.mar-admin-x svg{display:block;}
-@media (hover:hover){.mar-admin-x:hover{background:#3B3A5A1F;}}
-.mar-admin-tabs{flex:none;align-self:flex-start;display:flex;gap:2px;margin:0 12px 10px;padding:3px;background:#3B3A5A14;border-radius:999px;}
-.mar-admin-tabs button{border:0;background:none;border-radius:999px;padding:7px 14px;font:700 13.5px/1 'Nunito',sans-serif;color:#3B3A5AAA;cursor:pointer;}
+.mar-admin-tabs{flex:none;align-self:flex-start;display:flex;gap:2px;max-width:100%;padding:3px;background:#3B3A5A14;border-radius:999px;}
+.mar-admin-tabs button{border:0;background:none;border-radius:999px;padding:7px 12px;font:700 13px/1 'Nunito',sans-serif;white-space:nowrap;color:#3B3A5AAA;cursor:pointer;}
 .mar-admin-tabs button[aria-selected="true"]{background:#FFFFFF;color:${UI.ink};box-shadow:0 2px 0 #3B3A5A22;}
 .mar-admin-body{position:relative;flex:1;min-height:0;border-top:${line};}
-.mar-admin-grip{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;touch-action:none;border-bottom-right-radius:18px;
-  background:linear-gradient(135deg,transparent 0 52%,#3B3A5A40 52% 58%,transparent 58% 68%,#3B3A5A40 68% 74%,transparent 74%);}
 .mar-admin-projects,.mar-admin-src,.mar-admin-files,.mar-admin-doc{scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;overscroll-behavior:contain;}
 /* Projeler */
 .mar-admin-projects{height:100%;overflow-y:auto;padding:12px 12px 16px;}
@@ -568,8 +517,10 @@ export const ADMIN_CSS = `
 .mar-admin-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;align-items:start;}
 .mar-acard{position:relative;display:flex;flex-direction:column;gap:8px;background:#FFFFFF;border-radius:14px;padding:10px 12px 11px 17px;overflow:hidden;box-shadow:0 2px 0 #3B3A5A14,inset 0 0 0 1.5px #3B3A5A0D;}
 .mar-acard::before{content:'';position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--pc,${UI.secondary});}
-.mar-acard-head{display:flex;align-items:flex-start;gap:8px;}
-.mar-acard-id{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}
+.mar-acard-head{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px;}
+.mar-acard-id{display:contents;}
+.mar-acard-counts{grid-area:1/2;}
+.mar-acard-dir,.mar-acard-note{grid-column:1 / 3;}
 .mar-acard-name{font:600 16px/1.15 'Fredoka',sans-serif;}
 .mar-acard-dir{font:500 11px/1.3 ${mono};color:${muted(0.45)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mar-acard-note{margin:2px 0 0;font:600 12.5px/1.35 'Nunito',sans-serif;color:${muted(0.25)};}
@@ -649,6 +600,7 @@ export const ADMIN_CSS = `
 .mar-admin-narrow .mar-asess-proj{max-width:112px;padding:0 4px;font-size:11px;}
 .mar-alink{border:0;background:none;padding:0;font:inherit;font-weight:800;color:#22686D;cursor:pointer;border-bottom:1.5px solid #4FC3C980;}
 /* Hafıza / Bilgi / Raporlar: sources → files → document */
+.mar-admin-kbwrap{height:100%;}
 .mar-admin-kb{height:100%;display:grid;grid-template-columns:156px minmax(190px,.85fr) minmax(0,1.6fr);grid-template-rows:minmax(0,1fr);}
 .mar-admin-src{overflow-y:auto;padding:8px 6px;border-right:${line};display:flex;flex-direction:column;gap:1px;}
 .mar-asrc{flex:none;display:flex;align-items:center;gap:7px;border:0;background:none;border-radius:10px;padding:6px 8px;font:700 13px/1.2 'Nunito',sans-serif;color:${UI.ink};cursor:pointer;text-align:left;}
@@ -678,7 +630,7 @@ export const ADMIN_CSS = `
 .mar-ahit-line{display:flex;gap:6px;border:0;background:none;text-align:left;border-radius:8px;padding:3px 9px 3px 10px;cursor:pointer;font:600 12px/1.35 'Nunito',sans-serif;color:${muted(0.2)};overflow:hidden;}
 .mar-ahit-line span{min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;}
 .mar-ahit-line em{flex:none;min-width:20px;text-align:right;font:700 10.5px/1.6 ${mono};font-style:normal;color:${muted(0.5)};}
-.mar-admin mark{background:#FFE08A;color:inherit;border-radius:3px;padding:0 1px;}
+.mar-board mark{background:#FFE08A;color:inherit;border-radius:3px;padding:0 1px;}
 .mar-aempty{margin:18px 10px;font:700 12.5px/1.35 'Nunito',sans-serif;color:${muted(0.5)};text-align:center;}
 .mar-admin-doc{position:relative;overflow-y:auto;padding:12px 18px 18px 16px;min-width:0;}
 .mar-adoc-head h2{margin:0;font:600 19px/1.15 'Fredoka',sans-serif;}

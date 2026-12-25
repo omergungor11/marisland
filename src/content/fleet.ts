@@ -21,27 +21,10 @@ export const FLEET = {
 } as const;
 
 export const FLEET_PANEL = {
-  width: 300,
-  /** Card width (px) in the fleet view (no island focused) and while the terminal is open (M41). */
-  fleetWidth: 360,
   /** Rows shown; the rest collapse into the "+N" footer. */
   rowCap: 12,
   /** Running glyph halo pulse (s); off under capture (`.mar-hud-instant`). */
   pulseSeconds: 1.6,
-  /** Height (px) of the list's bottom fade when rows are cut; a row reaching into it counts as hidden ("+N daha"). */
-  fadePx: 28,
-  /**
-   * Tier >= `fromTier` (close-up) with no terminal open: the card shrinks to a strip (header + live
-   * count + the live rows' titles, at most `maxRows`), so it does not cover the scene.
-   */
-  compact: { fromTier: 3, width: 200, maxRows: 4 },
-  /** Overview (T0) island labels keep this gap (px) from the card (placeLabel moves them right of / below it). */
-  labelAvoidPadPx: 8,
-  /** Panel hidden below this viewport width (px): it would cover a phone screen. */
-  minViewport: 600,
-  /** Space kept free above the bottom dock (px from the viewport bottom). */
-  bottomClear: 104,
-  top: 72,
   fonts: { header: "600 18px/1.1 'Fredoka',sans-serif", row: "700 13px/1.3 'Nunito',sans-serif" },
   statusLabel: {
     queued: 'sırada',
@@ -52,12 +35,12 @@ export const FLEET_PANEL = {
     stopped: 'durduruldu',
   } satisfies Record<SessionStatus, string>,
   liveCount: (n: number): string => `${n} canlı`,
-  /** Footer: rows past the cap plus rows the scroll cuts (short viewports), so the fade explains itself. */
+  /** Under the list: sessions past `rowCap` (opens the Session'lar tab). */
   more: (n: number): string => `+${n} daha`,
   empty: 'Bu adada session yok · + ile başlat',
   /** TASK-583: the "+" button of the header / an island block opens the new-session prompt box. */
   newSession: 'Yeni session',
-  /** Fleet view (M41): header and the search box. */
+  /** The whole fleet (M41): title and the search box. */
   fleetTitle: 'Filo',
   fleetIslands: (n: number): string => `${n} ada`,
   searchPlaceholder: 'Ara: başlık, agent, ada, durum',
@@ -100,7 +83,6 @@ export const FLEET_STATUS = {
 
 /** Terminal view of one session (M41, `ui/fleet-term.ts`): same card, slides over the list. */
 export const FLEET_TERM = {
-  back: 'Listeye dön',
   newTitle: 'Bu adada yeni session',
   placeholder: 'Devam prompt’u… (Enter gönderir)',
   newPlaceholder: 'Ne yapılsın? (Enter başlatır)',
@@ -483,7 +465,7 @@ export const FLEET_MOCK = {
 } as const;
 
 /**
- * Island hand-off gates and request chains (M42, D-149; `ui/fleet-panel.ts`, `ui/fleet-term.ts`):
+ * Island hand-off gates and request chains (M42, D-149; `ui/gate-cards.ts`, `ui/fleet-term.ts`):
  * the gate card on top of the island list / fleet view, the terminal's request line + chain strip,
  * the fleet view's request groups.
  */
@@ -499,12 +481,8 @@ export const FLEET_GATE = {
   /** Prompt toggle under the clamp (TASK-580): the full request, then back to the clamp. */
   more: 'devamı',
   less: 'daha az',
-  /**
-   * The gates block takes at most this share of the card's height (scrolls inside), and yields
-   * further so the list below keeps `listMinPx` (two rows and the head of a third) at short viewports (TASK-580).
-   */
+  /** The gates block takes at most this share of the inspector's height (it scrolls inside). */
   maxShare: 0.45,
-  listMinPx: 124,
   /**
    * An answered card collapses to one muted line ("izin verildi · 2 dk"). The line stays while the
    * parent session is live (capped at `liveCapS` since the answer); once the parent ended it lasts
@@ -537,8 +515,8 @@ export const FLEET_GATE = {
 } as const;
 
 /**
- * Admin window ("Pano", M43 TASK-585, `ui/admin-win.ts`): a draggable, resizable card over the
- * scene with the fleet's projects and the knowledge base (read-only, searchable). Geometry in px.
+ * Wide mode of the inspector (the admin window of M43, TASK-585; `ui/board.ts` since TASK-720): the
+ * fleet's projects, sessions and the knowledge base (read-only, searchable).
  */
 export type AdminTab = 'projeler' | 'sessionlar' | 'hafiza' | 'bilgi' | 'raporlar';
 export const ADMIN = {
@@ -551,15 +529,6 @@ export const ADMIN = {
     ['bilgi', 'Bilgi'],
     ['raporlar', 'Raporlar'],
   ] as const satisfies readonly (readonly [AdminTab, string])[],
-  /**
-   * Window box: default size, minimum, viewport margin; the default sits `gap` right of the fleet
-   * card (`FLEET_PANEL.fleetWidth` from the left edge) at `top` (below the compass), shrunk to fit.
-   */
-  win: { w: 720, h: 480, minW: 420, minH: 300, margin: 16, gap: 16, top: 88, bottomClear: 104 },
-  /** Below this window width the KB view drops its sources column (sources become a chip row). */
-  narrowPx: 640,
-  /** Position + size (interactive only; capture always opens at the default). */
-  storageKey: 'mar-admin-win',
   /** A file older than this (days, from `mtime`) gets the "eski" badge. */
   staleDays: 30,
   stale: 'eski',
@@ -572,8 +541,6 @@ export const ADMIN = {
     empty: 'Eşleşen satır yok',
     count: (hits: number, files: number): string => `${hits} satır · ${files} dosya`,
   },
-  close: 'Kapat',
-  resize: 'Boyutlandır',
   /** Projeler tab. */
   projects: {
     counts: (live: number, done: number): string => `${live} canlı · ${done} bitti`,
@@ -755,10 +722,11 @@ export const FLEET_CARD = {
   /** Card offset from the ship's projected deck point (px): right of / above it, flipped near the edges. */
   dx: 26,
   dy: 18,
-  /** Free margin to the viewport edges (px); the bottom keeps `FLEET_PANEL.bottomClear`, the top `top`. */
+  /** Free margin to the viewport edges (px); the top keeps `top`, the bottom `bottomClear` (the HUD row there). */
   margin: 12,
   top: 64,
-  /** Gap kept to the fleet panel card (px): the card never covers it. */
+  bottomClear: 104,
+  /** Gap kept to the panel v2 cards (px). */
   avoidPad: 10,
   /** The ship's anchor point is projected this high above its waterline (u). */
   anchorLift: 1.2,

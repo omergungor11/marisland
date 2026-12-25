@@ -1,6 +1,6 @@
 /**
  * Fleet protocol (Faz 4, D-141, `mar-plans/FLEET.md`): the wire types the bridge (`server/`) and
- * the browser (`src/fleet/client.ts`, `src/ui/fleet-panel.ts`) share. Pure types + tiny helpers,
+ * the browser (`src/fleet/client.ts`, `src/ui/desk.ts`) share. Pure types + tiny helpers,
  * no three.js, no DOM, no Node: both tsconfigs include it.
  *
  * Transport: `ws://localhost:5174/ws` carries `FleetEvent` (bridge → browser) and `FleetCommand`

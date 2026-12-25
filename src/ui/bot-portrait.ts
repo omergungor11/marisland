@@ -227,17 +227,7 @@ export const PORTRAIT_CSS = `
 .mar-frow .mar-fagent{grid-row:1;grid-column:3;}
 .mar-frow .mar-fdur{grid-row:1;grid-column:4;}
 .mar-frow .mar-ftitle,.mar-frow .mar-fline{grid-column:2 / 5;}
-.mar-fleet.mar-fleet-compact .mar-frow{grid-template-columns:14px 1fr auto;}
-.mar-fleet-compact .mar-frow .mar-fbot{display:none;}
-.mar-fleet-compact .mar-frow .mar-fdot{grid-column:1;}
-.mar-fleet-compact .mar-frow .mar-ftitle{grid-column:2 / 4;}
 .mar-fterm-head .mar-fterm-bot{margin-top:-2px;}
-.mar-fleet .mar-fcrew{flex:none;display:flex;align-items:center;gap:${P.crew.gapPx}px;margin:0 6px 6px;min-height:${P.px.fleetRow + 4}px;overflow:hidden;}
-.mar-fleet .mar-fcrew[hidden]{display:none;}
-.mar-fleet .mar-fchip{border:0;padding:0;background:none;cursor:pointer;border-radius:6px;}
-@media (hover:hover){.mar-hud .mar-fleet .mar-fchip:hover{transform:translateY(-2px);}}
-.mar-fleet .mar-fchip:focus-visible{outline:2px solid #3B3A5A;outline-offset:1px;}
-.mar-fleet .mar-fcrew-more{font:800 11px/1 'Nunito',sans-serif;color:#7D7A96;padding-left:2px;white-space:nowrap;}
 .mar-ftip.mar-ftip{flex-direction:row;align-items:center;gap:9px;padding-left:9px;}
 .mar-ftip .mar-ftip-txt{display:flex;flex-direction:column;gap:1px;min-width:0;}
 `;

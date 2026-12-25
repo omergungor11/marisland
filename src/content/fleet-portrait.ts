@@ -118,8 +118,6 @@ export const PORTRAIT = {
       book: '#7FA6E8',
     } satisfies Record<Exclude<RoleItem, 'none'>, string>,
   },
-  /** Fleet view crew strip: live sessions' chips, at most `max`, the rest as "+N". */
-  crew: { max: 13, gapPx: 4, more: (n: number): string => `+${n}` },
   /** Pixel sizes where the portrait is shown. */
   px: { row: 24, fleetRow: 20, term: 40, tip: 48 },
 } as const;
