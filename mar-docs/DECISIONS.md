@@ -2,6 +2,53 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-213: What the cost and time counters count (TASK-723, covers TASK-634 and TASK-619) — 2026-12-25
+
+**Decision.** `src/fleet/stats.ts` is pure (`now` and time zone passed in) and is the source for the reports of TASK-732. "Today" starts at the viewer's local
+midnight, "7 days" is a rolling 7 × 24 h. Working time is measured per `claude` run (`FleetSession.runs`, written by the bridge) and clipped at the edges; cost
+and turns belong to the period in which the run ends. Parallel runs and parent / child add up. A terminal session has no cost: the total is shown as "≥ $x",
+never as $0; its turns are a lower bound and its time includes idle time. Long: a run over 30 min, a terminal main thread open for over 4 h.
+
+`DELETE /api/projects/:id` only unregisters; the directory is not touched. It is behind the same `origin.ts` guard as every route. A gate child inherits the
+parent's project while that is still registered. Whether a project directory is writable is asked with `access()`; nothing is created.
+
+**Open.** The gate card does not say that the child gets access to the parent's project directory (TASK-724). A successful DELETE over HTTP and run recording
+inside `bridge.ts` are covered only through their helpers.
+
+## D-212: Terminal sessions sit on the bots; one resident Research bot (TASK-731) — 2026-12-25
+
+**Decision.** A bot holds the most urgent session of its island: waits for the user, then working, then turn ended, then finished; main thread before subagent,
+panel before terminal. A working or asking bot keeps its session. Up to 5 more terminal sessions hang as mini windows by the bot's mark; the rest show in the
+panel only. Mark: a terminal window facing the camera (`>_`, `?` amber, `II`, check, cross). Marks, the panel gem too, keep their size beyond 55 u (at most
+×2.2). "Waits for the user" is the inbox's own list, so island and panel cannot disagree.
+
+Research, which the quota leaves empty on low and medium, has one bot (TASK-573). It wakes with a session or when the camera is on its island and takes a place of
+the pool: agent budget and world hashes unchanged.
+
+**Open.** Pulse motion, reduced motion and a click on a terminal bot were not tried in a browser (TASK-724).
+
+## D-211: GPU cost per pass: own MSAA target for the scene, cloud table, sky last, water skips zero terms (TASK-707) — 2026-12-25
+
+**Context.** Goal: medium and high at 60 fps (p95 ≤ 16.7 ms) at 1920×1080 on an M5.
+
+**Decision.** (1) On high the scene has its own MSAA target; post passes were drawn ×4 and copied depth. (2) Cloud shadows read a per-frame table instead of
+hashing the cells per pixel. (3) The sky dome is drawn after the opaque scene. (4) The water shader skips terms whose weight is 0. A fifth change (reject cloud
+cells by distance) had no measurable gain and was not merged.
+
+**Result.** Main against branch, fixed pose, 14 alternating rounds under load (minimum, includes the fifth change), GPU ms:
+
+| pose | high | medium |
+|---|---|---|
+| day | 15.2 → 11.5 | 11.6 → 9.4 |
+| close | 14.4 → 12.6 | 9.5 → 9.3 |
+| night | 13.3 → 11.4 | 10.1 → 8.2 |
+| far | 11.9 → 8.4 | 8.8 → 6.7 |
+
+At most 5 pixels per frame differ, by 1/255. Programs, memory and budgets unchanged.
+
+**Open.** The 60 fps goal is not shown: the one usable live run on high had p95 17.8 ms; repeat `pnpm bench` on a quiet machine (TASK-703). Terrain shading is about
+half the frame; skipping seabed under opaque water is the next invisible saving. 4× → 2× MSAA or fewer shadow taps would be visible and needs the user.
+
 ## D-210: Regular ground patterns only on near-flat ground; paving ends at the water; contact shade under props (TASK-712, absorbs TASK-697) — 2026-12-25
 
 **Context.** Paving bricks were as big as a bot and louder than the props, stretched on slopes, met grass and sand in knife edges, and since D-205 ran on under
