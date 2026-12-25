@@ -130,7 +130,7 @@ export const DETAIL_LAYERS: Readonly<Record<DetailLayerId, DetailLayerParams>> =
     normal: 0.28,
     accent: 0.65,
     steep: 'cracks',
-    steepAmp: 0.4,
+    steepAmp: 1,
     flat: [0.8, 0.92],
     worn: 0.4,
   },
@@ -171,9 +171,9 @@ export const GROUND_DETAIL = {
   borderSoft: 0.07,
   /** …of the near materials (TASK-712): ≈ 0.4 u from one ground to the next. */
   borderSoftNear: 0.12,
-  /** Ragged fringe on near borders: strength (share of the blend) and noise size in u. */
-  fringe: 0.28,
-  fringeScale: 0.26,
+  /** Ragged fringe where grass meets other ground: strength (share of the blend) and noise size in u. */
+  fringe: 0.19,
+  fringeScale: 0.34,
   /** Grass edge: contact line on the ground beside it, width (cell share) and darkening. */
   overlap: { width: 0.13, dark: 0.22 },
   /**

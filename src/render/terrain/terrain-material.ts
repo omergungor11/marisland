@@ -806,11 +806,11 @@ const GROUND_COLOR_GLSL = /* glsl */ `
         marT += sg * (1.0 - smoothstep(-0.1, 0.1, d));
       }
       float marKerb = marFl * marTile * (1.0 - smoothstep(${g(GD.kerb.width + 0.1)}, ${g(GD.kerb.width + 0.3)}, abs(marKx)));
-      // a small ragged fringe on the other near borders (tufts, scattered sand) instead of a knife
-      // line; on flat ground only (a wall draws its own lip)
-      // (signed by class, so it leans the same way whichever side is A)
-      marT += ${g(GD.fringe)} * (marKcA < marKcB ? marFl : -marFl) * (1.0 - marKerb) * (marVNoise(vMarWorld.xz / ${g(GD.fringeScale)}) - 0.5)
-            * max(4.0 * marT * (1.0 - marT), 0.0);
+      // a small ragged fringe where vegetation meets other ground (tufts) instead of a knife line;
+      // on flat ground only (a wall draws its own lip), leaning the same way whichever side is A
+      if ((marKcA == ${TerrainClass.veg}) != (marKcB == ${TerrainClass.veg}))
+        marT += ${g(GD.fringe)} * (marKcA < marKcB ? marFl : -marFl) * (1.0 - marKerb)
+              * (marVNoise(vMarWorld.xz / ${g(GD.fringeScale)}) - 0.5) * max(4.0 * marT * (1.0 - marT), 0.0);
       float marTB = 0.0;
       float marLay = 0.0;
       if (marB >= 0) {
