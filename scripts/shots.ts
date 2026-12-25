@@ -226,7 +226,9 @@ async function open(browser: Browser, url: string, p: ShotPreset): Promise<Opene
   await page.goto(url, { waitUntil: 'load' });
   let snap: ApiSnap | null = null;
   try {
-    await page.waitForFunction(readyExpr, null, { timeout: 180_000 });
+    // a self-test boots once and rebuilds the world up to six times before it is ready
+    const timeout = url.includes('selftest=') ? 300_000 : 180_000;
+    await page.waitForFunction(readyExpr, null, { timeout });
     if (p.dollyFrom && p.dollySeconds) {
       // W8: dolly in from far; hardPops must stay 0 (checked from the snapshot below).
       await page.evaluate(`window.__marisland.dolly(${p.dollyFrom}, ${p.dollySeconds})`);

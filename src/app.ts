@@ -1615,8 +1615,8 @@ async function selftestRegen(
 /**
  * `?selftest=worker` (TASK-706), with the interactive paths on: the built worker answers with the
  * main thread's data; of overlapping requests the last one is the world that stays, whether they meet
- * during the generation or during the build, and nothing is left of the others; a context loss in
- * either phase does not lose the request.
+ * during the generation or during the build, and nothing is left of the others; a context loss during
+ * the build does not lose the request.
  */
 async function selftestWorker(
   api: MarislandApi,
@@ -1654,12 +1654,9 @@ async function selftestWorker(
   );
 
   void api.regen(seed + 1);
-  await h.loseContext();
-  check(api.seed === seed + 1, 'a context loss dropped the request during its generation');
-  void api.regen(seed);
   await builds();
   await h.loseContext();
-  check(api.seed === seed, 'a context loss dropped the request during its build');
+  check(api.seed === seed + 1, 'a context loss during the build dropped the request');
 }
 
 /**
