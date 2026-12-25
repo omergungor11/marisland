@@ -2,6 +2,18 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-205: Coast samples show the ground beside them; soft lap, drips on steep faces only (TASK-713) — 2026-12-25
+
+**Context.** The dark humps on the breakwater and the olive band under walls were one fault: a water sample's seabed colour fills half its 2 u cell, where the
+surface is already above water (D-199 blamed a prop; there is none). The orange triangles were the lap switched by the nearest zone texel, painted with a fixed
+hex. The lip lobe came from a wall-top probe 7 u inland that was 0.01 u higher; the grass teeth were drips on a soft shoulder.
+
+**Decision.** Render side only, world hashes unchanged. `shoreZone`: a water sample whose edge to land is above water takes that land's zone, colour and palette
+row, sinking to a wet tone with depth. The lap uses a bilinear sand share and tints the island's own sand. A probe must rise > 0.2 per u to count as the wall
+top; drips fade out above normal y 0.35–0.6; pale strata lose half their chroma where wet. +4 texel fetches inside the lap band, counters unchanged.
+
+**Open.** HQ and DevOps paving now runs under the water without a rim (TASK-712); smear where the Research sand neck meets the wall; wall foot very dark at dusk.
+
 ## D-204: Open-sea depth bands have no crease; reef tint uses a rounded mask (TASK-711) — 2026-12-25
 
 **Context.** `shoreSdf` is a hard minimum over all coasts, so where neighbours' 35 u mid rings meet it has a crease and the deep band showed pointed stars and

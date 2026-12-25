@@ -670,8 +670,8 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 | TASK-708 | Bundle split | devops | M | PENDING | TASK-720 |
 | TASK-709 | JS heap to budget | engine | M | PENDING | TASK-705 |
 | TASK-711 | Sea floor patches (D-204) | shader | S | COMPLETED | – |
-| TASK-712 | Ground pattern scale and contact shading | shader | M | PENDING | TASK-711 |
-| TASK-713 | Coast remnants | worldgen | M | IN_PROGRESS | – |
+| TASK-712 | Ground pattern scale and contact shading; paving edge at the water; steep dune (absorbs TASK-697) | shader | M | IN_PROGRESS | TASK-713 |
+| TASK-713 | Coast remnants (D-205) | worldgen | M | COMPLETED | – |
 | TASK-714 | Empty slopes, Star Stair cypress pairs | worldgen + props | M | PENDING | TASK-713 |
 | TASK-715 | Night readability | shader | S | PENDING | TASK-712 |
 | TASK-716 | QA island palette, soil, tar edges | props | S | PENDING | TASK-712 |
