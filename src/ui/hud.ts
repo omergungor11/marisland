@@ -179,13 +179,14 @@ export function createHud(
     admin: ADMIN.title,
     settings: 'Settings',
   };
+  // the compass N is a path: a rotated glyph came out one colour step off in some captures
   el.innerHTML = `
     <div class="mar-wordmark"><span class="mar-wm-in">Marisland</span></div>
     <button class="mar-compass mar-pop" aria-label="Compass: reset north">
       <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="${UI.surface}" stroke="${UI.ink}22" stroke-width="2"/>
       <g class="mar-compass-rose">
         <circle cx="32" cy="56" r="1.8" fill="${UI.muted}"/><circle cx="8" cy="32" r="1.8" fill="${UI.muted}"/><circle cx="56" cy="32" r="1.8" fill="${UI.muted}"/>
-        <text x="32" y="16.5" text-anchor="middle" font-family="Fredoka" font-weight="700" font-size="12" fill="${UI.primary}">N</text>
+        <path d="M28.6 15.6 V8.4 L35.4 15.6 V8.4" fill="none" stroke="${UI.primary}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M32 20 L37.5 32 L26.5 32 Z" fill="${UI.primary}" stroke="${UI.primary}" stroke-width="2" stroke-linejoin="round"/>
         <path d="M32 47 L37.5 32 L26.5 32 Z" fill="${UI.muted}" stroke="${UI.muted}" stroke-width="2" stroke-linejoin="round"/>
         <circle cx="32" cy="32" r="3" fill="${UI.surface}" stroke="${UI.ink}" stroke-width="1.5"/></g></svg>
