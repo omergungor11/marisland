@@ -25,6 +25,8 @@ void main() {
   }
   vDir = position;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  // on the far plane: drawn after the opaque scene, only where nothing covers it (TASK-707)
+  gl_Position.z = gl_Position.w;
 }
 `;
 
