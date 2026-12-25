@@ -219,8 +219,8 @@ function insertAfter(src: string, find: string, insert: string): string {
  * key: the patch is constant, so the program count is unchanged):
  *  - geomorph (vertex): `aMorph` blend by camera distance, `uMorphBand` per level;
  *  - cliff facets (fragment, `TERRAIN_FACETS`): tall steep walls shade with the 2 u grid's flat
- *    triangle normals from the height texture (1 sampler, 4 texel fetches + 4 for the mesh split
- *    (TASK-694) + 4 for the relief gate).
+ *    triangle normals from the height texture (1 sampler, 4 texel fetches, on quads that can
+ *    facet + 4 for the mesh split (TASK-694, TASK-712) + 4 for the relief gate).
  * Chunks / merges have identity model and instance matrices, so `position` is world space.
  */
 export function addTerrainSurface(

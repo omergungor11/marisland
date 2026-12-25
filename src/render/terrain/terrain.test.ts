@@ -3,13 +3,14 @@ import * as THREE from 'three';
 import { generateWorld } from '../../world/index.ts';
 import { CHUNK_CELLS, CHUNKS_PER_SIDE } from '../../world/types.ts';
 import { Scope } from '../../core/scope.ts';
-import { TERRAIN_FX, TERRAIN_LOD } from '../../content/terrain.ts';
+import { TERRAIN_FACETS, TERRAIN_FX, TERRAIN_LOD } from '../../content/terrain.ts';
 import { sampleSurface } from '../../shared/terrain-sample.ts';
 import { createWorldTextures } from '../world-textures.ts';
 import { buildTerrain, pickLevel, type TerrainView } from './terrain.ts';
 import { createTerrainMaterial } from './terrain-material.ts';
 import {
   buildChunkGeometry,
+  facetRange,
   forcedSplit,
   freeSplitAnti,
   morphBands,
@@ -274,6 +275,14 @@ function gridY(
 }
 
 describe('quad split (TASK-694)', () => {
+  it('facetRange: no triangle of a quad within it is steep enough to facet (TASK-712)', () => {
+    const r = facetRange();
+    const ny = (dx: number, dz: number): number => 1 / Math.hypot(dx, 1, dz);
+    // the steepest triangle a corner range r allows has both axis slopes at ± r
+    expect(ny(r, r)).toBeGreaterThanOrEqual(TERRAIN_FACETS.ny[1]);
+    expect(ny(r + 2e-4, r + 2e-4)).toBeLessThan(TERRAIN_FACETS.ny[1]); // and no slack
+  });
+
   it('free split: the diagonal with the smaller height difference, main on ties / flat', () => {
     expect(freeSplitAnti(0, 0, 0, 0)).toBe(false);
     // crease along b–c: a low, e high → anti
