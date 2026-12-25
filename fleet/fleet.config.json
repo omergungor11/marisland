@@ -4,5 +4,6 @@
   "maxTurns": 30,
   "maxChildren": 6,
   "doneGate": { "minTurns": 5, "nudgeMaxTurns": 3 },
+  "schedule": { "enabled": false, "maxPerDay": 3, "graceMinutes": 5, "maxFailures": 3 },
   "hqMemoryDir": "~/.claude/projects/-Users-arlec-Work-Restored-marisland/memory"
 }

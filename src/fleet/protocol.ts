@@ -70,6 +70,11 @@ export interface FleetSession {
   lastLine?: string;
   /** TASK-732: first line of the last successful run's `## Özet` (bridge sessions only). */
   summary?: string;
+  /**
+   * TASK-733: a schedule started this session; `manual` = the user pressed "Şimdi çalıştır". Set by
+   * the bridge only, a `start` command cannot carry it.
+   */
+  schedule?: { id: string; manual?: true };
   /** Status detail for `error` / `stopped` (exit code, bridge restarted…). */
   reason?: string;
   /** Highest line `seq` the bridge holds for this session (M41: a reconnecting client tails from `linesOf(id).length`). */
@@ -206,6 +211,77 @@ export interface BridgeInfo {
   terminal?: { windowHours: number; maxSessions: number } | null;
 }
 
+/**
+ * TASK-733: "every morning at 09:00, do this" for an island. Times are local to the bridge machine.
+ * Stored next to the runs (`FLEET_RUNS_DIR`, git-ignored): the prompt is private.
+ */
+export interface ScheduleInput {
+  /** Chosen by the panel (UUID), so it recognises what it saved; an existing id is an edit. */
+  id: string;
+  island: FleetIsland;
+  /** `FleetProject.id`. */
+  project?: string;
+  prompt: string;
+  /** `HH:MM`, 24 h. */
+  time: string;
+  /** 0 = Sunday … 6, sorted, at least one. */
+  days: number[];
+}
+
+export interface FleetSchedule extends ScheduleInput {
+  /** The schedule's own switch; every save turns it off. */
+  enabled: boolean;
+  /** Last switched on: only due times after it count. */
+  enabledAt?: number;
+  createdAt: number;
+  /** Switched off by the bridge after this many failed runs in a row. */
+  failedOff?: number;
+}
+
+export type ScheduleSkip = 'missed' | 'clock' | 'paused' | 'twice' | 'live' | 'project' | 'cap';
+
+/** One line of `schedule-log.jsonl`. `start` is written before the session exists. */
+export interface ScheduleLogEntry {
+  at: number;
+  /** `FleetSchedule.id`; island and title stay readable after the schedule is gone. */
+  id: string;
+  island: FleetIsland;
+  title: string;
+  kind: 'start' | 'skip' | 'fail' | 'off';
+  manual?: true;
+  /** Automatic decisions: the local calendar day and time they belong to, and that instant. */
+  day?: string;
+  time?: string;
+  dueAt?: number;
+  /** `start`, `fail`. */
+  sessionId?: string;
+  /** `skip`. */
+  skip?: ScheduleSkip;
+  /** `fail`: the error; `off`: the number of failed runs. */
+  reason?: string;
+}
+
+export type ScheduleProblem = 'log' | 'schedules' | 'write' | 'internal';
+
+export interface ScheduleState {
+  /** The feature's switch (`fleet.config.json` / `FLEET_SCHEDULE`); off: the rest is empty. */
+  enabled: boolean;
+  /** Limits, for display: the bridge enforces them. */
+  maxPerDay: number;
+  graceMinutes: number;
+  maxFailures: number;
+  /** "Hepsini duraklat". */
+  paused: boolean;
+  /** Automatic starts that count against today's cap. */
+  startsToday: number;
+  /** `nextAt`: next due time, null when there is none (switched off). */
+  items: (FleetSchedule & { nextAt: number | null })[];
+  /** Newest first. */
+  log: ScheduleLogEntry[];
+  /** Set: nothing starts by itself until the bridge is restarted. */
+  problem?: ScheduleProblem;
+}
+
 export type FleetEvent =
   | {
       type: 'snapshot';
@@ -215,7 +291,10 @@ export type FleetEvent =
       gates: FleetGate[];
       /** M43 (TASK-584): registered projects; older bridges omit it. */
       projects?: FleetProject[];
+      /** TASK-733; older bridges omit it. */
+      schedules?: ScheduleState;
     }
+  | { type: 'schedules'; schedules: ScheduleState }
   | { type: 'session'; session: FleetSession }
   /** TASK-730: a terminal session left the list (too old, over the cap, file gone). */
   | { type: 'drop'; sessionId: string }
@@ -245,7 +324,17 @@ export type FleetCommand =
   | { type: 'stop'; sessionId: string }
   /** Replay persisted lines from `seq` (inclusive); the bridge answers with `lines`. */
   | { type: 'tail'; sessionId: string; from: number }
-  | { type: 'gate'; gateId: string; allow: boolean };
+  | { type: 'gate'; gateId: string; allow: boolean }
+  /** TASK-733. `run` = "Şimdi çalıştır", a manual start. Refused while the feature is off. */
+  | ScheduleCommand;
+
+export type ScheduleCommand = { type: 'schedule' } & (
+  | { op: 'save'; schedule: ScheduleInput }
+  | { op: 'switch'; id: string; on: boolean }
+  | { op: 'remove'; id: string }
+  | { op: 'run'; id: string }
+  | { op: 'pause'; paused: boolean }
+);
 
 export const isLive = (s: Pick<FleetSession, 'status'>): boolean =>
   s.status === 'queued' || s.status === 'running' || s.status === 'waiting';

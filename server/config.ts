@@ -2,6 +2,7 @@
  * Fleet config (pure: no fs). `fleet/fleet.config.json` holds fleet-wide values; each island's
  * `island.json` is validated by hand against `fleet/schema/island.schema.json` (no ajv).
  */
+import { SCHEDULE } from '../src/content/schedule.ts';
 import { TERMINAL } from '../src/content/terminal.ts';
 import { THEME_IDS } from '../src/world/types.ts';
 import { FLEET_PORT, type FleetIsland } from '../src/fleet/protocol.ts';
@@ -27,6 +28,15 @@ export interface TerminalConfig {
   projects: Record<string, FleetIsland>;
 }
 
+/** Scheduled tasks (TASK-733). Off unless `enabled` here or `FLEET_SCHEDULE=1`. */
+export interface ScheduleConfig {
+  enabled: boolean;
+  /** Automatic starts per day, all schedules together (0 = none). */
+  maxPerDay: number;
+  graceMinutes: number;
+  maxFailures: number;
+}
+
 export interface FleetConfig {
   port: number;
   /** Model alias of the title job. */
@@ -38,6 +48,7 @@ export interface FleetConfig {
   hqMemoryDir?: string;
   doneGate: DoneGateConfig;
   terminal?: TerminalConfig;
+  schedule?: ScheduleConfig;
 }
 
 export interface IslandManifest {
@@ -97,6 +108,45 @@ function parseTerminal(raw: unknown): TerminalConfig {
   };
 }
 
+/** `FLEET_SCHEDULE=1|0` wins over the file; the limits come from the file or the defaults only. */
+export function scheduleConfig(
+  cfg: FleetConfig,
+  env: Record<string, string | undefined>,
+): ScheduleConfig {
+  const base = cfg.schedule ?? parseSchedule({});
+  const flag = env.FLEET_SCHEDULE;
+  return flag === '1' || flag === '0' ? { ...base, enabled: flag === '1' } : base;
+}
+
+function parseSchedule(raw: unknown): ScheduleConfig {
+  if (!isObj(raw)) throw new Error('fleet.config: schedule must be an object');
+  if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean')
+    throw new Error('fleet.config: schedule.enabled must be a boolean');
+  const upTo = (n: number, max: number, where: string): number => {
+    if (n > max) throw new Error(`fleet.config: schedule.${where} must be at most ${max}`);
+    return n;
+  };
+  const S = SCHEDULE;
+  return {
+    enabled: raw.enabled === true,
+    maxPerDay: upTo(
+      nonNegInt(raw.maxPerDay, 'schedule.maxPerDay', S.maxPerDay),
+      S.maxPerDayMax,
+      'maxPerDay',
+    ),
+    graceMinutes: upTo(
+      posInt(raw.graceMinutes, 'schedule.graceMinutes', S.graceMinutes),
+      S.graceMinutesMax,
+      'graceMinutes',
+    ),
+    maxFailures: upTo(
+      posInt(raw.maxFailures, 'schedule.maxFailures', S.maxFailures),
+      S.maxFailuresMax,
+      'maxFailures',
+    ),
+  };
+}
+
 function posInt(v: unknown, where: string, fallback: number): number {
   if (v === undefined) return fallback;
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 1)
@@ -129,6 +179,7 @@ export function parseConfig(raw: unknown): FleetConfig {
       nudgeMaxTurns: nonNegInt(dg?.nudgeMaxTurns, 'doneGate.nudgeMaxTurns', 3),
     },
     ...(raw.terminal !== undefined ? { terminal: parseTerminal(raw.terminal) } : {}),
+    ...(raw.schedule !== undefined ? { schedule: parseSchedule(raw.schedule) } : {}),
     ...(typeof raw.hqMemoryDir === 'string' && raw.hqMemoryDir
       ? { hqMemoryDir: raw.hqMemoryDir }
       : {}),
