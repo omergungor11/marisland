@@ -2,6 +2,21 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-208: Everything is used once behind the loader; no GL read-back; near merge and terrain prefetch are paced (TASK-705) — 2026-12-25
+
+**Context.** The first zoom-in dropped frames of 250–1200 ms on a cold shader cache. Traces gave five causes: post passes linked in flight (tilt-shift, depth
+of field, god-ray march), first draws and uploads of props, `getParameter` in the sub-rect upload (waits for the whole GPU queue, 110–150 ms), the near prop
+merge in one frame (42–98 ms), and a terrain prefetch that evicted and rebuilt chunks every frame.
+
+**Decision.** `prewarm` also compiles every composer material, and `firstUse` draws the whole scene once (one instance, one triangle each) after the first
+frame, a new seed and a context restore (`render/prewarm.ts`). Outside capture the near merge runs in `NEAR_MERGE.sliceMs` = 2 ms slices. Prefetch only fills
+free cache slots. `selftest=prewarm` (ci / dev) fails when any program links later.
+
+**Result.** Cold, slowest frame: medium 254–430 → 24–30 ms, high 679–1208 → 36–68 ms. Pixels, hashes and budgets unchanged. Boot +0.1 to 0.9 s.
+
+**Consequences.** Programs sit at their maximum from boot: medium 17 of 20, high 30 of 30, so a new high-only program breaks the budget (the 15 / 17 note of
+TASK-637 and D-197 is out of date). p95 did not move: medium 14–16 ms, high 24–30 ms on a loaded machine; the rest is GPU cost (TASK-707).
+
 ## D-207: Terminal sessions are published read-only from an allowlist; the bridge answers local pages only (TASK-730) — 2026-12-25
 
 **Context.** The user works in the terminal, so the panel was empty. Claude Code transcripts under `~/.claude/projects` show that work, but they also hold
