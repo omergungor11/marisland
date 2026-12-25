@@ -2671,6 +2671,30 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     fleetList: 'fleet',
     sets: ['dev'],
   },
+  // ---- TASK-721: session view — a terminal session that asks, one at work with its subagents (read-only),
+  // a finished session, and the sheet on a phone
+  ...(
+    [
+      ['F-ses-ask', 'Terminal session · asks', 'mock-term-3', 1280, 720],
+      ['F-ses-term', 'Terminal session · subagents', 'mock-term-0', 960, 540],
+      ['F-ses-done', 'Session view · finished', 'mock-qa-cast3', 1280, 720],
+      ['F-ses-phone', 'Session view · phone', 'mock-marketing-chain', 390, 844],
+    ] as const
+  ).map(([id, title, fleetOpen, width, height]): ShotPreset => ({
+    id,
+    title,
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    ...(height === 720 ? { quality: 'medium' as const } : {}),
+    width,
+    height,
+    hud: true,
+    fleet: 'mock',
+    fleetOpen,
+    sets: ['dev'],
+  })),
   // ---- TASK-622 (M51): F-courier-sail-b's moment with the HUD, Marketing's ship card open (allowed
   // chain: Marketing → Design under way, the Coding gate still pending), at 960×540 and 1600×900; the raw
   // cam of F-courier-pick: the dock's framing margin moves the ladder pose off the ship (TASK-720)

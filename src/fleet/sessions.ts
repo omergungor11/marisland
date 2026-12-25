@@ -163,6 +163,12 @@ export function sessionDepth(s: FleetSession, sessions: ReadonlyMap<string, Flee
 
 const pad2 = (n: number): string => String(n).padStart(2, '0');
 
+/** "14:20" at a local offset (minutes east of UTC). */
+export function clockTime(at: number, tzMin: number): string {
+  const d = new Date(at + tzMin * 60_000);
+  return `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+}
+
 /**
  * Relative Turkish start time (`ADMIN.sessions.ago`): "az önce", "3 dk önce", "bugün 14:20",
  * "dün 14:20", "Pzt 14:20" within the week, else "12 Eki" ("12 Eki 2025" in another year).
@@ -173,7 +179,7 @@ export function relTime(at: number, now: number, tzMin: number): string {
   if (ago < A.justNowS * 1000) return A.justNow;
   if (ago < A.minutesUpTo * 60_000) return A.minutes(Math.floor(ago / 60_000));
   const local = new Date(at + tzMin * 60_000);
-  const hm = `${pad2(local.getUTCHours())}:${pad2(local.getUTCMinutes())}`;
+  const hm = clockTime(at, tzMin);
   const days = Math.round((dayStart(now, tzMin) - dayStart(at, tzMin)) / DAY);
   if (days <= 0) return `${A.today} ${hm}`;
   if (days === 1) return `${A.yesterday} ${hm}`;

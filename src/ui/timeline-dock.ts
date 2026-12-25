@@ -1,10 +1,18 @@
 import { DESK } from '../content/desk.ts';
 import { FLEET_PANEL as P } from '../content/fleet.ts';
+import { TERMINAL_VIEW, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import type { FleetSession } from '../fleet/protocol.ts';
-import { pendingGates, resultBar, sessionDuration, statusGlyph, syncKeyed } from '../fleet/rows.ts';
+import {
+  pendingGates,
+  resultBar,
+  sessionDuration,
+  syncKeyed,
+  terminalMark,
+} from '../fleet/rows.ts';
 import { relTime } from '../fleet/sessions.ts';
+import { isTerminal, stateGlyph, whoOf, workState } from '../fleet/state.ts';
 import {
   autoSpan,
   barNeighbour,
@@ -98,6 +106,8 @@ function barColors(state: BarState, accent: string): { fill: string; edge: strin
       return { fill: mixHex(accent, '#FFFFFF', COL.liveMix), edge: accent };
     case 'queued':
       return { fill: 'transparent', edge: accent };
+    case 'turn':
+      return { fill: COL.turn, edge: COL.turnEdge };
     case 'stopped':
       return { fill: COL.stopped, edge: 'transparent' };
     default:
@@ -105,8 +115,14 @@ function barColors(state: BarState, accent: string): { fill: string; edge: strin
   }
 }
 
-const stateText = (b: Bar, s: FleetSession): string =>
-  b.state === 'mine' ? C.mine : b.state === 'handoff' ? C.handoff : P.statusLabel[s.status];
+const stateText = (b: Bar, s: FleetSession): string => WORK_STATE.label[workState(s, b.gates)];
+/** Island · who (a terminal session says so) · state. */
+const tipParts = (b: Bar, s: FleetSession): string[] => [
+  THEMES[s.island].displayName,
+  ...(isTerminal(s) ? [TERMINAL_VIEW.name] : []),
+  whoOf(s),
+  stateText(b, s),
+];
 
 export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): TimelineDock {
   const { store } = o;
@@ -204,7 +220,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
   const drawBar = (n: BarNode, b: Bar, s: FleetSession): void => {
     const row = layout?.row ?? DESK.layout.rows[0].row;
     const dur = sessionDuration(s, now);
-    const key = `${px(b.hitX)}|${px(b.hitW)}|${px(b.x)}|${px(b.w)}|${b.row}|${row}|${b.label}|${b.state}|${b.gates}|${b.cut}|${b.dur}|${s.status}|${dur}|${s.agent}|${s.title}`;
+    const key = `${px(b.hitX)}|${px(b.hitW)}|${px(b.x)}|${px(b.w)}|${b.row}|${row}|${b.label}|${b.state}|${b.gates}|${b.cut}|${b.dur}|${s.status}|${dur}|${s.agent}|${s.title}|${s.lastLine === undefined ? '' : stateText(b, s)}`;
     if (key === n.key) return;
     n.key = key;
     const st = n.el.style;
@@ -228,16 +244,21 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
       b.label === 'in' ? b.w : b.label === 'left' ? b.x - b.hitX : b.hitW - (b.x + b.w - b.hitX);
     txt.style.left = px(l);
     txt.style.width = px(Math.max(0, w));
-    txt.hidden = b.label === 'none';
-    const g = statusGlyph(b.state === 'mine' ? 'waiting' : s.status);
-    n.glyph.innerHTML = b.label === 'in' ? g.svg : '';
+    const term = isTerminal(s);
+    const bare = b.label === 'none';
+    if (bare) {
+      // no room for a title: a terminal session still shows its mark on the bar
+      txt.style.left = px(b.x - b.hitX);
+      txt.style.width = px(b.w);
+    }
+    txt.hidden = bare && !(term && b.w >= T.markMin);
+    const g = stateGlyph(workState(s, b.gates));
+    // the terminal mark stands before every title, also beside a short bar
+    n.glyph.innerHTML = `${term ? terminalMark(11) : ''}${b.label === 'in' ? g.svg : ''}`;
     n.glyph.style.color = b.live ? '' : g.color;
-    put(n.text, b.gates > 1 ? `${b.gates} · ${s.title}` : s.title);
+    put(n.text, bare ? '' : b.gates > 1 ? `${b.gates} · ${s.title}` : s.title);
     put(n.dur, b.label === 'in' && b.dur ? dur : '');
-    n.el.setAttribute(
-      'aria-label',
-      `${s.title}, ${THEMES[s.island].displayName}, ${s.agent}, ${stateText(b, s)}, ${dur}`,
-    );
+    n.el.setAttribute('aria-label', `${s.title}, ${tipParts(b, s).join(', ')}, ${dur}`);
   };
 
   const renderGrid = (tz: number): void => {
@@ -259,8 +280,10 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
     const box = layout?.dock;
     if (!s || !b || !box) return hideTip();
     tipId = id;
-    const parts = [THEMES[s.island].displayName, s.agent, stateText(b, s)];
-    const last = resultBar(s.lastLine ?? '');
+    const parts = tipParts(b, s);
+    const last = isTerminal(s)
+      ? s.lastLine && TERMINAL_VIEW.lastTool(s.lastLine)
+      : resultBar(s.lastLine ?? '');
     tip.innerHTML = `<b>${esc(s.title)}</b><span>${esc(parts.join(' · '))}</span><span>${esc(sessionDuration(s, now))} · ${esc(C.started(relTime(s.startedAt, now, o.tzMin(now))))}</span>${last ? `<span class="mar-tl-tiplast">${esc(last)}</span>` : ''}`;
     tip.style.setProperty('--acc', o.accents[s.island]);
     const w = tip.offsetWidth;

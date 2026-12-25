@@ -1,5 +1,6 @@
 import { PORTRAIT } from '../content/fleet-portrait.ts';
 import { FLEET_GATE as G, FLEET_PANEL as P } from '../content/fleet.ts';
+import { TERMINAL_VIEW, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import { isLive, type FleetSession, type SessionStatus } from '../fleet/protocol.ts';
@@ -12,9 +13,10 @@ import {
   requestTitle,
   resultBar,
   sessionDuration,
-  statusGlyph,
   syncKeyed,
+  terminalMark,
 } from '../fleet/rows.ts';
+import { isTerminal, stateGlyph, whoOf, workState } from '../fleet/state.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import { injectPortraitCss, putPortrait, sessionLook } from './bot-portrait.ts';
 import { escHtml as esc } from './md.ts';
@@ -34,7 +36,7 @@ export interface FleetList {
   setIsland(t: ThemeId | null): void;
   render(now: number): void;
   setQuery(q: string): void;
-  /** First live session of the list as drawn (capture preset `fleetOpen: 'running'`). */
+  /** First live session of the list as drawn, terminal ones aside (capture preset `fleetOpen: 'running'`). */
   firstLive(): string;
   dispose(): void;
 }
@@ -53,6 +55,7 @@ export interface FleetListOptions {
 }
 
 interface RowNode {
+  mark: HTMLElement;
   li: HTMLLIElement;
   btn: HTMLButtonElement;
   bot: HTMLElement;
@@ -102,10 +105,11 @@ export function createFleetList(o: FleetListOptions): FleetList {
 
   const makeRow = (id: string): RowNode => {
     const li = document.createElement('li');
-    li.innerHTML = `<button class="mar-frow" type="button" data-id="${esc(id)}"><span class="mar-fbot"></span><i class="mar-fdot"></i><span class="mar-fagent"></span><span class="mar-fdur"></span><span class="mar-ftitle"></span><span class="mar-fline"></span></button>`;
+    li.innerHTML = `<button class="mar-frow" type="button" data-id="${esc(id)}"><span class="mar-fbot"></span><i class="mar-fdot"></i><span class="mar-fagent"><i hidden>${terminalMark(12)}</i><span></span></span><span class="mar-fdur"></span><span class="mar-ftitle"></span><span class="mar-fline"></span></button>`;
     const btn = li.firstElementChild as HTMLButtonElement;
-    const [bot, dot, agent, dur, title, line] = btn.children as unknown as HTMLElement[];
-    return { li, btn, bot, dot, agent, dur, title, line };
+    const [bot, dot, who, dur, title, line] = btn.children as unknown as HTMLElement[];
+    const [mark, agent] = who.children as unknown as HTMLElement[];
+    return { li, btn, bot, dot, mark, agent, dur, title, line };
   };
   const makeHead = (): HeadNode => {
     const li = document.createElement('li');
@@ -134,12 +138,14 @@ export function createFleetList(o: FleetListOptions): FleetList {
       sessionLook({ ...s, status }, gated),
       island === null ? PORTRAIT.px.fleetRow : PORTRAIT.px.row,
     );
-    if (r.dot.dataset.s !== status) {
-      const g = statusGlyph(status);
+    const w = workState(s, gated ? 1 : 0);
+    if (r.dot.dataset.w !== w) {
+      const g = stateGlyph(w);
+      r.dot.dataset.w = w;
       r.dot.dataset.s = status;
       r.dot.innerHTML = g.svg;
       r.dot.style.color = g.color;
-      r.dot.title = P.statusLabel[status];
+      r.dot.title = WORK_STATE.label[w];
     }
     const d = depth ? String(depth) : '';
     if ((r.li.dataset.depth ?? '') !== d) {
@@ -151,12 +157,22 @@ export function createFleetList(o: FleetListOptions): FleetList {
         r.li.style.removeProperty('--depth');
       }
     }
-    put(r.agent, s.agent);
+    const term = isTerminal(s);
+    r.mark.hidden = !term;
+    put(r.agent, whoOf(s));
     put(r.dur, sessionDuration(s, now));
     put(r.title, s.title);
     // a result line ("done · 13 turns · …") reads as the terminal's Turkish result bar
-    put(r.line, resultBar(s.lastLine ?? ''));
-    r.line.hidden = !s.lastLine;
+    const quiet = w === 'turn' || w === 'question';
+    put(
+      r.line,
+      quiet
+        ? WORK_STATE.head[w]
+        : term && s.lastLine
+          ? TERMINAL_VIEW.lastTool(s.lastLine)
+          : resultBar(s.lastLine ?? ''),
+    );
+    r.line.hidden = !quiet && !s.lastLine;
   };
   const setHead = (h: HeadNode, t: ThemeId, live: number): void => {
     if (!h.li.dataset.t) {
@@ -263,7 +279,7 @@ export function createFleetList(o: FleetListOptions): FleetList {
       query = search.value = q;
     },
     firstLive() {
-      const it = items.find((x) => 's' in x && isLive(x.s));
+      const it = items.find((x) => 's' in x && isLive(x.s) && !isTerminal(x.s));
       return it && 's' in it ? it.s.id : '';
     },
     dispose() {

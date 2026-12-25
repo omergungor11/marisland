@@ -17,6 +17,11 @@ import {
   type FleetSession,
 } from './protocol.ts';
 
+export interface Refusal {
+  n: number;
+  message: string;
+}
+
 export type FleetMode = 'live' | 'mock' | 'off';
 
 export interface FleetStore {
@@ -31,6 +36,8 @@ export interface FleetStore {
   readonly gates: ReadonlyMap<string, FleetGate>;
   /** Rejected `gate` commands per gate id (a count: the panel re-enables the card on a rise). */
   readonly gateErrors: ReadonlyMap<string, number>;
+  /** Last refusal per command type; `n` counts them, so a sender sees a new one (TASK-721). */
+  readonly refusals: ReadonlyMap<FleetCommand['type'], Refusal>;
   /** M43: registered projects (snapshot `projects`, then `project` events, upsert by id). */
   readonly projects: ReadonlyMap<string, FleetProject>;
   linesOf(sessionId: string): readonly FleetLine[];
@@ -47,6 +54,7 @@ export interface FleetState {
   requests: Map<string, FleetRequest>;
   gates: Map<string, FleetGate>;
   gateErrors: Map<string, number>;
+  refusals: Map<FleetCommand['type'], Refusal>;
   projects: Map<string, FleetProject>;
   lines: Map<string, FleetLine[]>;
   ready: boolean;
@@ -57,6 +65,7 @@ export const emptyFleetState = (): FleetState => ({
   requests: new Map(),
   gates: new Map(),
   gateErrors: new Map(),
+  refusals: new Map(),
   projects: new Map(),
   lines: new Map(),
   ready: false,
@@ -65,13 +74,22 @@ export const emptyFleetState = (): FleetState => ({
 function addLines(st: FleetState, sessionId: string, add: readonly FleetLine[]): void {
   let arr = st.lines.get(sessionId);
   if (!arr) st.lines.set(sessionId, (arr = []));
+  // a replay fills the lines before the ones that already streamed in: collected, sorted once
+  const late: FleetLine[] = [];
   for (const l of add) {
     const last = arr[arr.length - 1];
     if (!last || l.seq > last.seq) arr.push(l);
-    else if (!arr.some((x) => x.seq === l.seq)) {
-      arr.push(l);
-      arr.sort((a, b) => a.seq - b.seq);
-    }
+    else late.push(l);
+  }
+  if (late.length) {
+    const have = new Set(arr.map((l) => l.seq));
+    const n = arr.length;
+    for (const l of late)
+      if (!have.has(l.seq)) {
+        have.add(l.seq);
+        arr.push(l);
+      }
+    if (arr.length > n) arr.sort((a, b) => a.seq - b.seq);
   }
   if (arr.length > FLEET.linesCap) arr.splice(0, arr.length - FLEET.linesCap);
 }
@@ -110,6 +128,11 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
       break;
     case 'error':
       console.warn(`fleet: ${ev.message}`);
+      if (ev.command)
+        st.refusals.set(ev.command, {
+          n: (st.refusals.get(ev.command)?.n ?? 0) + 1,
+          message: ev.message,
+        });
       if (ev.gateId) st.gateErrors.set(ev.gateId, (st.gateErrors.get(ev.gateId) ?? 0) + 1);
       break;
     case 'gate':
@@ -221,6 +244,7 @@ export function createFleetClient(o: FleetClientOptions): FleetStore {
     requests: st.requests,
     gates: st.gates,
     gateErrors: st.gateErrors,
+    refusals: st.refusals,
     projects: st.projects,
     linesOf: (id) => st.lines.get(id) ?? [],
     subscribe(cb) {

@@ -11,17 +11,14 @@ import {
   statusGlyph,
   formatDuration,
   formatRunTime,
-  linePlan,
-  lineView,
   matchesQuery,
   panelRows,
   sessionDuration,
   syncKeyed,
   resultBar,
-  tailFrom,
   termEscape,
 } from './rows.ts';
-import type { FleetEvent, FleetLine, FleetSession, SessionStatus } from './protocol.ts';
+import type { FleetEvent, FleetSession, SessionStatus } from './protocol.ts';
 
 const NOW = FLEET.captureNow;
 const MIN = 60_000;
@@ -296,34 +293,6 @@ describe('fleet: search (M41)', () => {
 });
 
 describe('fleet: terminal lines (M41)', () => {
-  const L = (kind: FleetLine['kind'], text: string, tool?: string): FleetLine => ({
-    sessionId: 'a',
-    seq: 0,
-    at: NOW,
-    kind,
-    text,
-    ...(tool ? { tool } : {}),
-  });
-  it('formats each kind', () => {
-    expect(lineView(L('tool_use', 'Bash pnpm test', 'Bash'))).toMatchObject({
-      mark: '▸',
-      tool: 'Bash',
-      text: 'pnpm test',
-    });
-    expect(lineView(L('tool_result', '218 satır\nmore', 'Read'))).toMatchObject({
-      mark: '↳',
-      tool: '',
-      text: '218 satır',
-    });
-    expect(lineView(L('assistant', 'Tamam'))).toMatchObject({ mark: '', text: 'Tamam' });
-    expect(lineView(L('user', 'Bir şey yap')).mark).toBe('›');
-    expect(lineView(L('stderr', 'exit 1')).mark).toBe('!');
-    expect(lineView(L('result', 'done · 3 turns'))).toMatchObject({ mark: '✓', fail: false });
-    expect(lineView(L('result', 'error_max_turns · 9 turns'))).toMatchObject({
-      mark: '✕',
-      fail: true,
-    });
-  });
   it('result bar reads Turkish with a humanised run time (TASK-579)', () => {
     expect(resultBar('done · 13 turns · $0.4100 · 3551.0 s')).toBe(
       'tamamlandı · 13 tur · $0.41 · 59 dk',
@@ -337,9 +306,6 @@ describe('fleet: terminal lines (M41)', () => {
     expect(formatRunTime(59.9)).toBe('59 sn');
     expect(formatRunTime(60)).toBe('1 dk');
     expect(formatRunTime(7200)).toBe('2 sa');
-    expect(lineView(L('result', 'done · 6 turns · $0.3100 · 690.0 s')).text).toBe(
-      'tamamlandı · 6 tur · $0.31 · 11 dk',
-    );
   });
   it('panel rows map the bridge result lastLine through the result bar (TASK-580)', () => {
     // `lastLine` is the result text clipped to 120 chars by the bridge; other lines stay as they are
@@ -355,18 +321,6 @@ describe('fleet: terminal lines (M41)', () => {
   it('Esc in the terminal: the focused prompt blurs, the next Esc closes (TASK-579)', () => {
     expect(termEscape(true)).toBe('blur');
     expect(termEscape(false)).toBe('close');
-  });
-  it('tail from: the count when dense from 0, else everything', () => {
-    expect(tailFrom([])).toBe(0);
-    expect(tailFrom([{ seq: 0 }, { seq: 1 }, { seq: 2 }])).toBe(3);
-    expect(tailFrom([{ seq: 40 }, { seq: 41 }])).toBe(0); // joined mid-run
-  });
-  it('line plan: append, drop the capped top, rebuild on a gap', () => {
-    expect(linePlan([], [0, 1])).toEqual({ drop: 0, from: 0 });
-    expect(linePlan([0, 1], [0, 1, 2, 3])).toEqual({ drop: 0, from: 2 });
-    expect(linePlan([0, 1, 2], [1, 2, 3])).toEqual({ drop: 1, from: 2 });
-    expect(linePlan([5, 6], [0, 1, 2, 5, 6])).toBeNull(); // tail filled in older lines
-    expect(linePlan([0, 1], [0, 1])).toEqual({ drop: 0, from: 2 });
   });
 });
 

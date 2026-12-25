@@ -354,6 +354,37 @@ export function mockCast(now: number): { sessions: FleetSession[]; requests: Fle
   return { sessions, requests };
 }
 
+/**
+ * TASK-721: view-only terminal sessions as the bridge publishes them (`server/terminal.ts`: no
+ * cost, no model, no lines, `lastLine` = a tool name), pure, no RNG.
+ */
+export function mockTerminal(now: number): FleetSession[] {
+  const id = (i: number): string => {
+    const of = M.terminal[i].of;
+    return of === undefined ? `mock-term-${i}` : `mock-term-${of}.agent-${i}`;
+  };
+  return M.terminal.map((t, i) => {
+    const updatedAt = now - t.movedS * 1000;
+    return {
+      id: id(i),
+      source: 'terminal',
+      island: t.island,
+      agent: t.agent,
+      title: t.title,
+      status: t.status,
+      startedAt: now - t.agoS * 1000,
+      updatedAt,
+      ...(isLive(t) ? {} : { endedAt: updatedAt }),
+      turns: t.turns,
+      requestId: id(t.of ?? i),
+      ...(t.of !== undefined ? { parentId: id(t.of) } : {}),
+      cwd: t.project,
+      projectName: t.project,
+      lastLine: t.tool,
+    };
+  });
+}
+
 export interface FleetMockOptions {
   seed: number;
   now: number;
@@ -397,6 +428,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
     lines.set(s.id, h);
     state.set(s.id, h.length ? { ...s, lastSeq: h.length - 1 } : s);
   }
+  for (const s of mockTerminal(o.now)) state.set(s.id, s);
   /** Allowed gate id → its child session id (the round waits for these). */
   const gateChild = new Map<string, string>();
   for (const g of chain.gates)
@@ -596,6 +628,8 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
 
   return {
     command(cmd) {
+      // view-only, as on the bridge
+      if ('sessionId' in cmd && state.get(cmd.sessionId)?.source === 'terminal') return false;
       switch (cmd.type) {
         case 'tail': {
           const arr = lines.get(cmd.sessionId);

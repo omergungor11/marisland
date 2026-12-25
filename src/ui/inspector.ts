@@ -36,6 +36,9 @@ export type InspectorView =
   | { kind: 'draft'; island: ThemeId }
   | { kind: 'board' };
 
+const sameView = (a: InspectorView | undefined, b: InspectorView): boolean =>
+  !!a && a.kind === b.kind && a.kind === 'session' && b.kind === 'session' && a.id === b.id;
+
 export interface Inspector {
   el: HTMLElement;
   readonly mode: InspectorMode;
@@ -95,7 +98,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     <header class="mar-insp-nav">
       <button class="mar-insp-btn mar-insp-back" type="button" title="${C.back}" aria-label="${C.back}">${BACK}</button>
       <span class="mar-insp-disc"></span>
-      <h2 class="mar-insp-title"><b></b><span></span></h2>
+      <h2 class="mar-insp-title" tabindex="-1"><b></b><span></span></h2>
       <button class="mar-fleet-new" type="button" title="${P.newSession}" aria-label="${P.newSession}">+</button>
       <button class="mar-insp-btn mar-insp-mode" type="button"></button>
       <button class="mar-insp-btn mar-insp-x" type="button" title="${C.close}" aria-label="${C.close}">${CLOSE}</button>
@@ -105,6 +108,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
   const backBtn = q<HTMLButtonElement>('.mar-insp-back');
   const disc = q<HTMLElement>('.mar-insp-disc');
+  const titleBox = q<HTMLElement>('.mar-insp-title');
   const titleEl = q<HTMLElement>('.mar-insp-title b');
   const subEl = q<HTMLElement>('.mar-insp-title span');
   const newBtn = q<HTMLButtonElement>('.mar-fleet-new');
@@ -149,7 +153,13 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
   const term = createFleetTerm(store, {
     ...shared,
     focus: !o.capture,
-    onSession: (id) => go({ kind: 'session', id }, 'replace'),
+    tzMin: o.tzMin,
+    onSession: (id) => go({ kind: 'session', id }, 'push'),
+    onStarted: (id) => go({ kind: 'session', id }, 'replace'),
+    onGate: (id) => {
+      gates.open(id);
+      o.onChange();
+    },
   });
   const board = createBoard({
     store,
@@ -174,6 +184,16 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
         ? null
         : v.island;
 
+  /** A view in the Back button's words. */
+  const nameOf = (v: InspectorView): string =>
+    v.kind === 'board'
+      ? ADMIN.title
+      : v.kind === 'session'
+        ? (store.sessions.get(v.id)?.title ?? '')
+        : v.kind === 'list' && !v.island
+          ? P.fleetTitle
+          : THEMES[v.island as ThemeId].displayName;
+
   /** Title row of the view. */
   const renderNav = (v: InspectorView): void => {
     const t = islandOf(v);
@@ -195,7 +215,15 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
         ? ''
         : `${t ? o.islandName(t) : P.fleetIslands(Object.keys(THEMES).length)} · ${P.liveCount(live)}`,
     );
-    backBtn.hidden = trail.length === 0;
+    const prev = trail.at(-1);
+    backBtn.hidden = !prev;
+    if (prev) {
+      const to = `${C.back}: ${nameOf(prev)}`;
+      if (backBtn.title !== to) {
+        backBtn.title = to;
+        backBtn.setAttribute('aria-label', to);
+      }
+    }
     newBtn.hidden = v.kind !== 'list' || !v.island;
     const label = wide ? C.toFleet : ADMIN.title;
     if (modeBtn.dataset.to !== label) {
@@ -227,18 +255,23 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     else term.close();
   };
   function go(v: InspectorView, how: 'reset' | 'push' | 'replace'): void {
+    const had = el.contains(document.activeElement);
     if (how === 'reset') trail = [];
+    // parent → child → parent is a step back, not a longer trail
+    else if (how === 'push' && sameView(trail.at(-1), v)) trail.pop();
     else if (how === 'push' && view) trail.push(view);
     apply(v);
     o.onView();
+    // the button that led here is gone with its view
+    if (had && !el.contains(document.activeElement)) takeFocus();
   }
 
-  const takeFocus = (): void => {
+  function takeFocus(): void {
     if (o.capture) return;
-    const first = [backBtn, modeBtn].find((b) => !b.hidden);
-    // a draft put the focus into its prompt box
-    if (view?.kind !== 'draft') first?.focus({ preventScroll: true });
-  };
+    // the title, not a button: a held Enter must not press what comes up next. A draft put the
+    // focus into its prompt box
+    if (view?.kind !== 'draft') titleBox.focus({ preventScroll: true });
+  }
   const back = (): void => {
     const v = trail.pop();
     if (!v) return api.close();

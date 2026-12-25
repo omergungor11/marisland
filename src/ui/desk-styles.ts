@@ -23,7 +23,7 @@ export const DESK_CSS = `
 .mar-hud-on .mar-tl,.mar-hud-on .mar-insp.mar-insp-on{opacity:1;visibility:visible;pointer-events:auto;}
 .mar-hud-on.mar-panel-photo .mar-tl,.mar-hud-on.mar-panel-edit .mar-tl,.mar-hud-on.mar-panel-photo .mar-insp,.mar-hud-on.mar-panel-edit .mar-insp{opacity:0;visibility:hidden;pointer-events:none;}
 .mar-tl[hidden],.mar-tl [hidden],.mar-insp>[hidden],.mar-insp-nav>[hidden]{display:none!important;}
-.mar-tl :focus-visible,.mar-insp button:focus-visible,.mar-insp select:focus-visible{${ring}}
+.mar-tl :focus-visible,.mar-insp button:focus-visible,.mar-insp select:focus-visible,.mar-insp-title:focus-visible{${ring}}
 
 /* HUD row over the dock: top left under the wordmark, wraps into the free width */
 .mar-desk .mar-dock{left:${L.bar.left}px;top:${L.bar.top}px;bottom:auto;transform:none;width:var(--mar-bar-w);max-width:none;gap:${L.bar.gap}px;justify-content:flex-start;}
@@ -81,13 +81,14 @@ export const DESK_CSS = `
 .mar-tl-live .mar-tl-fill{border-top-right-radius:0;border-bottom-right-radius:0;}
 .mar-tl-cut .mar-tl-fill{border-top-left-radius:0;border-bottom-left-radius:0;-webkit-mask-image:linear-gradient(90deg,#0004,#000 18px);mask-image:linear-gradient(90deg,#0004,#000 18px);}
 .mar-tl-bar[data-s="running"] .mar-tl-fill{box-shadow:inset -3px 0 0 var(--edge);}
-.mar-tl-bar[data-s="handoff"] .mar-tl-fill,.mar-tl-bar[data-s="queued"] .mar-tl-fill{box-shadow:none;border:1.5px dashed var(--edge);}
+.mar-tl-bar[data-s="turn"] .mar-tl-fill,.mar-tl-bar[data-s="handoff"] .mar-tl-fill,.mar-tl-bar[data-s="queued"] .mar-tl-fill{box-shadow:none;border:1.5px dashed var(--edge);}
 .mar-tl-txt{position:absolute;top:0;bottom:0;display:flex;align-items:center;gap:4px;padding:0 5px;overflow:hidden;white-space:nowrap;}
 .mar-tl-txt span{min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.3;}
 .mar-tl-txt em{flex:none;margin-left:auto;font-style:normal;font-weight:800;font-variant-numeric:tabular-nums;opacity:.72;}
-.mar-tl-glyph{flex:none;display:flex;}
+.mar-tl-glyph{flex:none;display:flex;align-items:center;gap:4px;}
 .mar-tl-glyph:empty{display:none;}
 .mar-tl-glyph svg{width:10px;height:10px;display:block;overflow:visible;}
+.mar-tl-glyph .mar-term-mark{width:12px;height:12px;}
 .mar-tl-bar[data-at="left"] .mar-tl-txt{justify-content:flex-end;}
 .mar-tl-bar[aria-current] .mar-tl-fill{outline:2px solid ${UI.ink};outline-offset:0;}
 @media (hover:hover){.mar-tl-bar:hover .mar-tl-fill{filter:brightness(.94);}}
@@ -108,7 +109,7 @@ export const DESK_CSS = `
 .mar-insp .mar-insp-mode{padding:0 11px 0 9px;}
 .mar-insp-disc{flex:none;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;box-shadow:inset 0 -2px 0 #3B3A5A1F;}
 .mar-insp-disc svg{display:block;}
-.mar-insp-title{flex:1;min-width:0;margin:0;display:flex;flex-direction:column;gap:2px;font-weight:600;}
+.mar-insp-title{outline:none;border-radius:8px;flex:1;min-width:0;margin:0 0 0 -4px;padding:1px 4px;display:flex;flex-direction:column;gap:2px;font-weight:600;}
 .mar-insp-title b{font:600 17px/1.1 'Fredoka',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mar-insp-title span{font:700 11.5px/1.15 ${nun};color:${mute(0.35)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mar-insp-title span:empty{display:none;}
@@ -122,5 +123,5 @@ export const DESK_CSS = `
 .mar-insp .mar-fterm{min-height:150px;}
 .mar-insp .mar-fleet{min-height:100px;}
 /* short viewports: the waiting work gets the room; its cards already say the route the chain draws */
-@media (max-height:600px){.mar-insp .mar-fgates{max-height:62%;}.mar-insp .mar-fgates:not(:empty):not([hidden])~.mar-fterm .mar-fchain{display:none;}}
+@media (max-height:600px){.mar-insp .mar-fgates{max-height:62%;}.mar-insp .mar-fgates:not(:empty):not([hidden])~.mar-fterm .mar-ses-chain{display:none;}}
 `;

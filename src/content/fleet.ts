@@ -8,8 +8,8 @@ import type { LineKind, SessionStatus } from '../fleet/protocol.ts';
 export const FLEET = {
   /** Reconnect backoff: first wait, cap; a never-connected client gives up after `giveUpAfter` failures. */
   reconnect: { firstMs: 1000, maxMs: 30_000, giveUpAfter: 3 },
-  /** Lines kept per session in the store (oldest dropped). */
-  linesCap: 500,
+  /** Lines kept per session in the store (oldest dropped); above `SESSION_VIEW.tailLines`. */
+  linesCap: 3000,
   /** Wall clock under capture (`freeze=1`): 2026-11-07 12:00 UTC, so durations are reproducible. */
   captureNow: 1_794_052_800_000,
   /** The live default only on these hosts (a public page probing localhost asks for permission). */
@@ -56,8 +56,12 @@ export const FLEET_PANEL = {
  *   cross  — × (error)
  *   square — rounded square (stopped)
  *   dashed — dashed hollow ring (queued)
+ * and, for the finer states of `content/session-view.ts`:
+ *   ask    — question mark (a terminal session asks), pause — two bars (its turn ended),
+ *   link   — two linked rings (waits for its hand-offs)
  */
-export type StatusGlyph = 'halo' | 'ring' | 'check' | 'cross' | 'square' | 'dashed';
+export type StatusGlyph =
+  'halo' | 'ring' | 'check' | 'cross' | 'square' | 'dashed' | 'ask' | 'pause' | 'link';
 export const FLEET_STATUS = {
   glyph: {
     queued: 'dashed',
@@ -81,43 +85,20 @@ export const FLEET_STATUS = {
   stroke: 2.2,
 } as const;
 
-/** Terminal view of one session (M41, `ui/fleet-term.ts`): same card, slides over the list. */
+/** Session view (M41, `ui/fleet-term.ts`): buttons, result bar; its states and copy are in `content/session-view.ts`. */
 export const FLEET_TERM = {
   newTitle: 'Bu adada yeni session',
-  placeholder: 'Devam prompt’u… (Enter gönderir)',
-  newPlaceholder: 'Ne yapılsın? (Enter başlatır)',
-  running: 'çalışıyor…',
-  /** Composer placeholder of a `waiting` session (a gate or its children, M42). */
-  waiting: 'devir bekliyor…',
-  /** Composer placeholder of a `waiting` session with pending gates. */
-  gateWaiting: (n: number): string => `kapı bekliyor · ${n} kapı`,
   send: 'Gönder',
   start: 'Başlat',
   stop: 'Durdur',
-  newLines: '↓ yeni satırlar',
   noLines: 'Henüz satır yok',
-  newHint: 'İlk prompt session’ı başlatır; başlık prompt’un ilk satırı olur.',
+  newHint:
+    'İlk prompt session’ı başlatır; başlık prompt’un ilk satırı olur. Enter gönderir, Shift+Enter yeni satır açar.',
   offline: 'Bridge bağlı değil, komut gitmedi',
-  /** TASK-730: a terminal session has no prompt box. */
-  terminalNote: 'Terminal session · salt okunur',
   turns: (n: number): string => `${n} tur`,
   cost: (usd: number): string => `$${usd.toFixed(2)}`,
-  /** The body counts as "at the bottom" (keeps autoscrolling) within this many px. */
-  stickPx: 24,
   /** Prompt box height (px): min, max (it grows with the text up to max). */
   promptPx: [38, 120] as const,
-  /** Line marks per kind (tool_use shows the tool name in bold after the mark). */
-  marks: {
-    system: '·',
-    user: '›',
-    assistant: '',
-    tool_use: '▸',
-    tool_result: '↳',
-    result: '✓',
-    stderr: '!',
-  } satisfies Record<LineKind, string>,
-  /** Result bar of a failed run (the text does not start with `done`). */
-  failMark: '✕',
   /**
    * Result bar copy (TASK-579): the bridge writes "done · 13 turns · $0.4100 · 3551.0 s", the
    * terminal shows "tamamlandı · 13 tur · $0.41 · 59 dk". Status words by prefix (`error_max_turns`
@@ -127,11 +108,7 @@ export const FLEET_TERM = {
     Record<string, string>
   >,
   sec: 'sn',
-  fonts: {
-    line: "600 12.5px/1.4 'Nunito',sans-serif",
-    mono: "500 11.5px/1.45 ui-monospace,'SF Mono',Menlo,monospace",
-  },
-  colors: { stderr: '#C2413A', resultBg: '#6CC07A26', failBg: '#E2574C1F', userBg: '#3B3A5A0D' },
+  colors: { stderr: '#C2413A', resultBg: '#6CC07A26', failBg: '#E2574C1F' },
   /** Gönder / Başlat label colour on the island accent: ink on the light accents (contrast ≥ 2.8, tested). */
   onAccent: {
     hq: '#FFFFFF',
@@ -386,6 +363,103 @@ export const FLEET_MOCK = {
   doneAfterS: 0.8,
   scriptCostUsd: 0.04,
   /**
+   * Terminal sessions (TASK-721, D-207), appended last without a draw: two at work (one with
+   * subagents), one that asks, two whose turn ended, one finished. Invented names only. `agoS` =
+   * started, `movedS` = last activity, both before `now`; `of` = index of the main thread.
+   */
+  terminal: [
+    {
+      project: 'ornek-dukkan',
+      island: 'coding',
+      agent: 'default',
+      title: 'Sepet toplamı yuvarlama hatası',
+      status: 'running',
+      tool: 'Edit',
+      agoS: 2520,
+      movedS: 8,
+      turns: 31,
+    },
+    {
+      project: 'ornek-dukkan',
+      island: 'research',
+      agent: 'Explore',
+      title: 'Fiyat hesaplayan dosyaları bul',
+      status: 'done',
+      tool: 'Grep',
+      agoS: 2280,
+      movedS: 2040,
+      turns: 12,
+      of: 0,
+    },
+    {
+      project: 'ornek-dukkan',
+      island: 'qa',
+      agent: 'test-runner',
+      title: 'Sepet testlerini koştur',
+      status: 'running',
+      tool: 'Bash',
+      agoS: 190,
+      movedS: 15,
+      turns: 4,
+      of: 0,
+    },
+    {
+      project: 'deneme-blog',
+      island: 'coding',
+      agent: 'default',
+      title: 'Yazı arşivi sayfası',
+      status: 'waiting',
+      tool: 'AskUserQuestion',
+      agoS: 3300,
+      movedS: 420,
+      turns: 18,
+    },
+    {
+      project: 'deneme-blog',
+      island: 'coding',
+      agent: 'default',
+      title: 'README düzeni',
+      status: 'waiting',
+      tool: 'Write',
+      agoS: 1500,
+      movedS: 660,
+      turns: 7,
+    },
+    {
+      project: 'ornek-notlar',
+      island: 'coding',
+      agent: 'default',
+      title: 'Not içe aktarma denemesi',
+      status: 'waiting',
+      tool: 'Bash',
+      agoS: 5400,
+      movedS: 1380,
+      turns: 22,
+    },
+    {
+      project: 'ornek-notlar',
+      island: 'coding',
+      agent: 'default',
+      title: 'Etiket filtresi',
+      status: 'done',
+      tool: 'Bash',
+      agoS: 9000,
+      movedS: 6600,
+      turns: 40,
+    },
+  ] as readonly {
+    project: string;
+    island: ThemeId;
+    agent: string;
+    title: string;
+    status: SessionStatus;
+    tool: string;
+    agoS: number;
+    movedS: number;
+    turns: number;
+    of?: number;
+  }[],
+  /**
    * Scripted request chain (M42, D-149): appended after the drawn sessions (no RNG, so those stay as
    * they were). The Marketing parent's run ended with two hand-off sections: one round (the parent
    * waits until both are answered and the allowed children are done, then resumes once with all
@@ -468,8 +542,7 @@ export const FLEET_MOCK = {
 
 /**
  * Island hand-off gates and request chains (M42, D-149; `ui/gate-cards.ts`, `ui/fleet-term.ts`):
- * the gate card on top of the island list / fleet view, the terminal's request line + chain strip,
- * the fleet view's request groups.
+ * the gate card on top of the island list / fleet view, the fleet view's request groups.
  */
 export const FLEET_GATE = {
   /** Card head: "Marketing → Design". */
@@ -497,13 +570,8 @@ export const FLEET_GATE = {
   answered: { allowed: 'izin verildi', denied: 'reddedildi' } as const,
   /** Fleet header badge ("2 kapı") while any gate is pending. */
   count: (n: number): string => `${n} kapı`,
-  /** Terminal header line when the request has > 1 session or any gate: "İstek: <title>" (ellipsis) + " · 3 session". */
-  request: (title: string): string => `İstek: ${title}`,
-  sessions: (n: number): string => ` · ${n} session`,
   /** Fleet view group label over the sessions of a multi-session request. */
   group: (title: string): string => `İstek · ${title}`,
-  /** Chain strip discs (px): a session, the shown one (lit), gap; the status badge on a disc. */
-  strip: { discPx: 24, currentPx: 30, gapPx: 14, badgePx: 12, iconPx: 13 },
   /** Fleet view: indent (px) per hand-off depth. */
   indentPx: 16,
   colors: {

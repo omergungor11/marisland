@@ -227,7 +227,6 @@ export const PORTRAIT_CSS = `
 .mar-frow .mar-fagent{grid-row:1;grid-column:3;}
 .mar-frow .mar-fdur{grid-row:1;grid-column:4;}
 .mar-frow .mar-ftitle,.mar-frow .mar-fline{grid-column:2 / 5;}
-.mar-fterm-head .mar-fterm-bot{margin-top:-2px;}
 .mar-ftip.mar-ftip{flex-direction:row;align-items:center;gap:9px;padding-left:9px;}
 .mar-ftip .mar-ftip-txt{display:flex;flex-direction:column;gap:1px;min-width:0;}
 `;

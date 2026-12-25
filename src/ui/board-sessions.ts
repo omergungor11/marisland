@@ -1,7 +1,16 @@
 import { ADMIN, FLEET_TERM } from '../content/fleet.ts';
+import { TERMINAL_VIEW, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import { isLive, type FleetProject, type FleetSession } from '../fleet/protocol.ts';
-import { requestTitle, resultBar, sessionDuration, statusGlyph, syncKeyed } from '../fleet/rows.ts';
+import {
+  gatedSessions,
+  requestTitle,
+  resultBar,
+  sessionDuration,
+  syncKeyed,
+  terminalMark,
+} from '../fleet/rows.ts';
+import { isTerminal, stateGlyph, whoOf, workState } from '../fleet/state.ts';
 import {
   DEFAULT_FILTERS,
   filterSessions,
@@ -93,7 +102,7 @@ export function createSessionsTab(
   const projectName = (id: string): string => projects().find((p) => p.id === id)?.name ?? id;
   const names: SessionNames = {
     island: (s) => `${THEMES[s.island].displayName} ${o.islandName(s.island)}`,
-    project: (s) => (s.project ? projectName(s.project) : ''),
+    project: (s) => (s.project ? projectName(s.project) : (s.projectName ?? '')),
     request: (s) => requestTitle(store, s.requestId),
   };
   const listSessions = (): SessionList => {
@@ -106,8 +115,11 @@ export function createSessionsTab(
   };
   const countText = (list: SessionList): string =>
     SS.tabCount(list.rows.length, list.total, filtersActive(filters) || sessQuery.trim() !== '');
+  let gated = new Set<string>();
   const rowHtml = (s: FleetSession, now: number, tz: number): string => {
-    const g = statusGlyph(s.status);
+    const w = workState(s, gated.has(s.id) ? 1 : 0);
+    const g = stateGlyph(w);
+    const term = isTerminal(s);
     const depth = sessionDepth(s, store.sessions);
     const req = requestTitle(store, s.requestId);
     const nums = [
@@ -115,7 +127,7 @@ export function createSessionsTab(
       FLEET_TERM.turns(s.turns),
       ...(s.costUsd !== undefined ? [FLEET_TERM.cost(s.costUsd)] : []),
     ].join(' · ');
-    return `<span class="mar-asrow-l1"><i class="mar-fdot" data-s="${s.status}" style="color:${g.color}">${g.svg}</i><i class="mar-asrow-disc"></i>${depth ? `<span class="mar-asrow-kid">${esc(SS.childMark.repeat(Math.min(depth, 3)))}</span>` : ''}<span class="mar-asrow-agent">${esc(s.agent)}</span><b class="mar-asrow-title">${esc(s.title)}</b><span class="mar-asrow-time">${esc(relTime(s.startedAt, now, tz))}</span></span><span class="mar-asrow-l2">${s.project ? `<span class="mar-atag mar-asrow-proj">${esc(projectName(s.project))}</span>` : ''}${req && req !== s.title ? `<span class="mar-asrow-req">${esc(req)}</span>` : ''}<span class="mar-asrow-nums">${esc(nums)}</span>${s.lastLine ? `<span class="mar-asrow-last">${esc(resultBar(s.lastLine))}</span>` : ''}</span>`;
+    return `<span class="mar-asrow-l1"><i class="mar-fdot" data-s="${s.status}" style="color:${g.color}" title="${WORK_STATE.label[w]}">${g.svg}</i><i class="mar-asrow-disc"></i>${depth ? `<span class="mar-asrow-kid">${esc(SS.childMark.repeat(Math.min(depth, 3)))}</span>` : ''}<span class="mar-asrow-agent">${term ? `${terminalMark(11)} ` : ''}${esc(whoOf(s))}</span><b class="mar-asrow-title">${esc(s.title)}</b><span class="mar-asrow-time">${esc(relTime(s.startedAt, now, tz))}</span></span><span class="mar-asrow-l2">${s.project ? `<span class="mar-atag mar-asrow-proj">${esc(projectName(s.project))}</span>` : ''}${req && req !== s.title ? `<span class="mar-asrow-req">${esc(req)}</span>` : ''}<span class="mar-asrow-nums">${esc(nums)}</span>${s.lastLine ? `<span class="mar-asrow-last">${esc(term ? TERMINAL_VIEW.lastTool(s.lastLine) : resultBar(s.lastLine))}</span>` : ''}</span>`;
   };
   const syncBar = (list: SessionList): void => {
     for (const b of sessBar.querySelectorAll<HTMLElement>('[data-status]')) {
@@ -157,6 +169,7 @@ export function createSessionsTab(
     syncBar(list);
     const now = o.now();
     const tz = o.tzMin(now);
+    gated = gatedSessions(store);
     const page = pageOf(list.rows, pages);
     rowOrder = syncKeyed(
       rows,
