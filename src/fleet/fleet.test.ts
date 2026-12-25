@@ -563,3 +563,13 @@ describe('fleet: panel polish (TASK-572)', () => {
     );
   });
 });
+
+describe('drop (TASK-730)', () => {
+  it('forgets a session and its lines', () => {
+    const st = emptyFleetState();
+    st.sessions.set('a', { id: 'a' } as never);
+    st.lines.set('a', []);
+    applyFleetEvent(st, { type: 'drop', sessionId: 'a' });
+    expect(st.sessions.size + st.lines.size).toBe(0);
+  });
+});
