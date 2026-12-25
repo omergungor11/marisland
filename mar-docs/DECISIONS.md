@@ -2,6 +2,16 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-204: Open-sea depth bands have no crease; reef tint uses a rounded mask (TASK-711) — 2026-12-25
+
+**Context.** `shoreSdf` is a hard minimum over all coasts, so where neighbours' 35 u mid rings meet it has a crease and the deep band showed pointed stars and
+wedges. Reef shoals lost up to three sides to the straight strips `carveReefGaps` sinks along boat routes (the turquoise quad in W5).
+
+**Decision.** Render data only, world hashes unchanged. `bandScaleField` raises the existing G channel of the SDF texture where a crease is (`bandSmooth`, from
+15 u out, only ever lowers the banded distance: shallow rings and lone mid rings keep their width). `reefMask` uploads a blurred, re-edged footprint × depth
+mask; the live depth now only fades reefs an edit digs out (9–24 u). 0 extra texture reads, calls / tris / programs / memory identical; 2–13 ms CPU per field
+and world build. Small enclosed deep gaps now read mid-blue; lower `bandSmooth.blur` (20) to bring pools back (at 12–16 seed 3003 still showed a triangle).
+
 ## D-203: Phase 6 = smoothness first, then visuals, panel v2 "Harita Masası" and four fleet features — 2026-12-25
 
 **Context.** The budgets count calls, triangles and memory, so nothing measured a hitch: a first real-GPU run (M5, 1080p, machine load ~50, so rough) read
