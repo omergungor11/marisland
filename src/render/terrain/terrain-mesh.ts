@@ -138,6 +138,13 @@ varying float vMarCoarse;
 uniform sampler2D uMarHeight;
 uniform vec4 uMarHeightGrid;
 `;
+/**
+ * Largest corner height range of a quad (per cell size) whose facets are all flatter than
+ * `TERRAIN_FACETS.ny[1]` (facet weight 0): a triangle's two axis slopes are at most the range each.
+ */
+export function facetRange(): number {
+  return Math.floor(1e4 * Math.sqrt((1 / TERRAIN_FACETS.ny[1] ** 2 - 1) / 2)) / 1e4;
+}
 // Flat normal of the 2 u grid triangle under the fragment (the mesh's split, `quadSplits`)
 const FACET_NORMAL = /* glsl */ `
   if (vMarCoarse > 0.0) {
@@ -160,6 +167,10 @@ const FACET_NORMAL = /* glsl */ `
     float marHb = texelFetch(uMarHeight, marC + ivec2(1, 0), 0).r;
     float marHc = texelFetch(uMarHeight, marC + ivec2(0, 1), 0).r;
     float marHe = texelFetch(uMarHeight, marC + ivec2(1, 1), 0).r;
+    // TASK-712: with its corners within facetRange() no split of this quad is steep enough for a
+    // facet, so flat ground skips the four parent fetches (same pixels)
+    float marHr = max(max(marHa, marHb), max(marHc, marHe)) - min(min(marHa, marHb), min(marHc, marHe));
+    if (marHr * uMarHeightGrid.z > ${f4(facetRange())}) {
     // TASK-694: the mesh's split (quadSplits): the 4 u parent quad's free split, which the two
     // 2 u quads on its diagonal follow; the other two pick their own smaller height difference
     ivec2 marP = (marC / 2) * 2;
@@ -193,6 +204,7 @@ const FACET_NORMAL = /* glsl */ `
       marFw *= mix(mix(marRk.x, marRk.y, marF.x), mix(marRk.z, marRk.w, marF.x), marF.y);
     }
     if (marFw > 0.0) normal = normalize(mix(normal, normalize((viewMatrix * vec4(marFn, 0.0)).xyz), marFw));
+    }
   }
 `;
 
