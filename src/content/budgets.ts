@@ -183,8 +183,15 @@ export const HEADLESS_TIME_FACTOR = 40;
  * TASK-652: medium / high merge up to `maxVertsShadowed` (each merged group also drops its shadow
  * pass; the 611 reveal arms the tier-2 groups of every island within 260 u): W16 331 → 320 calls,
  * memory peak 185 → 188 MB. Low keeps `maxVerts` (its 82 MB budget is measured + 1 %).
+ * TASK-705: outside capture an island is merged over several frames, `sliceMs` of CPU each (one piece
+ * took 30–100 ms and 7–9 MB of upload in a single frame); its groups draw meanwhile.
  */
-export const NEAR_MERGE = { maxVerts: 1600, maxVertsShadowed: 2000, reach: 260 } as const;
+export const NEAR_MERGE = {
+  maxVerts: 1600,
+  maxVertsShadowed: 2000,
+  reach: 260,
+  sliceMs: 2,
+} as const;
 
 /**
  * TASK-652 (render/shadow-skip.ts): a prop / terrain mesh skips its shadow pass when its bounding
