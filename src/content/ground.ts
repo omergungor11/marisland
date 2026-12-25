@@ -85,10 +85,19 @@ export interface DetailLayerParams {
    */
   accent?: number;
   /**
-   * Flat ground only (TASK-688): no triplanar side projections, the layer fades out with the
-   * slope over GROUND_DETAIL.flat (sand ripples on a wall foot read as diagonal hatching).
+   * Regular pattern for near-flat ground (TASK-688, TASK-712): it is projected from above only and
+   * fades out with the slope over GROUND_DETAIL.flat (stretched bricks and ripples read as shear and
+   * hatching), handing over to this irregular layer, which is projected triplanar.
    */
-  flatOnly?: boolean;
+  steep?: DetailLayerId;
+  /** Amplitude of the `steep` layer here (default 1) and the normal-y hand-over band (default GROUND_DETAIL.flat). */
+  steepAmp?: number;
+  flat?: readonly [number, number];
+  /**
+   * Amplitude kept in worn patches (TASK-712; unset = 1): the layer comes and goes over
+   * GROUND_DETAIL.accentPatch u patches, so a paved square never reads as one even grid.
+   */
+  worn?: number;
   /**
    * Regular pattern period in u (TASK-636; unset = irregular, no fold): the layer folds to its
    * mean as one period shrinks under GROUND_DETAIL.periodPx pixels, so evenly spaced crests never
@@ -104,11 +113,27 @@ export const DETAIL_LAYERS: Readonly<Record<DetailLayerId, DetailLayerParams>> =
   mow: { tile: 6, amplitude: 0.06, normal: 0.3 },
   speckle: { tile: 3, amplitude: 0.16, normal: 0.25, accent: 0.95 },
   litter: { tile: 3, amplitude: 0.26, normal: 0.5, accent: 0.6 },
-  ripples: { tile: 4, amplitude: 0.1, normal: 0.55, flatOnly: true, period: 4 / 12 },
+  ripples: {
+    tile: 4,
+    amplitude: 0.09,
+    normal: 0.34,
+    steep: 'packedEarth',
+    steepAmp: 0.6,
+    period: 4 / 12,
+  },
   cracks: { tile: 6.5, amplitude: 0.26, normal: 0.7, accent: 0.45 },
   pebbles: { tile: 2, amplitude: 0.22, normal: 0.75, accent: 0.35 },
   packedEarth: { tile: 3, amplitude: 0.18, normal: 0.45 },
-  tiles: { tile: 2, amplitude: 0.1, normal: 0.6, accent: 0.75 },
+  tiles: {
+    tile: 2,
+    amplitude: 0.13,
+    normal: 0.28,
+    accent: 0.65,
+    steep: 'cracks',
+    steepAmp: 0.4,
+    flat: [0.8, 0.92],
+    worn: 0.4,
+  },
   mosaic: { tile: 2.4, amplitude: 0.12, normal: 0.45, accent: 0.6 },
 };
 
@@ -144,12 +169,37 @@ export const GROUND_DETAIL = {
   borderContrast: [0.04, 0.12] as const,
   /** Half-width of the border blend (fraction of the cell weight; crisp ≈ 0.06). */
   borderSoft: 0.07,
+  /** …of the near materials (TASK-712): ≈ 0.4 u from one ground to the next. */
+  borderSoftNear: 0.12,
+  /** Ragged fringe on near borders: strength (share of the blend) and noise size in u. */
+  fringe: 0.28,
+  fringeScale: 0.26,
+  /** Grass edge: contact line on the ground beside it, width (cell share) and darkening. */
+  overlap: { width: 0.13, dark: 0.22 },
+  /**
+   * Kerb (TASK-712): brick paving ends at sand and water in a course of pale stone `width` u wide
+   * (`grey` share of its chroma gone, × `light`, outer edge blended over `soft` of a cell) with a
+   * `joint` u line × (1 − jointDark) on its land side. At the water it stops `at` u inland of the
+   * waterline (horizontal distance from height ÷ slope, slope never under `minSlope`). None on
+   * faces steeper than `ny`.
+   */
+  kerb: {
+    at: 0.12,
+    width: 0.32,
+    minSlope: 0.05,
+    ny: [0.72, 0.86] as const,
+    grey: 0.35,
+    light: 1.08,
+    joint: 0.06,
+    soft: 0.04,
+    jointDark: 0.28,
+  },
   /** Accent pick (accent 1 vs 2) changes over patches of about this size in u. */
   accentPatch: 1.7,
   /** Normal-y band where the side projections take over (triplanar on steep ground). */
   steep: [0.55, 0.8] as const,
   /**
-   * `flatOnly` layers (TASK-688): full above normal y flat[1], gone below flat[0] (≈ 31° → 16°
+   * `steep` layers (TASK-688): full above normal y flat[1], gone below flat[0] (≈ 31° → 16°
    * slope), so sand ripples stay on the beach and never stretch into stripes up a wall foot.
    */
   flat: [0.86, 0.96] as const,
@@ -483,6 +533,11 @@ export const GROUND_SHORE = {
   standInDepth: [0, 1.4] as const,
   standInSand: [0.6, 1.8] as const,
   standInWet: [0.2, 0.28, 0.34] as const,
+  /**
+   * Paving stands in for a water sample only as a quay wall, rising at least this many u above the
+   * water within the cell; a gentle paved shore ends in the island's own wet sand (TASK-712).
+   */
+  standInQuay: 0.9,
 } as const;
 
 /**
@@ -555,6 +610,28 @@ export const DEFAULT_GROUND: Readonly<Record<ZoneId, GroundSpec>> = {
   [Zone.streetDevops]: { material: 'paving', base: '#CDBFA6' },
   [Zone.streetResearch]: { material: 'paving', base: '#CDBFA6' },
 };
+
+/**
+ * Contact shadows (ART_BIBLE §1, TASK-712): the soft disc under a grounded prop. It reaches `pad` u
+ * past the prop's own radius, so a lamp post's plinth no longer hides its whole shadow; opacity
+ * `strength` in the middle, falling to 0 over fall[0] → [1] of the radius. The disc lies on the ground
+ * where the prop stands within `drape` u of it (a slope no longer cuts it), else flat at the prop's
+ * foot; discs over drapeRadius (they would climb over a low, wide pool or slab) and on slopes over
+ * drapeSlope (rise per u) stay flat too; `bias` u toward the camera keeps it off the mesh. `gate`:
+ * the same shade at the two feet of the culture gates (no disc of their own), drawn by the terrain:
+ * half size of a foot, reach, strength.
+ */
+export const CONTACT_SHADE = {
+  pad: 0.24,
+  strength: 0.42,
+  fall: [0.3, 1] as const,
+  lift: 0.06,
+  drape: 0.5,
+  drapeRadius: [1.1, 1.7] as const,
+  drapeSlope: [0.5, 0.8] as const,
+  bias: 0.1,
+  gate: { half: 0.32, reach: 0.5, strength: 0.4, max: 8 },
+} as const;
 
 /**
  * Painted light on the island body (TASK-617, M50 direction C, ART_BIBLE P4 / §3): terms in the

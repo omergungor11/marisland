@@ -36,13 +36,13 @@ const GROUND: ThemeDef['ground'] = {
   [Zone.plaza]: {
     material: 'paving',
     base: '#C9CED6',
-    layer: { tile: { size: 1, grout: '#8A93A0' } },
+    layer: { tile: { size: 0.8, grout: '#8A93A0' } },
   },
   // C18 rim boardwalk (CODING_RIM_WALK): warm timber deck tiles with dark seams
   [Zone.streetCoding]: {
     material: 'paving',
     base: '#C49A6C',
-    layer: { tile: { size: 1, grout: '#8E6A45' } },
+    layer: { tile: { size: 0.8, grout: '#8E6A45' } },
   },
   // reflecting pool: still blue-teal water look (ripples only)
   [Zone.crater]: {

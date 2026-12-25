@@ -72,7 +72,7 @@ export const DEVOPS_THEME: ThemeDef = {
     [plaza]: {
       material: 'paving',
       base: '#9A979E',
-      layer: { layers: ['tiles'], tile: { size: 1.9, grout: '#F5C84C' } },
+      layer: { layers: ['tiles'], tile: { size: 1.4, grout: '#F5C84C' } },
     },
     // D8 fumarole pools (TASK-482): still mineral water (ripples only), study colours
     [FUMAROLE_ZONES.pools[0]]: {

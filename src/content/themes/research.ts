@@ -43,12 +43,12 @@ export const RESEARCH_THEME: ThemeDef = {
     [Zone.path]: {
       material: 'paving',
       base: '#E6D8B8',
-      layer: { tile: { size: 0.9, grout: '#CFC5AE' } },
+      layer: { tile: { size: 0.7, grout: '#CFC5AE' } },
     },
     [Zone.plaza]: {
       material: 'paving',
       base: '#E9E2D0',
-      layer: { tile: { size: 1.3, grout: '#B9AE96' } },
+      layer: { tile: { size: 0.9, grout: '#B9AE96' } },
     },
     [Zone.sandDry]: { material: 'sand', base: SAND.dry, layer: { layers: ['ripples'] } },
     [Zone.sandWet]: { material: 'sand', base: SAND.wet, layer: { layers: ['ripples'] } },
