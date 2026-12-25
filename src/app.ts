@@ -1106,9 +1106,11 @@ export async function boot(): Promise<void> {
     api.click = (x, y) => asResult(interaction?.clickAt(x, y) ?? null);
     // `?perf=1` / api.perf(): one run at a time; a second call joins the running one.
     let perfRun: Promise<PerfResult> | null = null;
-    api.perf = () => {
+    api.perf = (flight) => {
       if (perfRun) return perfRun;
       tour.setBlocked('perf', true);
+      // measure the quality as configured: no DPR / tier steps during the flight
+      governor.setDisabled('perf', true, now() / 1000);
       const gl = backend.renderer.getContext() as WebGL2RenderingContext;
       gpuTimer = params.freeze ? null : createGpuTimer(gl);
       const run = runPerfPath({
@@ -1118,7 +1120,13 @@ export async function boot(): Promise<void> {
         manual: params.freeze,
         gl,
         gpuTimer,
-        presets: PERF_PATH.presets,
+        presets: flight?.presets ?? PERF_PATH.presets,
+        probe: () => ({
+          programs: ctx.info.programs,
+          geometries: ctx.info.geometries,
+          textures: ctx.info.textures,
+          heapMB: ctx.timings.jsHeapMB ?? 0,
+        }),
         seconds: PERF_PATH.seconds,
         manualFps: PERF_PATH.manualFps,
       }).then((r) => {
@@ -1126,6 +1134,7 @@ export async function boot(): Promise<void> {
         gpuTimer = null;
         perfRun = null;
         tour.setBlocked('perf', false);
+        if (!params.perf) governor.setDisabled('perf', false, now() / 1000);
         ctx.timings.perfP50 = r.p50;
         ctx.timings.perfP95 = r.p95;
         ctx.timings.perfFrames = r.frames;

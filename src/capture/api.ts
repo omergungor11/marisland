@@ -79,6 +79,34 @@ export interface PerfResult {
   gpuP50?: number;
   gpuP95?: number;
   gpuFrames?: number;
+  /** Sum of the GPU timer queries, ms; above the flight's duration = overlapping frames. */
+  gpuTotalMs?: number;
+  /** Every frame interval in path order, ms (`pnpm bench` computes its statistics from it). */
+  frameMs?: number[];
+  /** Frames over `PERF_BUCKETS_MS.slow`. */
+  slow?: SlowFrame[];
+  /** Nearest / farthest camera distance flown, u. */
+  distMin?: number;
+  distMax?: number;
+}
+
+/** One slow frame of a perf run; the deltas are against the frame before it. */
+export interface SlowFrame {
+  /** Path time and camera distance of the pose that was rendered. */
+  t: number;
+  dist: number;
+  ms: number;
+  cpuMs: number;
+  /** New shader programs / geometries / textures, JS heap change (negative = collected). */
+  programs: number;
+  geometries: number;
+  textures: number;
+  heapMB: number;
+}
+
+/** `api.perf()` flight; defaults to `PERF_PATH`. */
+export interface PerfFlight {
+  presets: readonly string[];
 }
 
 export interface MarislandApi {
@@ -112,7 +140,7 @@ export interface MarislandApi {
   /** Click at (x, y): pick and start the reaction (capture-mode script hook). */
   click(x: number, y: number): PickResult | null;
   /** Fly a 10 s path and report frame times (real GPU only). */
-  perf(): Promise<PerfResult>;
+  perf(flight?: PerfFlight): Promise<PerfResult>;
   /** Regenerate with a new seed (used by selftest=regen). Resolves when ready. */
   regen(seed: number): Promise<void>;
   /** renderer.info.memory snapshot for leak checks. */
