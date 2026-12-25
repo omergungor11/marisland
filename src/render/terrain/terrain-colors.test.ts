@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateWorld } from '../../world/index.ts';
-import { Zone, ZONE_COUNT } from '../../world/types.ts';
+import { heightAt, Zone, ZONE_COUNT } from '../../world/types.ts';
 import { THEMES } from '../../content/themes/index.ts';
 import {
   DEFAULT_GROUND,
@@ -16,7 +16,11 @@ import {
   buildAlbedoGrid,
   buildGroundPalette,
   fillAlbedoGrid,
+  shoreZone,
+  TerrainClass,
   wallColors,
+  zoneClass,
+  zoneTexel,
 } from './terrain-colors.ts';
 
 describe('albedo grid + ground palette (TASK-372)', () => {
@@ -31,11 +35,13 @@ describe('albedo grid + ground palette (TASK-372)', () => {
 
   it('is deterministic and stores the island id in alpha', () => {
     expect(buildAlbedoGrid(world).rgba).toEqual(albedo.rgba);
-    // islets (TASK-471, ids past the islands) use palette row 0
+    // islets (TASK-471, ids past the islands) use palette row 0; shore stand-ins (TASK-713) carry
+    // the row of the ground beside them
     for (let i = 0; i < n * n; i += 97)
-      expect(albedo.rgba[i * 4 + 3]).toBe(
-        world.islandMap[i] <= world.islands.length ? world.islandMap[i] : 0,
-      );
+      if (shoreZone(world, i % n, Math.floor(i / n)) < 0)
+        expect(albedo.rgba[i * 4 + 3]).toBe(
+          world.islandMap[i] <= world.islands.length ? world.islandMap[i] : 0,
+        );
   });
 
   it('earth walls (TASK-391): per-zone weight / kind and the island wall colour', () => {
@@ -122,5 +128,101 @@ describe('albedo grid + ground palette (TASK-372)', () => {
       if (before) ground[Zone.plaza] = before;
       else delete ground[Zone.plaza];
     }
+  });
+});
+
+/** TASK-713: what the W-sunken coast showed, stated on the data the terrain shader reads. */
+describe('coast remnants (TASK-713)', () => {
+  const NEAR = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ] as const;
+
+  it.each([1001, 42, 3003])('seed %i: no seabed texel where the surface is above water', (seed) => {
+    const w = generateWorld(seed);
+    const n = w.height.n;
+    const y = w.height.data;
+    let shore = 0;
+    for (let iz = 1; iz < n - 1; iz++)
+      for (let ix = 1; ix < n - 1; ix++) {
+        const i = iz * n + ix;
+        if (y[i] > 0) continue;
+        const z = zoneTexel(w, ix, iz);
+        let above = 0;
+        let land = false;
+        for (const [dx, dz] of NEAR) {
+          const yj = y[i + dz * n + dx];
+          if (yj > 0) above = Math.max(above, yj / (yj - y[i]));
+        }
+        for (let d = 0; d < 9; d++)
+          if (y[i + (Math.floor(d / 3) - 1) * n + (d % 3) - 1] > 0) land = true;
+        // over half of an edge above water = its own half cell shows above the waterline
+        if (above > 0.5) {
+          expect(z).toBeGreaterThan(Zone.lagoon);
+          shore++;
+        }
+        if (!land) expect(z).toBe(w.zone[i]); // open water keeps its zone
+        // vegetation never runs into the sea
+        if (z !== w.zone[i]) expect(zoneClass(z)).not.toBe(TerrainClass.veg);
+      }
+    expect(shore).toBeGreaterThan(200);
+  });
+
+  const world = generateWorld(1001);
+  const h = world.height;
+  const cell = (x: number, z: number): [number, number] => [
+    Math.round((x - h.originX) / h.cellSize),
+    Math.round((z - h.originZ) / h.cellSize),
+  ];
+
+  it('a carved stream keeps the vegetation zones of its banks (Design, under the glass bridge)', () => {
+    const [ix, iz] = cell(-132, -164);
+    expect(h.data[iz * h.n + ix]).toBeLessThan(0);
+    expect(zoneClass(world.zone[iz * h.n + ix])).toBe(TerrainClass.veg);
+    expect(shoreZone(world, ix, iz)).toBe(-1);
+  });
+
+  it('the two humps on the Research breakwater are rock in the island row', () => {
+    const { rgba } = buildAlbedoGrid(world);
+    const research = world.islands.findIndex((i) => i.theme === 'research') + 1;
+    for (const [x, z] of [
+      [80, 92],
+      [78, 96],
+    ]) {
+      const [ix, iz] = cell(x, z);
+      const o = (iz * h.n + ix) * 4;
+      expect(h.data[iz * h.n + ix]).toBeLessThan(0);
+      expect(zoneTexel(world, ix, iz)).toBe(Zone.rock);
+      expect(rgba[o + 2]).toBeGreaterThan(rgba[o]); // cool wet rock, not olive (blue lowest)
+      expect(rgba[o + 3]).toBe(research);
+    }
+  });
+
+  it('the lip takes its colour from the plateau edge, not from ground further in', () => {
+    // twin of the shader's wall-top probes (WALL_PROBES_GLSL) at the pale lobe's fragment
+    const lipZoneAt = (px: number, pz: number, rise: number): number => {
+      const at = (x: number, z: number): number => heightAt(h, x, z);
+      const gx = at(px + 0.5, pz) - at(px - 0.5, pz);
+      const gz = at(px, pz + 0.5) - at(px, pz - 0.5);
+      const l = Math.hypot(gx, gz);
+      let top = at(px, pz);
+      let d0 = 0;
+      let dTop = 0;
+      for (const d of GROUND_WALL.probe) {
+        const q = at(px + (gx / l) * d, pz + (gz / l) * d);
+        if (q > top + rise * (d - d0)) {
+          top = q;
+          dTop = d;
+        }
+        d0 = d;
+      }
+      const r = dTop + GROUND_WALL.lipInset;
+      const [ix, iz] = cell(px + (gx / l) * r, pz + (gz / l) * r);
+      return world.zone[iz * h.n + ix];
+    };
+    expect(lipZoneAt(95.72, 97.82, 0)).toBe(Zone.plaza); // the fault: 0.01 u higher 7 u in
+    expect(zoneClass(lipZoneAt(95.72, 97.82, GROUND_WALL.probeRise))).toBe(TerrainClass.veg);
   });
 });

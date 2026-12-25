@@ -497,10 +497,12 @@ export function createWorldTextures(
       sdfHalf[i * 2 + 1] = THREE.DataUtils.toHalfFloat(calmRing(band[i], calm[i]));
     }
     zoneCopy.set(world.zone);
-    // G5 lip texels (TASK-616): the material sees plateau-lip cliff samples as their vegetation
+    // G5 lip texels (TASK-616): the material sees plateau-lip cliff samples as their vegetation,
+    // and the water samples at the coast as the ground beside them (TASK-713)
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++)
-        if (world.zone[j * n + i] === Zone.cliff) zoneCopy[j * n + i] = zoneTexel(world, i, j);
+        if (world.zone[j * n + i] === Zone.cliff || world.height.data[j * n + i] <= 0)
+          zoneCopy[j * n + i] = zoneTexel(world, i, j);
   };
   fill();
   const mk = (

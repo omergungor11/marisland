@@ -230,7 +230,15 @@ export const TERRAIN_FX = {
   lapPeriod: 4.5,
   lapAdvance: 0.8,
   lapBand: 1.2,
-  lapWetMix: 0.75,
+  /** Inner edge of the lap: ramp from this far (u) before the reach to this far past it. */
+  lapSoft: [0.5, 0.15] as const,
+  /**
+   * Wet sand = the sand's own colour × this (linear; TASK-713). It was a mix toward the default
+   * wet-sand hex, which painted over the ground's shade and stood out as orange patches.
+   */
+  lapTint: [0.82, 0.76, 0.68] as const,
+  /** Bilinear share of the sand zones over which the lap comes in at a rock / paving border. */
+  lapShare: [0.35, 0.65] as const,
   /**
    * Detail / carving normal tilts: fraction of |n + t| given back to the albedo so a zero-mean
    * tilt does not darken the mean (1 = exact for the sun term; the hemisphere's constant part
