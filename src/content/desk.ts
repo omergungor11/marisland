@@ -41,7 +41,7 @@ export const DESK = {
     /** The dock is not squeezed below this width. */
     dockMinWidth: 420,
     /** Sheet (phones): margin, widest box per mode, room for the HUD row under it (two rows on narrow phones). */
-    sheet: { margin: 8, narrow: 400, wide: 640, barClear: 84, wrapBelow: 480, wrapClear: 136 },
+    sheet: { margin: 8, narrow: 400, wide: 640, barClear: 84, wrapBelow: 610, wrapClear: 152 },
     /** Dock rows by viewport height (last match): row height, rows shared by the seven lanes. */
     rows: [
       { minH: 0, row: 16, rows: 8 },

@@ -117,6 +117,10 @@ export const DESK_CSS = `
 .mar-insp-wait span{display:inline-flex;align-items:center;gap:2px;}
 @media (hover:hover){.mar-insp .mar-insp-wait:hover{filter:brightness(.96);}}
 @media (min-width:${L.minWidth}px){.mar-insp.mar-insp-wide .mar-insp-wait{position:absolute;top:11px;right:138px;gap:18px;margin:0;}}
+/* gate cards give way before the session's head and prompt, or two rows of the list */
+.mar-insp .mar-fgates{flex-shrink:1;min-height:0;}
+.mar-insp .mar-fterm{min-height:150px;}
+.mar-insp .mar-fleet{min-height:100px;}
 /* short viewports: the waiting work gets the room; its cards already say the route the chain draws */
 @media (max-height:600px){.mar-insp .mar-fgates{max-height:62%;}.mar-insp .mar-fgates:not(:empty):not([hidden])~.mar-fterm .mar-fchain{display:none;}}
 `;

@@ -354,6 +354,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       hint = '';
       prompt.value = '';
       fit();
+      prompt.disabled = false; // left by the last session; a disabled box refuses the focus
       if (o.focus) prompt.focus({ preventScroll: true });
     },
     close() {

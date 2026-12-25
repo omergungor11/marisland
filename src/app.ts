@@ -663,8 +663,9 @@ export async function boot(): Promise<void> {
     cam.setWorld(testScene.cameraWorld);
     // Fitted presets keep clear of the HUD dock + label row when the HUD is on (D2).
     cam.setSafeInsets(params.hud && !params.gallery ? FRAMING.hudInsets : FRAMING.bareInsets);
-    // … and of the panel v2 cards (TASK-720): the fleet dock, a preset's open inspector
-    if (params.hud && !params.gallery && fleet.ready) {
+    // … and of the panel v2 cards (TASK-720): the fleet dock (a live one arrives with the first
+    // snapshot, after this pose), a preset's open inspector
+    if (params.hud && !params.gallery && fleet.mode !== 'off') {
       const s = findShot(params.shot);
       const mode =
         params.panel === 'admin' ? 'wide' : s?.fleetOpen || s?.fleetList ? 'narrow' : 'closed';
@@ -923,7 +924,7 @@ export async function boot(): Promise<void> {
           onState: ({ board, waiting }) =>
             h.setState({ admin: board ? 'open' : 'closed', waiting }),
           covered: () => h.el.classList.contains('mar-panel-settings'),
-          cardOpen: () => cc.island !== null,
+          cardOpen: () => cc.onScreen,
         }));
         appScope.defer(() => dk.dispose());
         // M51 courier card (TASK-622)

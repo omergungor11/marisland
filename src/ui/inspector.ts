@@ -74,7 +74,7 @@ export interface InspectorOptions {
   onChange(): void;
   /** A layer above is open (settings sheet): Esc belongs to it. */
   covered(): boolean;
-  /** The courier card is open: Esc closes it before a narrow inspector (the wide mode goes first). */
+  /** The courier card is on screen: Esc closes it before a narrow inspector (the wide mode goes first). */
   cardOpen(): boolean;
 }
 

@@ -180,6 +180,8 @@ export interface CourierCard {
   readonly island: ThemeId | null;
   show(island: ThemeId): void;
   hide(): void;
+  /** Open and its ship in view: the card takes the next Esc. */
+  readonly onScreen: boolean;
   /** Per frame (couriers' clock, ms): content when it changed, position always. `visible`: the HUD shows fleet UI. */
   update(now: number, visible?: boolean): void;
   /** Hover tip over a ship (null hides it); x, y = pointer in viewport px. */
@@ -286,6 +288,9 @@ export function createCourierCard(root: HTMLElement, deps: CourierCardDeps): Cou
 
   const api: CourierCard = {
     el,
+    get onScreen() {
+      return el.classList.contains('mar-fcard-on');
+    },
     get island() {
       return island;
     },
