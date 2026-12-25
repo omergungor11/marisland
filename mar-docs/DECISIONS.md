@@ -2,6 +2,22 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-210: Regular ground patterns only on near-flat ground; paving ends at the water; contact shade under props (TASK-712, absorbs TASK-697) — 2026-12-25
+
+**Context.** Paving bricks were as big as a bot and louder than the props, stretched on slopes, met grass and sand in knife edges, and since D-205 ran on under
+the lagoon. Props had almost no contact with the ground.
+
+**Decision.** Variant C of three (`mar-plans/study/phase6/712-variants.jpg`): worn setts, 0.8 u on HQ, thin joints. Bricks and ripples fade out on slopes into
+triplanar cracks / packed earth. Far and near views share one border: tufted grass edge, pale kerb at sand, kerb and wet-sand rim at the water (quay walls stay
+stone). `CONTACT_SHADE` in `content/ground.ts`: discs 0.24 u wider, opacity 0.42 (was 0.25), draped on the ground by the height texture; gate feet are shaded
+in the terrain shader. The steep dune has fine grain.
+
+**Cost.** Terrain texture reads per flat fragment (medium / high) 41+L → 21+L under 30 u, 26 → 19 beyond 110 u (L = 1–2 detail layers). No new program, pass,
+texture or draw call; hashes unchanged.
+
+**Open.** The Marketing 60 → 42 ladder step misses 2.4 % of cells at medium against a 2.0 % limit (base 1.8 %), at the cable-car pylon; limit left alone. Quay
+houses, the ferry office and pennant lines have no disc: the `grounded` flag would change world hashes, so do it with the next re-pin (TASK-714).
+
 ## D-209: The session view answers in words first; approvals go through one guarded inbox (TASK-721, TASK-722) — 2026-12-25
 
 **Context.** The session view was a header over a raw log. Approving a hand-off starts a paid session, and a held Enter on a collapsed gate row approved it.

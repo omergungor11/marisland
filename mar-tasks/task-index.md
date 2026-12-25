@@ -631,7 +631,7 @@ Plan `mar-plans/FLEET.md`, details `phases/phase-4.md`, contract `src/fleet/prot
 | TASK-694 | Terrain 2 u mesh level: fixed quad split diagonal turns wall-foot creases on the other diagonal into one-cell staircases (`G-coding-t1` right edge); per-quad diagonal or 1 u level on steep chunks at T1 (found by TASK-635) | shader | S | COMPLETED (D-198; per-quad diagonal by smaller Δh, nesting kept, tris unchanged) | — |
 | TASK-695 | Waterfall ribbon + mid-wall props: no ledge shrub / fall stone within 1.2 u of a fall ribbon centreline, no ledge shrub below wall top − 2.2 u on seed 1001; test in `coast.test`; `D-coast-fall-hq`, `G-coding-t1-noon` clean | worldgen | S | COMPLETED (D-200; fall-sheet clearance for every scatter rule + talus, `belowTop` for ledge shrubs) | — |
 | TASK-696 | Design + Research T1 readability: new `G-design-t1` cam; Design pink palms and ≥ 6 Research cypress countable at T1; counts raised in `biome-readability.test.ts` | worldgen | S | COMPLETED (D-201; Design 6 palms 5 u apart, Research cypress 4 → 8; Star Stair rows = user choice) | — |
-| TASK-697 | Steep-dune sand look after D-193: fine detail on the `D-coast-tide-hq` dune without the wall-foot hatch returning (`D-coast-arch-*`) | shader | XS | PENDING | TASK-636 |
+| TASK-697 | Steep-dune sand look after D-193: fine detail on the `D-coast-tide-hq` dune without the wall-foot hatch returning (`D-coast-arch-*`); done in TASK-712 (D-210) | shader | XS | COMPLETED | TASK-636 |
 | TASK-698 | Bot pair framing: all three bodies + hauler tracks visible beside their chips in `F-bot-pair`; `F-bot-hud` card text not truncated at 960×540 | life | XS | COMPLETED (D-202; pair cam from above, "devamı" under the prompt) | — |
 | TASK-699 | Yellow-green sea oval under the dusk sun in `W-sky-dusk` high (present before TASK-689 too): name the source, remove or make intentional | shader | XS | PENDING | — |
 | TASK-700 | Medium tri headroom: W15c 928k / 950k (97.7 %); ≥ 60k headroom via LOD / cull on the worst class, or an explicit budget decision (user) | engine | S | PENDING | — |
@@ -665,12 +665,12 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 | TASK-703 | `wow-high` + `ground` on combined main (quiet machine) | orchestrator | S | PENDING | – |
 | TASK-704 | `pnpm bench`: real-GPU frame times, load guard, limits | devops | M | COMPLETED (quiet-machine baseline still to run) | – |
 | TASK-705 | Hitch hunt and fixes (D-208) | engine | L | COMPLETED | TASK-704 |
-| TASK-706 | World generation in a Web Worker | engine | L | PENDING | TASK-705 |
+| TASK-706 | World generation in a Web Worker | engine | L | IN_PROGRESS | TASK-705 |
 | TASK-707 | GPU cost per pass, two cheaper | shader | M | IN_PROGRESS | TASK-704 |
 | TASK-708 | Bundle split | devops | M | PENDING | TASK-720 |
 | TASK-709 | JS heap to budget | engine | M | PENDING | TASK-705 |
 | TASK-711 | Sea floor patches (D-204) | shader | S | COMPLETED | – |
-| TASK-712 | Ground pattern scale and contact shading; paving edge at the water; steep dune (absorbs TASK-697) | shader | M | IN_PROGRESS | TASK-713 |
+| TASK-712 | Ground pattern scale and contact shading; paving edge at the water; steep dune (absorbs TASK-697) (D-210) | shader | M | COMPLETED | TASK-713 |
 | TASK-713 | Coast remnants (D-205) | worldgen | M | COMPLETED | – |
 | TASK-714 | Empty slopes, Star Stair cypress pairs | worldgen + props | M | PENDING | TASK-713 |
 | TASK-715 | Night readability | shader | S | PENDING | TASK-712 |
