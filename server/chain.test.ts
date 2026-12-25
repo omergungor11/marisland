@@ -7,6 +7,7 @@ import {
   childStart,
   parseHandoffs,
   parseSummary,
+  summaryLine,
   summaryOf,
   maxPerMessage,
   planGates,
@@ -194,5 +195,18 @@ describe('caps', () => {
       handoff: { island: 'design', prompt: 'x' },
     });
     expect(p).toContain('üst ada özet vermedi');
+  });
+});
+
+describe('summaryLine (TASK-732)', () => {
+  it('takes the first line of the Özet section, without markdown', () => {
+    expect(summaryLine('giriş\n## Özet\n\n- **Gölge** `bias` düzeltildi.\n- ikinci')).toBe(
+      'Gölge bias düzeltildi.',
+    );
+  });
+  it('falls back to the first text and caps it', () => {
+    expect(summaryLine('# Rapor\nHazır.')).toBe('Hazır.');
+    expect(summaryLine('a'.repeat(300))).toHaveLength(160);
+    expect(summaryLine('')).toBeUndefined();
   });
 });

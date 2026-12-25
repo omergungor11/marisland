@@ -8,6 +8,7 @@ import { createFleetMock, type FleetChain, type FleetMock } from './mock.ts';
 import {
   FLEET_PORT,
   FLEET_WS_PATH,
+  type BridgeInfo,
   type FleetCommand,
   type FleetEvent,
   type FleetGate,
@@ -40,6 +41,8 @@ export interface FleetStore {
   readonly refusals: ReadonlyMap<FleetCommand['type'], Refusal>;
   /** M43: registered projects (snapshot `projects`, then `project` events, upsert by id). */
   readonly projects: ReadonlyMap<string, FleetProject>;
+  /** The last snapshot's `bridge` (TASK-732); unset before it. */
+  readonly bridge?: BridgeInfo;
   linesOf(sessionId: string): readonly FleetLine[];
   /** Called after every applied event and on connection changes; returns the unsubscribe. */
   subscribe(cb: () => void): () => void;
@@ -58,6 +61,7 @@ export interface FleetState {
   projects: Map<string, FleetProject>;
   lines: Map<string, FleetLine[]>;
   ready: boolean;
+  bridge?: BridgeInfo;
 }
 
 export const emptyFleetState = (): FleetState => ({
@@ -105,6 +109,7 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
       for (const g of ev.gates ?? []) st.gates.set(g.id, g);
       st.projects.clear();
       for (const p of ev.projects ?? []) st.projects.set(p.id, p);
+      st.bridge = ev.bridge;
       st.ready = true;
       break;
     case 'session':
@@ -240,6 +245,9 @@ export function createFleetClient(o: FleetClientOptions): FleetStore {
     },
     get ready() {
       return st.ready;
+    },
+    get bridge() {
+      return st.bridge;
     },
     sessions: st.sessions,
     requests: st.requests,

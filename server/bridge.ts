@@ -41,6 +41,7 @@ import {
   planGates,
   reportBackPrompt,
   roundPrompt,
+  summaryLine,
   summaryOf,
   type ReportStatus,
 } from './chain.ts';
@@ -311,6 +312,7 @@ async function settleOk(run: Run): Promise<void> {
     : gated
       ? { status: 'waiting' }
       : { status: 'done', endedAt: Date.now() };
+  patch.summary = summaryLine(run.finalText ?? '');
   publishSession(run, patch);
   if (!gated) finishRequest(run, bad ? 'error' : 'done');
 }
@@ -982,7 +984,14 @@ wss.on('connection', (ws) => {
   ws.on('message', (d) => handleCommand(ws, d.toString()));
   const snap: FleetEvent = {
     type: 'snapshot',
-    bridge: { version: FLEET_PROTOCOL_VERSION, root: ROOT, startedAt },
+    bridge: {
+      version: FLEET_PROTOCOL_VERSION,
+      root: ROOT,
+      startedAt,
+      terminal: termCfg.enabled
+        ? { windowHours: termCfg.windowHours, maxSessions: termCfg.maxSessions }
+        : null,
+    },
     sessions: allSessions(),
     requests: index.requests,
     gates: index.gates.map(publicGate),
