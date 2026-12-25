@@ -1312,9 +1312,8 @@ export async function boot(): Promise<void> {
       ctx.timings.selftestEditMs = r.ms;
       ctx.timings.selftestEditCalls = r.calls;
     }
-    if (params.selftest === 'prewarm') await selftestPrewarm(backend.renderer, api, params.seed);
-    if (params.selftest === 'ctxloss')
-      await selftestContextLoss(backend.renderer, ctx, {
+    const ctxLoss = (): Promise<void> =>
+      selftestContextLoss(backend.renderer, ctx, {
         isReady: () => gpuReady,
         whenRestored: () =>
           new Promise<void>((resolve, reject) =>
@@ -1322,6 +1321,9 @@ export async function boot(): Promise<void> {
           ),
         step: () => loop.step(1 / 30, 1),
       });
+    if (params.selftest === 'prewarm')
+      await selftestPrewarm(backend.renderer, api, params.seed, ctxLoss);
+    if (params.selftest === 'ctxloss') await ctxLoss();
 
     // ---- intro (ART_BIBLE §8): off for intro=0, capture, reduced motion, the gallery.
     const runIntro =
@@ -1522,14 +1524,15 @@ async function selftestRegen(
 }
 
 /**
- * `?selftest=prewarm` (TASK-705): nothing may link a shader program once the app is ready, or once a
- * new seed is up. Flies the zoom range (tilt-shift, then depth of field), a low sun in view (god
+ * `?selftest=prewarm` (TASK-705): nothing may link a shader program once the app is ready, a new seed
+ * is up or a lost context is back. Flies the zoom range (tilt-shift, then depth of field), a low sun in view (god
  * rays) and the night; run it on high, the preset with every pass.
  */
 async function selftestPrewarm(
   renderer: THREE.WebGLRenderer,
   api: MarislandApi,
   seed: number,
+  loseContext: () => Promise<void>,
 ): Promise<void> {
   const dusk = findShot('W-sky-dusk');
   const sweep = (when: string): void => {
@@ -1556,6 +1559,8 @@ async function selftestPrewarm(
   sweep('boot');
   await api.regen(seed + 1);
   sweep('a new seed');
+  await loseContext();
+  sweep('a context restore');
 }
 
 /**
