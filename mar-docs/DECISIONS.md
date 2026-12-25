@@ -2,6 +2,19 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-209: The session view answers in words first; approvals go through one guarded inbox (TASK-721, TASK-722) — 2026-12-25
+
+**Context.** The session view was a header over a raw log. Approving a hand-off starts a paid session, and a held Enter on a collapsed gate row approved it.
+
+**Decision.** (1) Session view order: state in words (what runs, does it wait for me), time / turns / cost, chain, files written, folded log, prompt box; drafts
+are kept per session. The client loads the newest 2000 lines, not the oldest. (2) "Seni bekliyor" is one inspector view over all islands, oldest first, one
+open card; it replaces `gate-cards.ts`. (3) `src/fleet/approve.ts` guards every answer button (inbox and courier card): a press counts only on a card painted,
+unchanged and unmoved for 700 ms; key repeat, double clicks and presses on another card are dropped, and focus goes to a title, never to a button. (4) The
+count is pending gates + terminal questions. Terminal sessions whose turn just ended are listed in an uncounted fold, so they cannot drown an approval.
+
+**Open.** The client infers a terminal question from the last tool name; a `waitKind` field on the wire would be exact. Check by hand in TASK-724: loading older
+lines while scrolled up, a 0.9 s long task seen once when a 6000-line session opened. The 3D look-up of TASK-633 is not done.
+
 ## D-208: Everything is used once behind the loader; no GL read-back; near merge and terrain prefetch are paced (TASK-705) — 2026-12-25
 
 **Context.** The first zoom-in dropped frames of 250–1200 ms on a cold shader cache. Traces gave five causes: post passes linked in flight (tilt-shift, depth
