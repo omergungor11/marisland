@@ -2,6 +2,20 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-215: Reports come from recorded data; no prose by a model (TASK-732) — 2026-12-25
+
+**Decision.** Raporlar opens on "Özet": a day (local calendar day) or a week (rolling 7 × 24 h) of the fleet or one island. `src/fleet/report.ts` is pure and
+counts only through `stats.ts` (D-213). A day leads with its lists (done, open, failed), a week with the chart. The report files of the knowledge base are under
+"Dosyalar". Export is Markdown made in the browser; there is no route that writes files.
+
+Two protocol fields: `FleetSession.summary` (first line of `## Özet`, bridge sessions from now on) and `BridgeInfo.terminal` (window and cap), so a report can say
+what it misses. If the previous period lies beyond the terminal window, only panel sessions are compared, and it says so.
+
+**Not built.** "Yazıya dök" (a haiku summary on demand): it spends quota, the user decides.
+
+**Open.** Copy, download and keyboard not tried in a browser; day edges use today's UTC offset, so after a clock change older days shift by an hour (TASK-724).
+`F-stats-phone` captures can differ in 39 antialiased pixels (≤ 7/255) at the panel's rounded corners: Chrome's raster under load, not the scene.
+
 ## D-214: Worlds are generated in a worker and built in 8 ms steps (TASK-706) — 2026-12-25
 
 **Context.** Boot and a new seed froze the page for 2.0–2.4 s. Generation was only a third of it: of 2459 ms, generation 767, prop geometry 918, the rest ground
