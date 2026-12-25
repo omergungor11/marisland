@@ -684,7 +684,7 @@ export async function boot(): Promise<void> {
     // would compile every program twice (once more on the first composer frame).
     const prewarm = async (): Promise<void> => {
       const r = backend.renderer;
-      if (ctx.post) r.setRenderTarget(ctx.post.composer.inputBuffer);
+      if (ctx.post) r.setRenderTarget(ctx.post.sceneTarget);
       try {
         const world = r.compileAsync(scene, camera);
         r.setRenderTarget(null);
@@ -1278,7 +1278,7 @@ export async function boot(): Promise<void> {
      */
     const memoryAll = (): { geometries: number; textures: number } => {
       const r = backend.renderer;
-      if (ctx.post) r.setRenderTarget(ctx.post.composer.inputBuffer);
+      if (ctx.post) r.setRenderTarget(ctx.post.sceneTarget);
       try {
         withEverythingDrawn(scene, () => r.render(scene, camera));
       } finally {

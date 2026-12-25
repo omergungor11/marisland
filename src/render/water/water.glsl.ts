@@ -294,6 +294,7 @@ vec2 marGlitter(vec3 Ld, vec3 V, vec3 nS, vec2 xz, float t, float cpx, vec2 lobe
   float ac = dot(tl.xz, vec2(-m.y, m.x));
   float al = dot(tl.xz, m);
   float lobe = exp(-ac * ac * lobeK.x - al * al * lobeK.y);
+  if (cpx >= 0.5) return vec2(0.0, lobe);  // cells under 2 px are glow only
   vec2 cp = xz * sp.x + salt;
   vec2 ci = floor(cp);
   float act = step(marHash12(ci + salt + 11.3), lobe * sp.y);
@@ -307,7 +308,7 @@ vec2 marGlitter(vec3 Ld, vec3 V, vec3 nS, vec2 xz, float t, float cpx, vec2 lobe
 
 // Horizontal run (u) of the view ray under water until it meets the seabed (d0 = depth here):
 // probes at 8/16/32/64 u, crossing interpolated between probes (continuous); no hit = 128.
-// All four taps always run (no texture fetch in divergent flow).
+// All four taps always run, at the one level the height texture has (called in a branch).
 float marUnderRun(vec2 xz, vec3 V, float d0) {
   float hl = max(length(V.xz), 1e-3);
   vec2 dir = -V.xz / hl;
@@ -318,7 +319,7 @@ float marUnderRun(vec2 xz, vec3 V, float d0) {
   bool hit = false;
   for (int i = 0; i < 4; i++) {
     float sb = 8.0 * exp2(float(i));
-    float gb = max(0.0, -marSampleGrid(uHeightTex, xz + dir * sb)) - sb * k;
+    float gb = max(0.0, -textureLod(uHeightTex, marGridUv(xz + dir * sb), 0.0).r) - sb * k;
     if (!hit && gb <= 0.0) {
       run = sa + (sb - sa) * ga / max(ga - gb, 1e-4);
       hit = true;
@@ -328,6 +329,9 @@ float marUnderRun(vec2 xz, vec3 V, float d0) {
   return run;
 }
 
+/* TASK-707: a term is skipped where its weight is exactly 0 (open sea: no shore foam, no view under
+   the surface; far off: no swell or ripple normal). Same colour, less work; derivatives are taken
+   outside the branches. */
 void main() {
   vec2 xz = vWorld.xz;
   float t = uTime;
@@ -342,7 +346,7 @@ void main() {
   vec3 V = toCam / dist;
 
   // smooth ±MAR_BAND_JITTER u wobble hides the 2 u SDF cell steps on the outer contours
-  float bandJit = (marNoise(xz * 0.35 + 7.3) - 0.5) * 2.0 * MAR_BAND_JITTER * smoothstep(4.0, 12.0, d);
+  float bandJit = d > 4.0 ? (marNoise(xz * 0.35 + 7.3) - 0.5) * 2.0 * MAR_BAND_JITTER * smoothstep(4.0, 12.0, d) : 0.0;
   // precomputed and continuous across shelf seams; < 1 only marks calm harbour water
   float db = (d + bandJit) / max(sdfRing.y, 1.0);
 
@@ -382,7 +386,7 @@ void main() {
   // open sea is opaque: nothing to see down there, and terrain chunk edges would show through
   alpha = mix(alpha, 1.0, s3);
   // a low view past a shelf drop runs far under water: nothing to see there either (TASK-453b)
-  alpha = mix(alpha, 1.0, smoothstep(MAR_A_RUN0, MAR_A_RUN1, marUnderRun(xz, V, depth)));
+  if (alpha < 1.0) alpha = mix(alpha, 1.0, smoothstep(MAR_A_RUN0, MAR_A_RUN1, marUnderRun(xz, V, depth)));
 
   // pixel footprint in u: fades detail that would alias into stripes / pixel snow
   float fp = length(fwidth(xz));
@@ -393,19 +397,22 @@ void main() {
 
   // --- normal: swell finite differences (same function as the vertex shader) + ripples
   float A = marShoreAmp(d) * uSwell.x * uMotionScale;
-  float h0 = marSwellY(xz, t, uWind.xy, A, uSwell.y);
-  float hx = marSwellY(xz + vec2(0.5, 0.0), t, uWind.xy, A, uSwell.y);
-  float hz = marSwellY(xz + vec2(0.0, 0.5), t, uWind.xy, A, uSwell.y);
-  float ns = 2.0 * MAR_NORMAL_SCALE * swellF;
-  vec3 n = vec3(-(hx - h0) * ns, 1.0, -(hz - h0) * ns);
+  vec3 n = vec3(0.0, 1.0, 0.0);
+  if (swellF > 0.0) {
+    float h0 = marSwellY(xz, t, uWind.xy, A, uSwell.y);
+    float hx = marSwellY(xz + vec2(0.5, 0.0), t, uWind.xy, A, uSwell.y);
+    float hz = marSwellY(xz + vec2(0.0, 0.5), t, uWind.xy, A, uSwell.y);
+    float ns = 2.0 * MAR_NORMAL_SCALE * swellF;
+    n = vec3(-(hx - h0) * ns, 1.0, -(hz - h0) * ns);
+  }
   vec3 nSwell = n;
   float near = rippleF * (1.0 - smoothstep(MAR_RIPPLE_FADE0, MAR_RIPPLE_FADE1, dist));
   vec2 tm = t * MAR_RIPPLE_SPEED * uMotionScale;
-  vec3 r1 = marNoised(xz * MAR_RIPPLE_SCALE + tm);
-  n.xz -= r1.yz * MAR_RIPPLE_STRENGTH * (0.2 * swellF + 0.8 * near);
+  float rippleK = 0.2 * swellF + 0.8 * near;
+  if (rippleK > 0.0) n.xz -= marNoised(xz * MAR_RIPPLE_SCALE + tm).yz * MAR_RIPPLE_STRENGTH * rippleK;
 #ifdef MAR_DETAIL
-  vec3 r2 = marNoised(xz * MAR_RIPPLE_SCALE * 2.7 - tm * 1.6 + 11.0);
-  n.xz -= r2.yz * MAR_RIPPLE_STRENGTH * 0.5 * near;
+  if (near > 0.0)
+    n.xz -= marNoised(xz * MAR_RIPPLE_SCALE * 2.7 - tm * 1.6 + 11.0).yz * MAR_RIPPLE_STRENGTH * 0.5 * near;
 #endif
   // rain ripple rings (TASK-172): off (no math) unless it rains
   float rainRing = 0.0;
@@ -445,74 +452,85 @@ void main() {
   float px = max(fwidth(d), 1e-3);          // u per pixel across the shore
   // sheltered harbour water (ring channel 0, harbourCalmMask): a thin still line, no bands
   float calm = 1.0 - smoothstep(0.1, 0.9, sdfRing.y);
-  float farFoam = smoothstep(0.3, 1.0, px);  // 0 near, 1 at map scale
-  float lap = marLap(t) * uMotionScale + (1.0 - uMotionScale) * 0.5;
-  float lo = MAR_LAP_ADVANCE * (1.0 - lap) * (1.0 - farFoam) * (1.0 - calm * MAR_CALM_FOAM);
-  float brk = marNoise(xz * 0.9 + vec2(t * 0.11, -t * 0.07));
-  float w = mix(MAR_FOAM_MIN, MAR_FOAM_MAX, brk) * (1.0 - calm * MAR_CALM_FOAM);
-  float hi = max(lo + w, MAR_LINE_PX * px);
-  float lower = lo < px ? 1.0 : smoothstep(lo - px, lo + 0.5 * px, d);
-  float foam = lower * (1.0 - smoothstep(hi - 0.5 * px, hi + px, d));
-  foam *= mix(smoothstep(0.12, 0.3, brk), 1.0, farFoam);
+  // outside shoreReach every shore foam below has weight 0
+  float shoreReach = max(MAR_FBAND_FADE1, MAR_F2_GAP + MAR_F2_ADVANCE + MAR_F2_W1) + (MAR_LINE_PX + 1.0) * px;
+  vec3 tr = texture2D(uTrailTex, (xz - uTrailMap.xy) * uTrailMap.z).rgb;
+  float trSoft = max(fwidth(tr.r), 0.015);
+  float foam = 0.0;
+  float brk = d < shoreReach || tr.b > 0.0 ? marNoise(xz * 0.9 + vec2(t * 0.11, -t * 0.07)) : 0.0;
+  if (d < shoreReach) {
+    float farFoam = smoothstep(0.3, 1.0, px);  // 0 near, 1 at map scale
+    float lap = marLap(t) * uMotionScale + (1.0 - uMotionScale) * 0.5;
+    float lo = MAR_LAP_ADVANCE * (1.0 - lap) * (1.0 - farFoam) * (1.0 - calm * MAR_CALM_FOAM);
+    float w = mix(MAR_FOAM_MIN, MAR_FOAM_MAX, brk) * (1.0 - calm * MAR_CALM_FOAM);
+    float hi = max(lo + w, MAR_LINE_PX * px);
+    float lower = lo < px ? 1.0 : smoothstep(lo - px, lo + 0.5 * px, d);
+    foam = lower * (1.0 - smoothstep(hi - 0.5 * px, hi + px, d));
+    foam *= mix(smoothstep(0.12, 0.3, brk), 1.0, farFoam);
 
-  // second foam band (TASK-596): a thinner broken ring outside the contact line, trailing its lap;
-  // none in calm berths, gone before it would alias (T1 / T0)
-  float f2Fade = (1.0 - smoothstep(MAR_F2_PX0, MAR_F2_PX1, px)) * (1.0 - calm);
-  float lap2 = marLap(t - MAR_F2_LAG) * uMotionScale + (1.0 - uMotionScale) * 0.5;
-  float lo2 = MAR_F2_GAP + MAR_F2_ADVANCE * (1.0 - lap2);
-  float n2 = marNoise(xz * MAR_F2_NOISE + vec2(-t * 0.06, t * 0.09) * uMotionScale + 23.0);
-  float hi2 = lo2 + mix(MAR_F2_W0, MAR_F2_W1, n2);
-  if (f2Fade > 0.0) {
-    float band2 = smoothstep(lo2 - px, lo2 + 0.5 * px, d) * (1.0 - smoothstep(hi2 - 0.5 * px, hi2 + px, d));
-    band2 *= smoothstep(MAR_F2_BRK0, MAR_F2_BRK1, n2);
-    foam = max(foam, band2 * f2Fade * MAR_F2_GAIN);
+    // second foam band (TASK-596): a thinner broken ring outside the contact line, trailing its lap;
+    // none in calm berths, gone before it would alias (T1 / T0)
+    float f2Fade = (1.0 - smoothstep(MAR_F2_PX0, MAR_F2_PX1, px)) * (1.0 - calm);
+    float lap2 = marLap(t - MAR_F2_LAG) * uMotionScale + (1.0 - uMotionScale) * 0.5;
+    float lo2 = MAR_F2_GAP + MAR_F2_ADVANCE * (1.0 - lap2);
+    float n2 = marNoise(xz * MAR_F2_NOISE + vec2(-t * 0.06, t * 0.09) * uMotionScale + 23.0);
+    float hi2 = lo2 + mix(MAR_F2_W0, MAR_F2_W1, n2);
+    if (f2Fade > 0.0) {
+      float band2 = smoothstep(lo2 - px, lo2 + 0.5 * px, d) * (1.0 - smoothstep(hi2 - 0.5 * px, hi2 + px, d));
+      band2 *= smoothstep(MAR_F2_BRK0, MAR_F2_BRK1, n2);
+      foam = max(foam, band2 * f2Fade * MAR_F2_GAIN);
+    }
+
+    // travelling bands toward the shore (start past the second band, so the two rings stay clear)
+    float bandStart = mix(hi, hi2 + 0.4, f2Fade);
+    float bandWave = sin(d * MAR_FBAND_K + t * MAR_FBAND_W);
+    float bands = smoothstep(MAR_FBAND_TH, 1.0, bandWave);
+    bands *= smoothstep(bandStart, bandStart + 1.0, d) * (1.0 - smoothstep(MAR_FBAND_FADE0, MAR_FBAND_FADE1, d));
+    bands *= smoothstep(0.35, 0.6, marNoise(xz * 0.45 + vec2(-t * 0.05, t * 0.08)));
+    bands *= 1.0 - smoothstep(0.25, 0.7, px);
+    bands *= 1.0 - calm;
+    foam = max(foam, bands);
   }
 
-  // travelling bands toward the shore (start past the second band, so the two rings stay clear)
-  float bandStart = mix(hi, hi2 + 0.4, f2Fade);
-  float bandWave = sin(d * MAR_FBAND_K + t * MAR_FBAND_W);
-  float bands = smoothstep(MAR_FBAND_TH, 1.0, bandWave);
-  bands *= smoothstep(bandStart, bandStart + 1.0, d) * (1.0 - smoothstep(MAR_FBAND_FADE0, MAR_FBAND_FADE1, d));
-  bands *= smoothstep(0.35, 0.6, marNoise(xz * 0.45 + vec2(-t * 0.05, t * 0.08)));
-  bands *= 1.0 - smoothstep(0.25, 0.7, px);
-  bands *= 1.0 - calm;
-  foam = max(foam, bands);
-
   // crest dots riding the primary swell in the shallow band
-  float crest = smoothstep(0.45, 0.9, marSwellY(xz, t, uWind.xy, 1.0, uSwell.y));
-  vec2 cp = (xz - uWind.xy * t * MAR_DOT_DRIFT * uMotionScale) * MAR_DOT_DENSITY;
-  vec2 ci = floor(cp);
-  vec2 off = vec2(marHash12(ci + 3.1), marHash12(ci + 7.7)) * 0.6 + 0.2;
-  float cpx = max(fwidth(cp.x), 1e-3);
-  float dotM = step(1.0 - MAR_DOT_FRACTION, marHash12(ci + 17.0));
-  float dots = dotM * (1.0 - smoothstep(MAR_DOT_RADIUS - cpx, MAR_DOT_RADIUS + cpx, length(fract(cp) - off)));
-  dots *= crest * (1.0 - s2) * smoothstep(MAR_LAGOON_MAX, MAR_LAGOON_MAX + 2.0, d);
-  dots *= 1.0 - smoothstep(0.08, 0.3, cpx);
-  foam = max(foam, dots);
+  float cpx = max(fwidth((xz.x - uWind.x * t * MAR_DOT_DRIFT * uMotionScale) * MAR_DOT_DENSITY), 1e-3);
+  if (s2 < 1.0) {
+    float crest = smoothstep(0.45, 0.9, marSwellY(xz, t, uWind.xy, 1.0, uSwell.y));
+    vec2 cp = (xz - uWind.xy * t * MAR_DOT_DRIFT * uMotionScale) * MAR_DOT_DENSITY;
+    vec2 ci = floor(cp);
+    vec2 off = vec2(marHash12(ci + 3.1), marHash12(ci + 7.7)) * 0.6 + 0.2;
+    float dotM = step(1.0 - MAR_DOT_FRACTION, marHash12(ci + 17.0));
+    float dots = dotM * (1.0 - smoothstep(MAR_DOT_RADIUS - cpx, MAR_DOT_RADIUS + cpx, length(fract(cp) - off)));
+    dots *= crest * (1.0 - s2) * smoothstep(MAR_LAGOON_MAX, MAR_LAGOON_MAX + 2.0, d);
+    dots *= 1.0 - smoothstep(0.08, 0.3, cpx);
+    foam = max(foam, dots);
+  }
 
   // reef crest foam pulse (TASK-488): slow breathing patches over the shallowest reef crests,
   // phase drifting across the reef; past the fade footprint only a faint brightening (no shimmer)
   float reefCrest = reefW * (1.0 - smoothstep(MAR_REEF_FD0, MAR_REEF_FD1, depth));
-  float reefPulse = 0.5 + 0.5 * sin(t * MAR_REEF_FW * uMotionScale + marNoise(xz * MAR_REEF_FPHASE + 5.3) * 6.2832);
-  float reefNear = 1.0 - smoothstep(MAR_REEF_FFADE0, MAR_REEF_FFADE1, fp);
-  float reefFoam = smoothstep(MAR_REEF_FTH, 1.0, reefPulse * marNoise(xz * MAR_REEF_FNOISE + vec2(t * 0.05, -t * 0.04) * uMotionScale));
-  foam = max(foam, reefCrest * reefFoam * reefNear * MAR_REEF_FGAIN);
-  col = mix(col, uFoam * light, reefCrest * reefPulse * (1.0 - reefNear) * MAR_REEF_FLIFT);
+  if (reefCrest > 0.0) {
+    float reefPulse = 0.5 + 0.5 * sin(t * MAR_REEF_FW * uMotionScale + marNoise(xz * MAR_REEF_FPHASE + 5.3) * 6.2832);
+    float reefNear = 1.0 - smoothstep(MAR_REEF_FFADE0, MAR_REEF_FFADE1, fp);
+    float reefFoam = smoothstep(MAR_REEF_FTH, 1.0, reefPulse * marNoise(xz * MAR_REEF_FNOISE + vec2(t * 0.05, -t * 0.04) * uMotionScale));
+    foam = max(foam, reefCrest * reefFoam * reefNear * MAR_REEF_FGAIN);
+    col = mix(col, uFoam * light, reefCrest * reefPulse * (1.0 - reefNear) * MAR_REEF_FLIFT);
+  }
 
   // foam trail (wakes, ripples; TASK-472 B4): R = stamp profile 1 − r²/R², G = age, B = gain.
   // The visible disc is the profile above a threshold that drops with age (fresh: F0 of the
   // stamp radius, gone: the whole stamp) → a thin line behind the boat widening into a band
   // while (1 − age)^k fades it; ≥ MINPX half width at any scale; old bands break into patches
-  vec3 tr = texture2D(uTrailTex, (xz - uTrailMap.xy) * uTrailMap.z).rgb;
-  float trSoft = max(fwidth(tr.r), 0.015);
-  float trLife = 1.0 - tr.g;
-  float trFrac = sqrt(1.0 - (1.0 - MAR_TRAIL_F0 * MAR_TRAIL_F0) * trLife);
-  trFrac = min(max(trFrac, MAR_TRAIL_MINPX * fp / MAR_TRAIL_R0), 1.0);
-  float trTh = 1.0 - trFrac * trFrac;
-  float trail = smoothstep(trTh - trSoft, trTh + trSoft, tr.r) * pow(trLife, MAR_TRAIL_FADE) * tr.b;
-  trail *= mix(1.0, smoothstep(0.2, 0.6, brk), MAR_TRAIL_BREAK * tr.g) * MAR_TRAIL_GAIN;
-  trail *= mix(1.0, smoothstep(MAR_TRAIL_NEAR0, MAR_TRAIL_NEAR1, fp), tr.g);
-  foam = max(foam, trail);
+  if (tr.b > 0.0) {
+    float trLife = 1.0 - tr.g;
+    float trFrac = sqrt(1.0 - (1.0 - MAR_TRAIL_F0 * MAR_TRAIL_F0) * trLife);
+    trFrac = min(max(trFrac, MAR_TRAIL_MINPX * fp / MAR_TRAIL_R0), 1.0);
+    float trTh = 1.0 - trFrac * trFrac;
+    float trail = smoothstep(trTh - trSoft, trTh + trSoft, tr.r) * pow(trLife, MAR_TRAIL_FADE) * tr.b;
+    trail *= mix(1.0, smoothstep(0.2, 0.6, brk), MAR_TRAIL_BREAK * tr.g) * MAR_TRAIL_GAIN;
+    trail *= mix(1.0, smoothstep(MAR_TRAIL_NEAR0, MAR_TRAIL_NEAR1, fp), tr.g);
+    foam = max(foam, trail);
+  }
   foam = clamp(foam, 0.0, 1.0);
 
   col = mix(col, uFoam * light, foam);
@@ -520,20 +538,25 @@ void main() {
   if (rainRing > 0.0) col = mix(col, uFoam * light, rainRing * MAR_RIP_BRIGHT * (1.0 - foam));
 
   // --- glints: thresholded sparkle mask × sharp sun highlight (> 1.0 → bloom)
-  vec3 jit = marNoised(xz * MAR_GLINT_JSCALE + vec2(t * 0.6, -t * 0.4) * uMotionScale);
-  vec3 ng = normalize(n + vec3(-jit.y, 0.0, -jit.z) * MAR_GLINT_JITTER * glintF);
-  vec3 H = normalize(L + V);
-  float spec = pow(max(dot(ng, H), 0.0), MAR_GLINT_EXP);
-  // sparser far away: minified noise turns into uniform pixel snow otherwise
-  float farG = 1.0 - glintF;
-  float mask = smoothstep(MAR_GLINT_TH0 + 0.22 * farG, MAR_GLINT_TH1 + 0.22 * farG,
-                          marNoise(xz * MAR_GLINT_MSCALE + vec2(-t * 0.9, t * 0.7) * uMotionScale));
-  // TASK-679: near field, a finer noise breaks each blob into sharp fragments (glitter, not flakes)
-  mask *= mix(1.0, smoothstep(MAR_GLINT_B0, MAR_GLINT_B1, marNoise(xz * MAR_GLINT_BSCALE + vec2(t * 1.3, t * 0.4) * uMotionScale + 7.3)), glintF);
-  float glint = spec * mask * MAR_GLINT_STRENGTH * (1.0 + (MAR_GLINT_GOLDEN - 1.0) * uGolden);
-  glint *= (1.0 - uNight) * dayK * (1.0 - foam);
-  // overcast veil (TASK-172): no sun to glint
-  glint *= 1.0 - uWeather.y;
+  float glint = 0.0;
+  // none at night, under foam or an overcast veil (TASK-172)
+  float glintK = (1.0 - uNight) * dayK * (1.0 - foam) * (1.0 - uWeather.y);
+  if (glintK > 0.0) {
+    vec3 jit = glintF > 0.0 ? marNoised(xz * MAR_GLINT_JSCALE + vec2(t * 0.6, -t * 0.4) * uMotionScale) : vec3(0.0);
+    vec3 ng = normalize(n + vec3(-jit.y, 0.0, -jit.z) * MAR_GLINT_JITTER * glintF);
+    vec3 H = normalize(L + V);
+    float spec = pow(max(dot(ng, H), 0.0), MAR_GLINT_EXP);
+    // off the sun's lobe (under the half-float step of the frame) there is nothing to break up
+    if (spec > 1e-6) {
+      // sparser far away: minified noise turns into uniform pixel snow otherwise
+      float farG = 1.0 - glintF;
+      float mask = smoothstep(MAR_GLINT_TH0 + 0.22 * farG, MAR_GLINT_TH1 + 0.22 * farG,
+                              marNoise(xz * MAR_GLINT_MSCALE + vec2(-t * 0.9, t * 0.7) * uMotionScale));
+      // TASK-679: near field, a finer noise breaks each blob into sharp fragments (glitter, not flakes)
+      if (glintF > 0.0) mask *= mix(1.0, smoothstep(MAR_GLINT_B0, MAR_GLINT_B1, marNoise(xz * MAR_GLINT_BSCALE + vec2(t * 1.3, t * 0.4) * uMotionScale + 7.3)), glintF);
+      glint = spec * mask * MAR_GLINT_STRENGTH * (1.0 + (MAR_GLINT_GOLDEN - 1.0) * uGolden) * glintK;
+    }
+  }
 
   // --- glitter paths (D6/D7): narrow twinkling streaks toward the moon / the low sun
   // damped swell normal + a little ripple: a straight streak whose edge wobbles, no scribbles

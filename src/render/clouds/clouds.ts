@@ -17,9 +17,12 @@ import {
   cloudLayers,
   coverThresholds,
   edgeFade,
+  cellBlobs,
+  cloudTable,
   fieldForSeed,
   windOffset,
   type CloudFieldParams,
+  type CloudFrame,
 } from './cloud-field.ts';
 import { buildCloudGeometry, buildStratusGeometry, buildWispGeometry } from './cloud-geometry.ts';
 import { CLOUD_FRAG, CLOUD_VERT } from './cloud.glsl.ts';
@@ -108,6 +111,11 @@ export function createClouds(world: WorldData, quality: Quality, scope: Scope): 
   const field = fieldForSeed(world.seed, cx, cz);
   const tile = field.cellSize * field.cells;
   SHARED.uCloudSeed.value.set(field.salt, field.threshold, field.cellSize, field.cells);
+
+  /** The field under the current weather cover, and this frame's shadow projection. */
+  const shown: CloudFieldParams = { ...field, partialThreshold: 0, partialScale: 0 };
+  const shadowFrame: CloudFrame = { ox: 0, oz: 0, sunX: 0, sunZ: 0, coverage: 0 };
+  const fieldCells = cellBlobs(field);
 
   const group = new THREE.Group();
   group.name = 'clouds';
@@ -390,14 +398,11 @@ export function createClouds(world: WorldData, quality: Quality, scope: Scope): 
       mesh.instanceMatrix.needsUpdate = true;
     }
     group.visible = true;
-    // cover thresholds for the shadow (SHARED.uCloudSeed.y = full, uCloudCover = partial)
-    if (cover > seedCount) {
-      SHARED.uCloudSeed.value.y = thresholds[full];
-      SHARED.uCloudCover.value.set(thresholds[Math.min(full + 1, total)], part);
-    } else {
-      SHARED.uCloudSeed.value.y = field.threshold;
-      SHARED.uCloudCover.value.set(0, 0);
-    }
+    // cover thresholds for the shadow: full cells, then the one fading in
+    const more = cover > seedCount;
+    shown.threshold = more ? thresholds[full] : field.threshold;
+    shown.partialThreshold = more ? thresholds[Math.min(full + 1, total)] : 0;
+    shown.partialScale = more ? part : 0;
     if (weather && (weather.cloudGrey > 0 || weather.cloudDim !== 1))
       tint.value.set(weather.cloudGrey, weather.cloudDim);
     else tint.value.set(0, 1);
@@ -411,10 +416,16 @@ export function createClouds(world: WorldData, quality: Quality, scope: Scope): 
       field.centreX,
       field.centreZ,
     );
+    shadowFrame.ox = _off.x;
+    shadowFrame.oz = _off.z;
+    shadowFrame.sunX = -env.sunDir.x / sy;
+    shadowFrame.sunZ = -env.sunDir.z / sy;
+    shadowFrame.coverage = CLOUDS.shadowOn[quality] ? wScale : 0;
+    cloudTable(shown, fieldCells, shadowFrame, SHARED.uCloudCover.value);
     SHARED.uCloudShadow.value.set(
       _off.x,
       _off.z,
-      CLOUDS.shadowOn[quality] ? wScale : 0,
+      shadowFrame.coverage,
       (1 - CLOUDS.shadowMul) * day * (weather ? weather.cloudShadow : 1),
     );
   };

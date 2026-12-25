@@ -20,7 +20,7 @@ import {
 
 /**
  * Sky dome + fog (ARCHITECTURE §3 "Sky & lights", ART_BIBLE §3). A camera-
- * following BackSide sphere drawn first (no depth), gradient fog → horizon →
+ * following BackSide sphere drawn after the opaque scene, on the far plane; gradient fog → horizon →
  * zenith, a blooming sun disc by day, a moon disc and hashed stars at night,
  * the Comet Night comet and seeded shooting stars (TASK-472 G2), the culture constellations
  * (TASK-491 W:G4, placed from the world's island layout).
@@ -128,7 +128,7 @@ export interface BeamLand {
 }
 
 /**
- * The dome program's material. `mode` 'sky' = the dome (opaque list, drawn first, no depth),
+ * The dome program's material. `mode` 'sky' = the dome (opaque list, drawn last, on the far plane),
  * 'beam' = the lighthouse beam (additive, depth-tested, transparent list). Both have identical
  * shader source and program-key flags (BackSide; CustomBlending ONE/ZERO for the sky so neither
  * is "opaque") → three compiles ONE program for both. Every uniform is supplied by both
@@ -154,7 +154,6 @@ export function createSkyProgramMaterial(
     defines: programQuality === 'high' ? { MAR_SKY_HQ: '' } : {},
     side: THREE.BackSide,
     depthWrite: false,
-    depthTest: isBeam,
     transparent: isBeam,
     blending: isBeam ? THREE.AdditiveBlending : THREE.CustomBlending,
     blendSrc: THREE.OneFactor,
@@ -398,7 +397,9 @@ export function createSky(
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'sky';
   mesh.frustumCulled = false;
-  mesh.renderOrder = -1000;
+  // behind everything opaque: a blended material hides nothing from the GPU, so a dome drawn first
+  // was shaded over the whole frame, also where the island covers it (TASK-707)
+  mesh.renderOrder = 1000;
   mesh.matrixAutoUpdate = true;
   const u = mat.uniforms;
 
