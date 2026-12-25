@@ -145,12 +145,18 @@ export function createFleetBeacons(
         );
         const swell = 1 + BOT_GATE.gem.scale * pulse * ms;
         const pips = b.pips;
+        // both marks keep their size at `refDist` when seen from farther away
+        const far = _v.copy(cam).sub(_p).length() / T.refDist;
+        const grow = Math.min(Math.max(far, 1), T.maxGrow);
         if (!b.terminal) {
           const yaw = workers.pyaw[i] + wrapAngle(workers.yaw[i] - workers.pyaw[i]) * a;
           _e.set(0, yaw + (t * M.spin + ph * Math.PI * 2) * ms, 0, 'YZX');
           _q.setFromEuler(_e);
-          _s.setScalar(sc * swell);
-          _m.compose(_p, _q, _s);
+          // the gem is built above the head: it grows from there, not from the feet
+          _v.copy(_p);
+          _v.y -= BEACON_HEAD_TOP * sc * (grow - 1);
+          _s.setScalar(sc * grow * swell);
+          _m.compose(_v, _q, _s);
           push(0, b.island, pulse, ask);
           if (!pips) continue;
         }
@@ -160,7 +166,6 @@ export function createFleetBeacons(
         const dy = cam.y - _p.y;
         const dz = cam.z - _p.z;
         const flat = Math.hypot(dx, dz);
-        const grow = Math.min(Math.max(Math.hypot(flat, dy) / T.refDist, 1), T.maxGrow);
         const size = sc * grow * (b.subagent ? T.subScale : 1);
         const yaw = Math.atan2(-dz, dx);
         _e.set(0, yaw, Math.atan2(dy, flat), 'YZX');

@@ -180,7 +180,7 @@ export const TERMINAL_MARK = {
   window: '#34324F',
   /** Glyph per state (`MARK_STATE`). */
   ink: ['#FFF8EC', '#FFC23D', '#BDB8D6', '#8BE39B', '#FF9A8A'],
-  /** Screen-size floor: beyond `refDist` u the mark grows with the distance, at most `maxGrow` x. */
+  /** Screen-size floor (the panel gem too): beyond `refDist` u the mark grows with the distance, at most `maxGrow` x. */
   refDist: 55,
   maxGrow: 2.2,
   /** A subagent's mark (x the main thread's). */
@@ -188,7 +188,7 @@ export const TERMINAL_MARK = {
   /** Share of amber in the rim of a window that waits for the user: from .. to over the pulse. */
   askMix: [0.8, 1] as const,
   /** Sessions of an island without a bot: small windows hanging by the holder's mark. */
-  pip: { max: 5, scale: 0.36, gap: 0.3, drop: 0.5 },
+  pip: { max: 5, scale: 0.46, gap: 0.3, drop: 0.56 },
 } as const;
 
 /** Glyph of the terminal mark: at work, asks the user, turn ended, finished, failed or stopped. */
