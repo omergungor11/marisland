@@ -216,4 +216,27 @@ describe('the terminal mark', () => {
     expect(ms).toBeLessThan(perfLimit(0.5));
     scope.dispose();
   });
+
+  it('[perf] binds 40 sessions: per store event and per idle step', () => {
+    const r = rig();
+    r.put(
+      ...Array.from({ length: 40 }, (_, k) =>
+        term(`s${k}`, k % 3 ? 'running' : 'waiting', k > 9 ? { parentId: `s${k % 10}` } : {}),
+      ),
+    );
+    r.fb.update(1);
+    const time = (times: number, f: () => void): number => {
+      // eslint-disable-next-line no-restricted-properties
+      const t0 = performance.now();
+      for (let k = 0; k < times; k++) f();
+      // eslint-disable-next-line no-restricted-properties
+      return (performance.now() - t0) / times;
+    };
+    const event = time(500, () => (r.emit(), r.fb.update(2)));
+    const idle = time(5000, () => r.fb.update(3));
+    process.stdout.write(
+      `fleet-bots, 40 sessions: ${event.toFixed(4)} ms/event, ${idle.toFixed(5)} ms/idle step\n`,
+    );
+    expect(event).toBeLessThan(perfLimit(2));
+  });
 });
