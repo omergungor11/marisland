@@ -486,7 +486,7 @@ export function reportMarkdown(r: Report): string {
     const who = [r.spec.island ? '' : scopeName(x.island), x.terminal ? R.terminal : '']
       .filter(Boolean)
       .join(', ');
-    return `- ${who ? `[${who}] `.replace('[', '\\[').replace(']', '\\]') : ''}${mdText(x.title)} · ${mdText(workText(x.ms))}${extra}`;
+    return `- ${who ? `\\[${who}\\] ` : ''}${mdText(x.title)} · ${mdText(workText(x.ms))}${extra}`;
   };
   const list = (
     head: string,
