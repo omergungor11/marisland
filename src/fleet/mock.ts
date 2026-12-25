@@ -411,7 +411,8 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
   for (const drawn of snap.sessions) {
     // M43: a few sessions work on a mock project (by id: no draws)
     const project = MP.sessions[drawn.id];
-    const s = project ? { ...drawn, project } : drawn;
+    const summary = drawn.status === 'done' ? M.summaries[drawn.island] : undefined;
+    const s = { ...drawn, ...(project ? { project } : {}), ...(summary ? { summary } : {}) };
     const h = mockHistory(o.seed, s);
     lines.set(s.id, h);
     state.set(s.id, h.length ? { ...s, lastSeq: h.length - 1 } : s);
@@ -440,7 +441,12 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
   const reported = new Set<string>();
   emit({
     type: 'snapshot',
-    bridge: { version: 0, root: 'mock', startedAt: o.now },
+    bridge: {
+      version: 0,
+      root: 'mock',
+      startedAt: o.now,
+      terminal: { windowHours: 24, maxSessions: 40 },
+    },
     sessions: [...state.values()],
     requests: [...snap.requests, ...chain.requests, ...cast.requests],
     gates: [...gates.values()],

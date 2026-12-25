@@ -211,6 +211,16 @@ export const FLEET_MOCK = {
   startedAgoS: [180, 21_600] as const,
   /** Finished sessions ran this long (s). */
   ranS: [120, 3600] as const,
+  /** Summary line of a finished session, per island (TASK-732, the reports tab). */
+  summaries: {
+    hq: 'Haftalık plan güncellendi, iki iş adalara dağıtıldı.',
+    coding: 'Hata giderildi, testler yeşil.',
+    marketing: 'Üç gönderi taslağı hazır, görseller Design’da.',
+    qa: '14 kare puanlandı, iki uyarı not edildi.',
+    design: 'İki prop varyantı hazır, üçgen bütçesi içinde.',
+    devops: 'Deploy akışı düzeltildi, CI süresi kısaldı.',
+    research: 'Üç kaynak karşılaştırıldı, öneri rapora yazıldı.',
+  } satisfies Record<ThemeId, string>,
   /** Line feed interval (s). */
   feedEveryS: [2, 4] as const,
   /** Status weights of the non-first sessions (the first of each island runs). */

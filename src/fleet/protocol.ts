@@ -68,6 +68,8 @@ export interface FleetSession {
   model?: string;
   /** Last meaningful line (assistant text or tool name), for the collapsed row. */
   lastLine?: string;
+  /** TASK-732: first line of the last successful run's `## Özet` (bridge sessions only). */
+  summary?: string;
   /** Status detail for `error` / `stopped` (exit code, bridge restarted…). */
   reason?: string;
   /** Highest line `seq` the bridge holds for this session (M41: a reconnecting client tails from `linesOf(id).length`). */
@@ -197,6 +199,11 @@ export interface BridgeInfo {
   /** Repo root the bridge serves from. */
   root: string;
   startedAt: number;
+  /**
+   * TASK-732: what the terminal list covers, so a report can say what it misses. null: terminal
+   * sessions are off; unset: an older bridge.
+   */
+  terminal?: { windowHours: number; maxSessions: number } | null;
 }
 
 export type FleetEvent =

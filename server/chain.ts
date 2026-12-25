@@ -85,6 +85,20 @@ export function summaryOf(finalText: string): { text: string; explicit: boolean 
   return { text: finalText.trim().slice(0, SUMMARY_FALLBACK), explicit: false };
 }
 
+/** TASK-732: the one line a report shows for a finished run: its `## Özet`, else the first text. */
+export function summaryLine(finalText: string, max = 160): string | undefined {
+  for (const raw of summaryOf(finalText).text.split('\n')) {
+    if (/^\s*(#|```|\|)/.test(raw)) continue;
+    const line = raw
+      .replace(/^\s*(?:[-*+>]|\d+\.)\s+/, '')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\*\*|__|`/g, '')
+      .trim();
+    if (line) return line.length <= max ? line : `${line.slice(0, max - 1).trimEnd()}…`;
+  }
+  return undefined;
+}
+
 const cap1 = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function childPrompt(o: {
