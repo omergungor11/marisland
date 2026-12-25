@@ -2,6 +2,20 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-207: Terminal sessions are published read-only from an allowlist; the bridge answers local pages only (TASK-730) — 2026-12-25
+
+**Context.** The user works in the terminal, so the panel was empty. Claude Code transcripts under `~/.claude/projects` show that work, but they also hold
+conversations, file contents and account fields. The review also found an older hole: the bridge listened on every interface with CORS `*` and no WebSocket
+origin check, so any web page open while it ran could read the feed and hq-memory and start paid sessions.
+
+**Decision.** (1) Off by default: `FLEET_TERMINAL=1` or `fleet.config.json → terminal.enabled`. (2) `server/transcript.ts` is the only code that sees a line
+and copies single named values out; `server/terminal.ts` builds the wire session field by field. Paths, message text, tool input / output never leave; titles
+are scrubbed (a match drops the whole title) and capped at 60. Nothing is written to `~/.claude` or `fleet/runs`. (3) Terminal sessions are view-only, refused
+on the server. (4) The bridge binds to 127.0.0.1 and `server/origin.ts` requires a loopback `Origin` (if sent) and `Host`.
+
+**Limits.** The transcript format is not a public API. A finished session has no sure end marker (`cost-state`, else 30 min of silence); a permission prompt
+shows as running. The scrub is pattern based: a secret written as ordinary words passes. The public Pages demo can no longer connect to a local bridge.
+
 ## D-206: Panel v2: one desk (timeline dock + inspector) replaces the fleet card and the admin window (TASK-720) — 2026-12-25
 
 **Context.** Two separate panels (fleet card, draggable admin window) hid waiting work and covered the scene; the user chose direction B, "Harita Masası" (D-203).
