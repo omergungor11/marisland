@@ -680,7 +680,7 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 | TASK-720 | Panel v2 shell: timeline dock + inspector (D-206) | engine | L | COMPLETED | – |
 | TASK-721 | Session view in the inspector (D-209) | engine | M | COMPLETED | TASK-720 |
 | TASK-722 | "Seni bekliyor" inbox; a held Enter must not open and approve a gate (D-209) | engine | S | COMPLETED | TASK-721 |
-| TASK-723 | Cost / time counters, KB follow-ups | devops + engine | M | PENDING | TASK-721 |
+| TASK-723 | Cost / time counters, KB follow-ups | devops + engine | M | IN_PROGRESS | TASK-721 |
 | TASK-724 | Panel QA | qa | S | PENDING | TASK-722, TASK-723 |
 | TASK-730 | Terminal bridge, server side; bridge answers local pages only (D-207) | devops | M | COMPLETED | TASK-720 |
 | TASK-731 | Terminal bots, Research resident bot | life | M | IN_PROGRESS | TASK-730 |
