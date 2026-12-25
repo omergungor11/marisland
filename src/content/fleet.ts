@@ -182,10 +182,12 @@ export const TERMINAL_MARK = {
   ink: ['#FFF8EC', '#FFC23D', '#BDB8D6', '#8BE39B', '#FF9A8A'],
   /** Screen-size floor: beyond `refDist` u the mark grows with the distance, at most `maxGrow` x. */
   refDist: 55,
-  maxGrow: 1.9,
+  maxGrow: 2.2,
   /** A subagent's mark (x the main thread's). */
   subScale: 0.74,
   /** Sessions of an island without a bot: small windows hanging by the holder's mark. */
+  /** Share of amber in the rim of a window that waits for the user: from .. to over the pulse. */
+  askMix: [0.8, 1] as const,
   pip: { max: 5, scale: 0.36, gap: 0.3, drop: 0.5 },
 } as const;
 

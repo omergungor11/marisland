@@ -110,7 +110,11 @@ export function createFleetBeacons(
     mesh.setMatrixAt(n, _m);
     seeds.array[n] = seed;
     _c.copy(accents[island]);
-    if (attention) _c.lerp(_amber, BOT_GATE.gem.mix * (0.35 + 0.65 * pulse));
+    if (attention) {
+      // the window turns amber outright (a half mix with the blue accents reads grey)
+      const [lo, hi] = T.askMix;
+      _c.lerp(_amber, seed ? lo + (hi - lo) * pulse : BOT_GATE.gem.mix * (0.35 + 0.65 * pulse));
+    }
     mesh.setColorAt(n, _c);
     n++;
   };

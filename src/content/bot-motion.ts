@@ -145,7 +145,7 @@ export const BOT_LINEUP = {
     eyes: { cols: 5, rows: 1, gapX: 1.5, gapZ: 1, hatless: true, jitter: 0 },
     pair: { cols: 3, rows: 1, gapX: 4.4, gapZ: 1, hatless: true, jitter: 0 },
     muster: { cols: 5, rows: 3, gapX: 2.1, gapZ: 2.2, hatless: false, jitter: 0.4 },
-    terminal: { cols: 5, rows: 1, gapX: 2.6, gapZ: 1, hatless: false, jitter: 0 },
+    terminal: { cols: 5, rows: 1, gapX: 2.1, gapZ: 1, hatless: false, jitter: 0 },
   },
   /**
    * `terminal` mode (TASK-731): eye state (index into BOT_EYES) and window glyph (`MARK_STATE`) per
