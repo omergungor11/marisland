@@ -2763,6 +2763,31 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     fleetList: 'fleet',
     sets: ['dev'],
   },
+  // ---- TASK-732: Raporlar → Özet — today's fleet, the week, one island, an empty day, a phone
+  ...(
+    [
+      ['F-rep-day', 'Report · today, fleet', '@day', 1280, 720],
+      ['F-rep-week', 'Report · week, fleet', '@week', 1920, 1080],
+      ['F-rep-island', 'Report · today, Coding', '@day,0,coding', 960, 540],
+      ['F-rep-empty', 'Report · day without sessions', '@day,3', 1280, 720],
+      ['F-rep-phone', 'Report · phone', '@day', 390, 844],
+    ] as const
+  ).map(([id, title, spec, width, height]): ShotPreset => ({
+    id,
+    title,
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    ...(height >= 720 && width > 600 ? { quality: 'medium' as const } : {}),
+    width,
+    height,
+    hud: true,
+    fleet: 'mock',
+    panel: 'admin',
+    admin: `raporlar:${spec}`,
+    sets: ['dev'],
+  })),
   // ---- TASK-721: session view — a terminal session that asks, one at work with its subagents (read-only),
   // a finished session, and the sheet on a phone
   ...(

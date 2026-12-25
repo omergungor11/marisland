@@ -1,6 +1,7 @@
-import { ADMIN, FLEET_TERM } from '../content/fleet.ts';
+import { ADMIN } from '../content/fleet.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetSession } from '../fleet/protocol.ts';
+import { costText, turnsText, workText } from '../fleet/report.ts';
 import { formatDuration } from '../fleet/rows.ts';
 import { fleetStats, longRunning, type PeriodTotals, type Totals } from '../fleet/stats.ts';
 import { THEME_IDS } from '../world/types.ts';
@@ -21,11 +22,6 @@ export interface StatsStrip {
 const ST = ADMIN.stats;
 const LONG = { runMs: ST.longRunMs, openMs: ST.longOpenMs };
 type Period = keyof PeriodTotals;
-
-const dur = (ms: number): string => {
-  if (ms < 60_000) return ST.short;
-  return ms < 3_600_000 ? ST.minutes(Math.floor(ms / 60_000)) : ST.hours(ms / 3_600_000);
-};
 
 export function createStatsStrip(o: BoardContext): StatsStrip {
   const el = document.createElement('section');
@@ -59,20 +55,16 @@ export function createStatsStrip(o: BoardContext): StatsStrip {
   let longId = '';
   let key = '';
 
-  const cost = (t: Totals): string => {
-    if (t.costUsd === null)
-      return `<td title="${esc(ST.costUnknownHint)}">${esc(t.sessions ? ST.none : FLEET_TERM.cost(0))}</td>`;
-    const partial = t.costUnknown + t.terminal > 0;
-    return `<td>${esc(`${partial ? ST.atLeast : ''}${FLEET_TERM.cost(t.costUsd)}`)}</td>`;
-  };
+  const cost = (t: Totals): string =>
+    `<td${t.costUsd === null ? ` title="${esc(ST.costUnknownHint)}"` : ''}>${esc(costText(t))}</td>`;
   const cells = (t: Totals): string => {
     const longest = t.longest
-      ? `<button class="mar-alink" type="button" data-sid="${esc(t.longest.id)}" title="${esc(o.store.sessions.get(t.longest.id)?.title ?? '')}">${esc(dur(t.longest.ms))}</button>`
+      ? `<button class="mar-alink" type="button" data-sid="${esc(t.longest.id)}" title="${esc(o.store.sessions.get(t.longest.id)?.title ?? '')}">${esc(workText(t.longest.ms))}</button>`
       : esc(ST.none);
     return [
       cost(t),
-      `<td>${esc(t.sessions ? dur(t.workMs) : ST.none)}</td>`,
-      `<td>${esc(`${t.turnsAtLeast ? ST.atLeast : ''}${t.turns}`)}</td>`,
+      `<td>${esc(t.sessions ? workText(t.workMs) : ST.none)}</td>`,
+      `<td>${esc(turnsText(t))}</td>`,
       `<td${t.children ? ` title="${esc(ST.childHint(t.children))}"` : ''}>${t.sessions}</td>`,
       `<td>${longest}</td>`,
     ].join('');

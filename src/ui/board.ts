@@ -1,15 +1,18 @@
 import { ADMIN as A, type AdminTab } from '../content/fleet.ts';
+import { REPORT as R } from '../content/report.ts';
 import { adminSpec } from '../core/params.ts';
 import type { BoardContext } from './board-context.ts';
 import { createKbView, type KbTab } from './board-kb.ts';
 import { createProjectsTab } from './board-projects.ts';
+import { createReportView } from './board-report.ts';
 import { createSessionsTab } from './board-sessions.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
  * Wide mode of the inspector (TASK-720; the "Admin" window of M43 before): the tab bar with the
- * search field, and Projeler / Session'lar / Hafıza / Bilgi / Raporlar under it. A tab that
- * TASK-732 or 734 adds is one more module next to these.
+ * search field, and Projeler / Session'lar / Hafıza / Bilgi / Raporlar under it. Raporlar holds two
+ * views (TASK-732): "Özet", the computed report, and "Dosyalar", the report files of the knowledge
+ * base. A tab that TASK-734 adds is one more module next to these.
  */
 export interface Board {
   el: HTMLElement;
@@ -35,6 +38,12 @@ export function createBoard(o: BoardContext): Board {
             `<button type="button" role="tab" data-tab="${id}" aria-selected="false">${esc(label)}${id === 'sessionlar' ? '<em class="mar-admin-tabn"></em>' : ''}</button>`,
         )
         .join('')}</div>
+      <div class="mar-rep-views" role="group" aria-label="${esc(R.viewsLabel)}" hidden>${R.views
+        .map(
+          ([id, label]) =>
+            `<button class="mar-asf" type="button" data-view="${id}" aria-pressed="false">${esc(label)}</button>`,
+        )
+        .join('')}</div>
       <input class="mar-admin-search" type="search" spellcheck="false" autocomplete="off">
     </div>
     <div class="mar-admin-body"></div>`;
@@ -43,20 +52,31 @@ export function createBoard(o: BoardContext): Board {
   const tabCount = q<HTMLElement>('.mar-admin-tabn');
   const search = q<HTMLInputElement>('.mar-admin-search');
   const body = q<HTMLElement>('.mar-admin-body');
+  const viewsEl = q<HTMLElement>('.mar-rep-views');
 
   let tab: AdminTab = 'projeler';
   let kbQuery = '';
+  /** The view of the Raporlar tab. */
+  let view: (typeof R.views)[number][0] = 'ozet';
+  const summary = (): boolean => tab === 'raporlar' && view === 'ozet';
+  const kbShown = (): boolean => isKb(tab) && !summary();
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   const projects = createProjectsTab(o);
   const sessions = createSessionsTab(o, projects.projects, () => syncSearch());
   const kb = createKbView(o, {
-    tab: () => (isKb(tab) ? tab : null),
-    setTab: (t) => (tab = t),
+    tab: () => (kbShown() ? (tab as KbTab) : null),
+    setTab: (t) => {
+      // a report file opened (search hit, link): the files view shows it
+      if (t === 'raporlar') view = 'dosyalar';
+      tab = t;
+    },
     render: () => render(),
   });
+  const report = createReportView(o, projects.projects);
   kb.el.hidden = true;
-  body.append(projects.el, sessions.el, kb.el);
+  report.el.hidden = true;
+  body.append(projects.el, sessions.el, kb.el, report.el);
 
   const renderCount = (): void => {
     const text = ` · ${sessions.count()}`;
@@ -68,11 +88,16 @@ export function createBoard(o: BoardContext): Board {
     projects.el.hidden = tab !== 'projeler';
     sessions.el.hidden = tab !== 'sessionlar';
     const fresh = kb.el.hidden === true;
-    kb.el.hidden = !isKb(tab);
+    kb.el.hidden = !kbShown();
+    report.el.hidden = !summary();
+    viewsEl.hidden = tab !== 'raporlar';
+    for (const b of viewsEl.querySelectorAll<HTMLButtonElement>('[data-view]'))
+      b.setAttribute('aria-pressed', String(b.dataset.view === view));
     renderCount();
     if (tab === 'projeler') projects.render();
     else if (tab === 'sessionlar') sessions.render();
-    else kb.render(tab, fresh);
+    else if (summary()) report.render();
+    else kb.render(tab as KbTab, fresh);
   }
   /** The search field shows the active tab's text: the sessions query or the KB search. */
   function syncSearch(): void {
@@ -108,10 +133,20 @@ export function createBoard(o: BoardContext): Board {
     searchTimer = setTimeout(() => {
       searchTimer = null;
       // a KB search from the projects shows its hits
-      if (tab === 'projeler' && kbQuery.trim().length >= A.search.minChars) tab = 'hafiza';
+      const searching = kbQuery.trim().length >= A.search.minChars;
+      if (tab === 'projeler' && searching) tab = 'hafiza';
+      if (summary() && searching) view = 'dosyalar';
       kb.search(kbQuery);
     }, A.search.debounceMs);
   };
+  const onViews = (e: MouseEvent): void => {
+    const v = (e.target as Element).closest<HTMLElement>('[data-view]')?.dataset.view;
+    if (!v || v === view) return;
+    view = v as typeof view;
+    if (view === 'dosyalar') kb.retry();
+    render();
+  };
+  viewsEl.addEventListener('click', onViews);
   tabsEl.addEventListener('click', onTabs);
   search.addEventListener('input', onSearch);
   syncSearch();
@@ -122,20 +157,27 @@ export function createBoard(o: BoardContext): Board {
       const { tab: t, arg } = adminSpec(spec);
       if (A.tabs.some(([id]) => id === t)) tab = t as AdminTab;
       if (tab === 'sessionlar') sessions.query = arg;
+      // `raporlar:<KbFile.path>` opens that file; `raporlar` and `raporlar:@…` the computed report
+      if (t === 'raporlar') {
+        view = arg && !arg.startsWith('@') ? 'dosyalar' : 'ozet';
+        if (view === 'ozet') report.show(arg);
+      }
       syncSearch();
-      if (arg && isKb(tab)) kb.openPath(arg);
+      if (arg && kbShown()) kb.openPath(arg);
       else if (o.active()) render();
       if (arg && tab === 'projeler') projects.confirmRemove(arg);
     },
     render,
     refresh() {
-      if (tab === 'projeler' || tab === 'sessionlar') render();
+      if (tab === 'projeler' || tab === 'sessionlar' || summary()) render();
       else renderCount();
     },
     settled: () => kb.settled(),
     dispose() {
       if (searchTimer) clearTimeout(searchTimer);
       tabsEl.removeEventListener('click', onTabs);
+      viewsEl.removeEventListener('click', onViews);
+      report.dispose();
       search.removeEventListener('input', onSearch);
       projects.dispose();
       sessions.dispose();
