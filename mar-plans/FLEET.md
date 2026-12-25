@@ -30,7 +30,7 @@ tarayıcı (Vite app)                      bridge (Node, pnpm bridge, :5174)    
 │ src/fleet/client.ts  │◀──────────────▶│ server/bridge.ts            │──────────────▶│ stream-json│
 │  store: sessions,    │  FleetEvent /   │  spawn, parse, persist,     │◀──────────────│  stdout    │
 │  lines, requests     │  FleetCommand   │  title, broadcast           │               └────────────┘
-│ src/ui/fleet-panel.ts│                 │  GET /api/sessions …        │   cwd = fleet/islands/<theme>/
+│ src/ui/desk.ts       │                 │  GET /api/sessions …        │   cwd = fleet/islands/<theme>/
 │ src/life/fleet-bots  │                 │  fleet/runs/*.jsonl         │
 └──────────────────────┘                 └─────────────────────────────┘
 ```
@@ -150,7 +150,7 @@ server/bridge.ts               Node bridge (ws + http, tsx)
 scripts/fleet-lint.ts          `pnpm fleet:lint`: yapı + şema + frontmatter + deny bloğu; vitest'ten de çağrılır
 src/fleet/protocol.ts          paylaşılan tipler (saf)
 src/fleet/client.ts, mock.ts   WS client + store + deterministik mock
-src/ui/fleet-panel.ts          ada paneli (M40), fleet görünümü + arama (M41)
+src/ui/desk.ts                 panel v2 (D-206): zaman çizelgesi (timeline-dock) + sağ panel (inspector)
 src/life/fleet-bots.ts         session ↔ bot bağı (M40b)
 src/content/fleet.ts           renkler, süreler, panel ölçüleri
 ```

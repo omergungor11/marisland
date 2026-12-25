@@ -677,12 +677,12 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 | TASK-716 | QA island palette, soil, tar edges | props | S | PENDING | TASK-712 |
 | TASK-717 | Terrain quad split rounds each height once (review finding 1) | orchestrator | XS | COMPLETED | TASK-702 |
 | TASK-718 | Review follow-ups: puffin distance gate, culling and waddle gap; foundry pools built one per frame; four weak tests | life | S | PENDING | TASK-702 |
-| TASK-720 | Panel v2 shell: timeline dock + inspector | engine | L | IN_PROGRESS | – |
+| TASK-720 | Panel v2 shell: timeline dock + inspector (D-206) | engine | L | COMPLETED | – |
 | TASK-721 | Session view in the inspector | engine | M | PENDING | TASK-720 |
-| TASK-722 | "Seni bekliyor" inbox | engine | S | PENDING | TASK-721 |
+| TASK-722 | "Seni bekliyor" inbox; a held Enter must not open and approve a gate | engine | S | PENDING | TASK-721 |
 | TASK-723 | Cost / time counters, KB follow-ups | devops + engine | M | PENDING | TASK-721 |
 | TASK-724 | Panel QA | qa | S | PENDING | TASK-722, TASK-723 |
-| TASK-730 | Terminal bridge, server side | devops | M | PENDING | TASK-720 |
+| TASK-730 | Terminal bridge, server side | devops | M | IN_PROGRESS | TASK-720 |
 | TASK-731 | Terminal bots, Research resident bot | life | M | PENDING | TASK-730 |
 | TASK-732 | Reports | engine + devops | M | PENDING | TASK-730 |
 | TASK-733 | Scheduled tasks | devops + engine | M | PENDING | TASK-722 |

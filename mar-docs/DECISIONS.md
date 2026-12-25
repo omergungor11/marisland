@@ -2,6 +2,20 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-206: Panel v2: one desk (timeline dock + inspector) replaces the fleet card and the admin window (TASK-720) — 2026-12-25
+
+**Context.** Two separate panels (fleet card, draggable admin window) hid waiting work and covered the scene; the user chose direction B, "Harita Masası" (D-203).
+
+**Decision.** `src/ui/desk.ts` owns both cards and the layout: `timeline-dock` (a lane per island, a bar per session, waiting first, then live, then finished;
+"+N" opens the island list) and `inspector` (waiting strip, list, session, and the wide "Admin" mode with Projeler / Session'lar / Hafıza / Bilgi / Raporlar).
+Layout and timeline maths are pure and tested (`ui/desk-layout.ts`, `fleet/timeline.ts`), numbers and labels in `content/desk.ts`. The cards render on store
+events (throttled) and a slow timer, not per frame. No snapshot yet = no dock and the HUD as before; the public page never creates the desk. Under 600 px wide
+or 480 px high the inspector is a bottom sheet. Fitted camera poses keep clear of the cards (`deskInsets`).
+
+**Dropped on purpose.** Crew strip, T3 compact strip, dragging / resizing the window and its saved box.
+
+**Open.** Not yet driven against a real bridge or with a screen reader (TASK-724).
+
 ## D-205: Coast samples show the ground beside them; soft lap, drips on steep faces only (TASK-713) — 2026-12-25
 
 **Context.** The dark humps on the breakwater and the olive band under walls were one fault: a water sample's seabed colour fills half its 2 u cell, where the
