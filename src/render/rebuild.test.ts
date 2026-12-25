@@ -4,7 +4,7 @@ import { generateWorld } from '../world/index.ts';
 import { CHUNKS_PER_SIDE, type WorldData } from '../world/types.ts';
 import { EMPTY_DIRTY } from '../world/edit-types.ts';
 import { Scope } from '../core/scope.ts';
-import { createWorldTextures, harbourCalmMask, ringScaleField } from './world-textures.ts';
+import { createWorldTextures } from './world-textures.ts';
 import { buildTerrain, type TerrainView } from './terrain/terrain.ts';
 import { createPropBatcher } from './props/batcher.ts';
 import { appendSettlementProps } from './props/settlement-props.ts';
@@ -159,16 +159,12 @@ describe('dirty-chunk rebuild (TASK-211)', () => {
     expect(Array.from((textures.height.image as { data: Uint16Array }).data)).toEqual(
       Array.from((fresh.height.image as { data: Uint16Array }).data),
     );
-    // (the channel is calmed inside a harbour basin: HQ's horseshoe, TASK-666)
-    const calm = harbourCalmMask(world);
-    const ring = ringScaleField(world).map((v, i) => v * (1 - calm[i] / 255));
+    // (the band scale, TASK-711, calmed inside a harbour basin: HQ's horseshoe, TASK-666)
+    const half = THREE.DataUtils.fromHalfFloat;
     let maxRing = 0;
-    for (let i = 0; i < ring.length; i++) {
+    for (let i = 0; i < world.shoreSdf.length; i++) {
       expect(got[i * 2]).toBe(want[i * 2]);
-      maxRing = Math.max(
-        maxRing,
-        Math.abs(THREE.DataUtils.fromHalfFloat(got[i * 2 + 1]) - ring[i]),
-      );
+      maxRing = Math.max(maxRing, Math.abs(half(got[i * 2 + 1]) - half(want[i * 2 + 1])));
     }
     expect(maxRing).toBeLessThan(0.01);
     console.info(

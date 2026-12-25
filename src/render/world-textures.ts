@@ -44,7 +44,7 @@ import {
  */
 export function ringScaleField(world: WorldData): Float32Array {
   const n = world.height.n;
-  return blurRing(ringScaleRaw(world, landMask(world)), n, n, world.height.cellSize);
+  return blurRing(ringScaleRaw(world, landMask(world)), n, n, blurRadius(world.height.cellSize));
 }
 
 /**
@@ -201,12 +201,12 @@ function rawAt(world: WorldData, owner: number, ix: number, iz: number): number 
   );
 }
 
-const blurRadius = (cell: number): number =>
-  Math.max(1, Math.round(WATER_SHADER.ringScaleBlur / cell));
+/** Box radius in cells of a blur given in u. */
+const blurCells = (u: number, cell: number): number => Math.max(1, Math.round(u / cell));
+const blurRadius = (cell: number): number => blurCells(WATER_SHADER.ringScaleBlur, cell);
 
 /** 3 × (rows, columns) box blur of a `w`×`h` field (clamped edges); returns a new array. */
-function blurRing(raw: Float32Array, w: number, h: number, cell = 2): Float32Array {
-  const r = blurRadius(cell);
+function blurRing(raw: Float32Array, w: number, h: number, r: number): Float32Array {
   const out = raw.slice();
   const tmp = new Float32Array(w * h);
   for (let pass = 0; pass < 3; pass++) {
@@ -243,6 +243,77 @@ function boxBlur(
   }
 }
 
+const sstep = (e0: number, e1: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * Band scale over the texels of `rect` (TASK-711): the ring scale, raised where the mid rings of
+ * neighbouring coasts meet so that `distance / scale` (the shader's banded distance) has no crease
+ * there (WATER_SHADER.bandSmooth). The shader needs no extra read or program for it. Reads `sdf`
+ * and `ring` within `bandPad` cells of the rect, so a local update equals a full one.
+ */
+export function bandScaleField(
+  sdf: Float32Array,
+  ring: Float32Array,
+  n: number,
+  cell: number,
+  rect: TexRect,
+): Float32Array {
+  const S = WATER_SHADER.bandSmooth;
+  const C = rectFromBounds(
+    rect.x,
+    rect.x + rect.w - 1,
+    rect.y,
+    rect.y + rect.h - 1,
+    n,
+    bandPad(cell),
+  )!;
+  const db = new Float32Array(C.w * C.h);
+  for (let y = 0; y < C.h; y++)
+    for (let x = 0; x < C.w; x++) {
+      const k = (C.y + y) * n + C.x + x;
+      db[y * C.w + x] = -clampSdf(sdf[k]) / ring[k];
+    }
+  const soft = blurRing(db, C.w, C.h, blurCells(S.blur, cell));
+  const out = new Float32Array(rect.w * rect.h);
+  for (let y = 0; y < rect.h; y++)
+    for (let x = 0; x < rect.w; x++) {
+      const c = (rect.y - C.y + y) * C.w + rect.x - C.x + x;
+      const v = db[c];
+      const r = ring[(rect.y + y) * n + rect.x + x];
+      const over = v - soft[c];
+      // convex coasts blur upward (over < 0): the ring keeps its width; and `from` is the floor, so
+      // a narrow strait never turns shallow
+      const cut = over > 0 ? ((over * over) / (over + S.knee)) * sstep(S.from, S.to, v) : 0;
+      out[y * rect.w + x] = cut > 0 ? (r * v) / Math.max(v - cut, S.from) : r;
+    }
+  return out;
+}
+
+/** How far (cells) the band scale of a texel reads the distance / ring fields. */
+const bandPad = (cell: number): number => 3 * blurCells(WATER_SHADER.bandSmooth.blur, cell);
+
+/**
+ * Reef tint mask (TASK-711): footprint × depth fade, blurred and re-edged so the straight cuts of
+ * the boat gaps read as a rounded shoal of about the same size (WATER_SHADER.reef.round).
+ */
+export function reefMask(world: WorldData): Uint8Array {
+  const { n, cellSize, data } = world.height;
+  const R = WATER_SHADER.reef;
+  const raw = new Float32Array(n * n);
+  for (let i = 0; i < n * n; i++) {
+    const w = world.reefWeight[i];
+    if (w > 0) raw[i] = (w / 255) * (1 - sstep(R.depth[0], R.depth[1], -data[i]));
+  }
+  const soft = blurRing(raw, n, n, blurCells(R.round.blur, cellSize));
+  const out = new Uint8Array(n * n);
+  for (let i = 0; i < n * n; i++)
+    out[i] = Math.round(255 * sstep(R.round.edge[0], R.round.edge[1], soft[i]));
+  return out;
+}
+
 /** CPU caches behind the ring-scale channel (kept for local updates after edits). */
 export interface RingCache {
   land: Uint8Array;
@@ -254,7 +325,7 @@ export function createRingCache(world: WorldData): RingCache {
   const n = world.height.n;
   const land = landMask(world);
   const raw = ringScaleRaw(world, land);
-  return { land, raw, ring: blurRing(raw, n, n, world.height.cellSize) };
+  return { land, raw, ring: blurRing(raw, n, n, blurRadius(world.height.cellSize)) };
 }
 
 /**
@@ -319,7 +390,7 @@ export function updateRingRegion(
   const win = new Float32Array(C.w * C.h);
   for (let y = 0; y < C.h; y++)
     win.set(cache.raw.subarray((C.y + y) * n + C.x, (C.y + y) * n + C.x + C.w), y * C.w);
-  const blurred = blurRing(win, C.w, C.h, h.cellSize);
+  const blurred = blurRing(win, C.w, C.h, blurRadius(h.cellSize));
   for (let j = B.y; j < B.y + B.h; j++)
     for (let i = B.x; i < B.x + B.w; i++)
       cache.ring[j * n + i] = blurred[(j - C.y) * C.w + (i - C.x)];
@@ -328,20 +399,20 @@ export function updateRingRegion(
 
 /**
  * GPU copies of the world grids (ARCHITECTURE §3): height as R16F, shore SDF as RG16F
- * (R = signed shore distance, G = leeward ring scale, `ringScaleField`; filterable in WebGL2
+ * (R = signed shore distance, G = band scale, `bandScaleField`; filterable in WebGL2
  * core, works under SwiftShader), zones as R8. Shared by
  * terrain (caustics/wet sand), water (depth ramp, foam) and clouds (shadow mask).
  * UV mapping: u = (x − originX) / (n − 1) / cellSize, v likewise for z.
  */
 export interface WorldTextures {
   height: THREE.DataTexture;
-  /** R = signed shore distance (u), G = leeward ring scale (water bands). */
+  /** R = signed shore distance (u), G = band scale (water bands). */
   sdf: THREE.DataTexture;
   zone: THREE.DataTexture;
   /**
-   * Reef mask (TASK-488): R8 per sample, `world.reefWeight` (how far a reef shoal / sill raised
-   * the seabed). Static: the water shader fades it by the live depth, so an edit that digs a reef
-   * out loses the tint. Optional only so older test fakes still type-check.
+   * Reef mask (TASK-488): R8 per sample, `reefMask` (how far a reef shoal / sill raised the
+   * seabed, corners rounded). Static: the water shader fades it by the live depth, so an edit
+   * that digs a reef out loses the tint. Optional only so older test fakes still type-check.
    */
   reef?: THREE.DataTexture;
   /**
@@ -414,14 +485,16 @@ export function createWorldTextures(
   const sdfF = world.shoreSdf.slice();
   let ring = createRingCache(world);
   const calm = harbourCalmMask(world);
+  const whole: TexRect = { x: 0, y: 0, w: n, h: n };
   const fill = (): void => {
     ring = createRingCache(world);
     heightF.set(world.height.data);
     sdfF.set(world.shoreSdf);
+    const band = bandScaleField(sdfF, ring.ring, n, world.height.cellSize, whole);
     for (let i = 0; i < n * n; i++) {
       heightHalf[i] = THREE.DataUtils.toHalfFloat(world.height.data[i]);
       sdfHalf[i * 2] = THREE.DataUtils.toHalfFloat(clampSdf(world.shoreSdf[i]));
-      sdfHalf[i * 2 + 1] = THREE.DataUtils.toHalfFloat(calmRing(ring.ring[i], calm[i]));
+      sdfHalf[i * 2 + 1] = THREE.DataUtils.toHalfFloat(calmRing(band[i], calm[i]));
     }
     zoneCopy.set(world.zone);
     // G5 lip texels (TASK-616): the material sees plateau-lip cliff samples as their vegetation
@@ -452,7 +525,7 @@ export function createWorldTextures(
   const sdf = mk(sdfHalf, THREE.HalfFloatType, THREE.LinearFilter, THREE.RGFormat);
   // zones as an R8 copy (the world array may be replaced or edited in place)
   const zone = mk(zoneCopy, THREE.UnsignedByteType, THREE.NearestFilter);
-  const reef = mk(world.reefWeight.slice(), THREE.UnsignedByteType, THREE.LinearFilter);
+  const reef = mk(reefMask(world), THREE.UnsignedByteType, THREE.LinearFilter);
   reef.unpackAlignment = 1;
   // albedo: sRGB8_ALPHA8 (hardware decode before filtering), island id in the linear alpha
   const albedoGrid = buildAlbedoGrid(world);
@@ -477,6 +550,7 @@ export function createWorldTextures(
   const hRect = new DirtyRect();
   const sRect = new DirtyRect();
   const zRect = new DirtyRect();
+  const bRect = new DirtyRect();
   const cRect = new DirtyRect();
   const gRect = new DirtyRect();
   return {
@@ -526,6 +600,7 @@ export function createWorldTextures(
       hRect.clear();
       sRect.clear();
       zRect.clear();
+      bRect.clear();
       cRect.clear();
       gRect.clear();
       const hb = rectFromBounds(region.minI, region.maxI, region.minJ, region.maxJ, n, 1);
@@ -548,6 +623,7 @@ export function createWorldTextures(
             if (zRect.set(zoneCopy, k, zoneTexel(world, i, j), i, j)) cRect.mark(i, j);
             if (!region.sdf || sdfF[k] === world.shoreSdf[k]) continue;
             sdfF[k] = world.shoreSdf[k];
+            bRect.mark(i, j);
             sRect.set(sdfHalf, k * 2, THREE.DataUtils.toHalfFloat(clampSdf(sdfF[k])), i, j);
             // wet sand dries with it; grass ramps by distance in from the lip (TASK-614)
             if (world.zone[k] === Zone.sandWet || world.shoreSdf[k] > 0) cRect.mark(i, j);
@@ -555,11 +631,19 @@ export function createWorldTextures(
         if (region.sdf) {
           const rr = updateRingRegion(world, ring, sb.x, sb.x + sb.w - 1, sb.y, sb.y + sb.h - 1);
           if (rr) {
-            const rc = ring;
-            for (let j = rr.y; j < rr.y + rr.h; j++)
-              for (let i = rr.x; i < rr.x + rr.w; i++) {
+            bRect.mark(rr.x, rr.y);
+            bRect.mark(rr.x + rr.w - 1, rr.y + rr.h - 1);
+          }
+          // the band scale blurs both fields: it can change `bandPad` cells around them
+          const b = bRect.rect;
+          if (b) {
+            const cell = world.height.cellSize;
+            const br = rectFromBounds(b.x, b.x + b.w - 1, b.y, b.y + b.h - 1, n, bandPad(cell))!;
+            const band = bandScaleField(sdfF, ring.ring, n, cell, br);
+            for (let j = br.y; j < br.y + br.h; j++)
+              for (let i = br.x; i < br.x + br.w; i++) {
                 const k = j * n + i;
-                const v = calmRing(rc.ring[k], calm[k]);
+                const v = calmRing(band[(j - br.y) * br.w + (i - br.x)], calm[k]);
                 sRect.set(sdfHalf, k * 2 + 1, THREE.DataUtils.toHalfFloat(v), i, j);
               }
           }

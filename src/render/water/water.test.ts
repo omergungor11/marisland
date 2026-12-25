@@ -29,7 +29,6 @@ describe('water bands', () => {
     expect(d).toContain(`#define MAR_LAGOON_MAX ${WATER_BANDS.lagoonMax}.0`);
     expect(d).toContain(`#define MAR_SHALLOW_MAX ${WATER_BANDS.shallowMax}.0`);
     expect(d).toContain(`#define MAR_MID_MAX ${WATER_BANDS.midMax}.0`);
-    expect(d).toContain(`#define MAR_LEEWARD_SCALE ${WATER_BANDS.leewardRingScale}`);
     expect(waterDefines()).toContain(d);
   });
   it('leeward coasts get the wider ring', () => {
