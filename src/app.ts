@@ -10,6 +10,7 @@ import { Scope } from './core/scope.ts';
 import { Emitter, type AppEvents } from './core/events.ts';
 import { createBackend, type RendererBackend } from './render/backend.ts';
 import { createPostChain, type PostChain } from './render/post/composer.ts';
+import { withEverythingDrawn } from './render/prewarm.ts';
 import { setLitCoverage } from './render/materials/factory.ts';
 import { createLoader } from './ui/loader.ts';
 import { injectStyles, preloadFonts } from './ui/styles.ts';
@@ -682,12 +683,29 @@ export async function boot(): Promise<void> {
     // output colour space / tone mapping of the current target, so compiling for the canvas
     // would compile every program twice (once more on the first composer frame).
     const prewarm = async (): Promise<void> => {
-      if (ctx.post) backend.renderer.setRenderTarget(ctx.post.composer.inputBuffer);
+      const r = backend.renderer;
+      if (ctx.post) r.setRenderTarget(ctx.post.composer.inputBuffer);
       try {
-        await backend.renderer.compileAsync(scene, camera);
+        const world = r.compileAsync(scene, camera);
+        r.setRenderTarget(null);
+        await Promise.all([world, ctx.post?.compile()]);
       } finally {
-        backend.renderer.setRenderTarget(null);
+        r.setRenderTarget(null);
       }
+    };
+    /**
+     * TASK-705, after the first frame of a world: draw everything once, whatever the camera sees and
+     * the zoom has switched on, so no upload, render pipeline or lazy post pass is left for the first
+     * zoom-in. It leaves a garbled canvas and shadow map: a normal frame has to follow.
+     */
+    const firstUse = (): void => {
+      const t = now();
+      const post = SHARED.uDebugMask.value < 0.5 ? ctx.post : null;
+      withEverythingDrawn(scene, () => {
+        if (post) post.renderAll();
+        else backend.renderer.render(scene, camera);
+      });
+      ctx.timings.firstUse = now() - t;
     };
 
     /** Free the world's GPU resources and stop its system (idempotent). */
@@ -757,6 +775,8 @@ export async function boot(): Promise<void> {
       const tCompiled = now();
       ctx.timings.regenCompile = tCompiled - tBuilt;
       loop.step(1 / 30, 1);
+      firstUse();
+      render();
       ctx.timings.regenMs = now() - t0;
       governor.reset(now() / 1000);
       events.emit('seedChanged', { seed });
@@ -1057,7 +1077,9 @@ export async function boot(): Promise<void> {
     loader.setProgress(0.8);
     if (params.simt > 0) loop.warmUp(params.simt);
     // 3 settle frames
-    loop.step(1 / 30, 3);
+    loop.step(1 / 30, 1);
+    firstUse();
+    loop.step(1 / 30, 2);
     ctx.timings.boot = now() - t0;
     loader.setProgress(1);
 
@@ -1254,23 +1276,16 @@ export async function boot(): Promise<void> {
      */
     const memoryAll = (): { geometries: number; textures: number } => {
       const r = backend.renderer;
-      const saved: [THREE.Object3D, boolean, boolean][] = [];
-      scene.traverse((o) => {
-        saved.push([o, o.visible, o.frustumCulled]);
-        o.visible = true;
-        o.frustumCulled = false;
-      });
       if (ctx.post) r.setRenderTarget(ctx.post.composer.inputBuffer);
       try {
-        r.render(scene, camera);
+        withEverythingDrawn(scene, () => r.render(scene, camera));
       } finally {
         r.setRenderTarget(null);
-        for (const [o, v, f] of saved) {
-          o.visible = v;
-          o.frustumCulled = f;
-        }
       }
-      return api.memory();
+      // low has no buffer: that draw went to the canvas the harness screenshots
+      const m = api.memory();
+      render();
+      return m;
     };
     if (params.selftest === 'regen') await selftestRegen(api, params.seed, ctx, memoryAll);
     if (params.selftest === 'edit' && liveWorld) {
@@ -1292,8 +1307,8 @@ export async function boot(): Promise<void> {
       ctx.timings.selftestEditMs = r.ms;
       ctx.timings.selftestEditCalls = r.calls;
     }
-    if (params.selftest === 'ctxloss')
-      await selftestContextLoss(backend.renderer, ctx, {
+    const ctxLoss = (): Promise<void> =>
+      selftestContextLoss(backend.renderer, ctx, {
         isReady: () => gpuReady,
         whenRestored: () =>
           new Promise<void>((resolve, reject) =>
@@ -1301,6 +1316,9 @@ export async function boot(): Promise<void> {
           ),
         step: () => loop.step(1 / 30, 1),
       });
+    if (params.selftest === 'prewarm')
+      await selftestPrewarm(backend.renderer, api, params.seed, ctxLoss);
+    if (params.selftest === 'ctxloss') await ctxLoss();
 
     // ---- intro (ART_BIBLE §8): off for intro=0, capture, reduced motion, the gallery.
     const runIntro =
@@ -1498,6 +1516,46 @@ async function selftestRegen(
       `selftest=regen leak: geometries ${base.geometries}→${after.geometries}, textures ${base.textures}→${after.textures}`,
     );
   }
+}
+
+/**
+ * `?selftest=prewarm` (TASK-705): nothing may link a shader program once the app is ready, a new seed
+ * is up or a lost context is back. Flies the zoom range (tilt-shift, then depth of field), a low sun in view (god
+ * rays) and the night; run it on high, the preset with every pass.
+ */
+async function selftestPrewarm(
+  renderer: THREE.WebGLRenderer,
+  api: MarislandApi,
+  seed: number,
+  loseContext: () => Promise<void>,
+): Promise<void> {
+  const dusk = findShot('W-sky-dusk');
+  const sweep = (when: string): void => {
+    const known = new Set(renderer.info.programs);
+    const check = (where: string): void => {
+      const late = (renderer.info.programs ?? []).filter((p) => !known.has(p));
+      if (late.length)
+        throw new Error(
+          `selftest=prewarm: ${late.length} programs linked after ${when}, at ${where}: ${late.map((p) => p.name).join(', ')}`,
+        );
+    };
+    for (const cam of ['overview', 'village', 'macro-beach']) {
+      api.setCamera(cam);
+      check(cam);
+    }
+    if (dusk) {
+      api.setTime(dusk.time);
+      api.setCamera(dusk.cam);
+      check('dusk');
+    }
+    api.setTime(22);
+    check('night');
+  };
+  sweep('boot');
+  await api.regen(seed + 1);
+  sweep('a new seed');
+  await loseContext();
+  sweep('a context restore');
 }
 
 /**

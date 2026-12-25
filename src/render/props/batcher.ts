@@ -144,6 +144,12 @@ export interface BatcherDeps {
     material: THREE.Material;
     depth: THREE.Material | null;
   };
+  /**
+   * TASK-705: clock (ms) for spreading a near merge over frames, `NEAR_MERGE.sliceMs` each. Without it
+   * (capture, tests) an island is merged in the frame that needs it, so a frame never depends on
+   * how fast the machine is.
+   */
+  sliceNow?: () => number;
   /** TASK-476 near merge: max pre-transformed vertices of a LOD0 group (default NEAR_MERGE). */
   nearMergeMaxVerts?: number;
   /**
@@ -1399,20 +1405,25 @@ export function createPropBatcher(store: PropStore, d: BatcherDeps): PropBatcher
     const ng = nearGroups();
     if (touchedOutside(ng)) settleAt = Math.max(settleAt, time + OUTSIDE_GRACE_SECONDS);
     const settled = tier >= nearFrom && !popQueue.length && !pending.length && time >= settleAt;
-    if (settled && near.dirty.size) {
+    if (!settled) near.cancel();
+    else if (near.dirty.size) {
       const want = cam ? nearIslands(ng, cam) : null;
+      const accepts = want ? (island: number): boolean => want.has(island) : undefined;
+      let list: readonly Group[] = ng;
       if (want && tier === 1 && !closeUp) {
         // low T1 (see `closeUpMerges`): the island in focus, its T1-armed groups
         const f = focusIsland(ng, fx, fz);
         for (const island of [...want]) if (island !== f) want.delete(island);
         if (want.size) {
           partial.add(f);
-          near.rebuild(
-            ng.filter((g) => wantsVisible(g, 1)),
-            (island) => want.has(island),
-          );
+          list = ng.filter((g) => wantsVisible(g, 1));
         }
-      } else near.rebuild(ng, want ? (island) => want.has(island) : undefined);
+      }
+      const clock = d.sliceNow;
+      if (clock) {
+        const end = clock() + NEAR_MERGE.sliceMs;
+        near.rebuildSlice(list, accepts, () => clock() < end);
+      } else near.rebuild(list, accepts);
     }
     if (!cam) for (const g of ng) g.mesh.visible = g.visible;
     near.sync(ng, tier, settled, cam);

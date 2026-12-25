@@ -111,6 +111,19 @@ export interface FarMerge {
    * when every instance is settled).
    */
   rebuild(groups: readonly FarMergeGroup[], want?: (island: number) => boolean): void;
+  /**
+   * TASK-705: `rebuild` spread over frames. Call it once per frame while an accepted island is dirty:
+   * it works while `more()` holds, one island at a time, uploads one finished mesh per frame, and
+   * marks the island clean when the last one is on the GPU. Until then the old meshes are gone and
+   * the island draws through its groups. An edit or `cancel` drops the unfinished work.
+   */
+  rebuildSlice(
+    groups: readonly FarMergeGroup[],
+    want: ((island: number) => boolean) | undefined,
+    more: () => boolean,
+  ): void;
+  /** Drop an unfinished `rebuildSlice` (its instances are moving again). */
+  cancel(): void;
   /** True when `g` is drawn by the merged meshes while they are active. */
   covers(g: FarMergeGroup): boolean;
   /**
@@ -161,6 +174,7 @@ export function createFarMerge(d: FarMergeDeps): FarMerge {
     stats.bytes -= bytesOf(m.mesh.geometry);
   };
   d.scope.defer(() => {
+    cancel();
     for (const m of meshes) drop(m);
     meshes.length = 0;
   });
@@ -169,15 +183,15 @@ export function createFarMerge(d: FarMergeDeps): FarMerge {
   const _v = new THREE.Vector3();
   const _n = new THREE.Matrix3();
 
-  const rebuild = (groups: readonly FarMergeGroup[], want?: (island: number) => boolean): void => {
-    const todo = new Set(want ? [...dirty].filter(want) : dirty);
-    if (!todo.size) return;
-    // the rebuilt islands' meshes go
-    for (let k = meshes.length - 1; k >= 0; k--)
-      if (todo.has(meshes[k].island)) {
-        drop(meshes[k]);
-        meshes.splice(k, 1);
-      }
+  /**
+   * The meshes of the `todo` islands, instance by instance (each `yield` is a point where a sliced
+   * rebuild may stop for this frame). They join `out`, hidden, not `meshes`.
+   */
+  function* build(
+    groups: readonly FarMergeGroup[],
+    todo: ReadonlySet<number>,
+    out: MergedMesh[],
+  ): Generator<void> {
     // class key → its slots (group, instance)
     interface Cls {
       island: number;
@@ -285,6 +299,7 @@ export function createFarMerge(d: FarMergeDeps): FarMerge {
             if (dst && src) dst[o] = src.getX(s0);
           }
         }
+        yield;
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -312,25 +327,92 @@ export function createFarMerge(d: FarMergeDeps): FarMerge {
       mesh.visible = false;
       mesh.name = `props:${d.name ?? 'far'}:${c.island}:${c.mats.key}:t${c.tiers}`;
       d.root.add(mesh);
-      meshes.push({ mesh, island: c.island, tiers: c.tiers, fade: c.fade });
+      out.push({ mesh, island: c.island, tiers: c.tiers, fade: c.fade });
       stats.vertices += n;
       stats.bytes += bytesOf(geo);
+      yield;
     }
+  }
+
+  /** The meshes of the `todo` islands go. */
+  const dropIslands = (todo: ReadonlySet<number>): void => {
+    for (let k = meshes.length - 1; k >= 0; k--)
+      if (todo.has(meshes[k].island)) {
+        drop(meshes[k]);
+        meshes.splice(k, 1);
+      }
+  };
+  const finish = (todo: ReadonlySet<number>, built: readonly MergedMesh[]): void => {
+    meshes.push(...built);
     for (const island of todo) dirty.delete(island);
     stats.rebuilds++;
+  };
+  const rebuild = (groups: readonly FarMergeGroup[], want?: (island: number) => boolean): void => {
+    cancel();
+    const todo = new Set(want ? [...dirty].filter(want) : dirty);
+    if (!todo.size) return;
+    dropIslands(todo);
+    const built: MergedMesh[] = [];
+    for (const step of build(groups, todo, built)) void step;
+    finish(todo, built);
+  };
+
+  /** The sliced rebuild in progress; `sent`: meshes of `built` already handed to the GPU. */
+  let job: {
+    todo: Set<number>;
+    built: MergedMesh[];
+    steps: Generator<void>;
+    done: boolean;
+    sent: number;
+  } | null = null;
+  const cancel = (): void => {
+    if (job) for (const m of job.built) drop(m);
+    job = null;
+  };
+  /**
+   * Upload without a draw: three uploads the buffers of a visible, unculled mesh, and issues no
+   * call for zero instances.
+   */
+  const uploadOnly = (m: MergedMesh, on: boolean): void => {
+    m.mesh.visible = on;
+    m.mesh.frustumCulled = !on;
+    m.mesh.count = on ? 0 : 1;
+  };
+  const rebuildSlice: FarMerge['rebuildSlice'] = (groups, want, more) => {
+    if (!job) {
+      const next = [...dirty].find((island) => !want || want(island));
+      if (next === undefined) return;
+      const todo = new Set([next]);
+      dropIslands(todo);
+      const built: MergedMesh[] = [];
+      job = { todo, built, steps: build(groups, todo, built), done: false, sent: 0 };
+    }
+    const j = job;
+    // last frame's upload is through: hide it again
+    if (j.sent > 0) uploadOnly(j.built[j.sent - 1], false);
+    while (!j.done && more()) j.done = j.steps.next().done === true;
+    if (j.sent < j.built.length) uploadOnly(j.built[j.sent++], true);
+    else if (j.done) {
+      job = null;
+      finish(j.todo, j.built);
+    }
   };
 
   return {
     markDirty(island) {
       dirty.add(island);
+      cancel();
     },
     markIndex(i, island) {
       dirty.add(island);
       const was = mergedAt.get(i);
       if (was !== undefined) dirty.add(was);
+      cancel();
     },
     dirty,
     rebuild,
+    rebuildSlice,
+    cancel,
     covers,
     sync(groups, tier, active, cam) {
       const on = active && tier >= 0 && (((d.tiers ?? 0b0011) >> tier) & 1) === 1;

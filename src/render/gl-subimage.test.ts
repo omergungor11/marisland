@@ -46,7 +46,6 @@ function fakeRenderer(tex: THREE.DataTexture, comps: number, uploaded = true) {
     state: {
       bindTexture: () => {},
       pixelStorei: (k, v) => void pixel.set(k, v),
-      getParameter: (k) => pixel.get(k),
       texSubImage2D: (...a: unknown[]) => {
         calls.push(a);
         const [, , x, y, w, h, , , src] = a as [

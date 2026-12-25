@@ -329,6 +329,7 @@ export function buildWorldView(seed: number, d: WorldViewDeps): WorldView {
     // TASK-681 (user 2026-11-16): every tier keeps prop colour 16-bit (max channel delta 1)
     compactColor: true,
     instantEdits: d.instantEdits ?? false,
+    sliceNow: d.instantEdits ? undefined : d.now,
     world: { height: world.height, islands: world.islands },
     geometryOverride: (id, lod, variant) =>
       coasterGeometry(id, lod) ?? foundryGeometry(id, lod, variant),

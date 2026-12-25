@@ -100,6 +100,8 @@ export class MarRaysEffect extends Effect {
   private readonly sunUv: THREE.Uniform<THREE.Vector4>;
   private readonly color: THREE.Uniform<THREE.Color>;
   private readonly tint = new THREE.Color(RAYS.tint);
+  /** Prewarm: march even while the sun gives no rays (nothing of it shows, uK stays 0). */
+  forced = false;
   private readonly _v = new THREE.Vector3();
   private readonly _f = new THREE.Vector3();
 
@@ -186,7 +188,7 @@ export class MarRaysEffect extends Effect {
       this.marchMaterial.uniforms.uHorizon.value = this._v.y * 0.5 + 0.5;
     }
     this.k.value = k > 0.001 ? k * RAYS.intensity : 0;
-    if (this.k.value === 0) return;
+    if (this.k.value === 0 && !this.forced) return;
     this.color.value.copy(SHARED.uSunColor.value).multiply(this.tint);
     this.march.render(renderer, inputBuffer, this.target);
   }

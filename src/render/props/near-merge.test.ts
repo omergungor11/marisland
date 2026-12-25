@@ -42,7 +42,7 @@ function makeStore() {
   return s;
 }
 
-function build(nearMergeMaxVerts?: number) {
+function build(nearMergeMaxVerts?: number, sliceNow?: () => number) {
   const store = makeStore();
   const scope = new Scope('t');
   const pm = createPropMaterials(scope);
@@ -56,6 +56,7 @@ function build(nearMergeMaxVerts?: number) {
     softAppear: true,
     castShadows: true,
     nearMergeMaxVerts,
+    sliceNow,
   });
   return { store, scope, b };
 }
@@ -127,6 +128,49 @@ describe('near structure merge (TASK-476)', () => {
     b.setTier(0, 5);
     b.update(5, 0, 0, cam);
     expect(b.nearMerge!.meshes.every((m) => !m.mesh.visible)).toBe(true);
+  });
+
+  it('TASK-705: a sliced merge draws the groups until it is done, then equals the one-frame merge', () => {
+    const cam = new THREE.Vector3(20, 15, 40);
+    const whole = build();
+    whole.b.setTier(2, 0);
+    whole.b.update(0, 0, 0, cam);
+    // a clock that spends the budget at the second look: one instance per frame
+    let ms = 0;
+    const { b } = build(undefined, () => (ms += NEAR_MERGE.sliceMs * 0.75));
+    b.setTier(2, 0);
+    const near = b.nearMerge!;
+    let frames = 0;
+    for (; near.dirty.has(0) && frames < 100; frames++) {
+      expect(near.meshes).toHaveLength(0);
+      b.update(0, 0, 0, cam);
+      if (near.dirty.has(0))
+        for (const g of lod0(b, 'cultureGate', 0)) expect(g.mesh.visible).toBe(true);
+    }
+    expect(frames).toBeGreaterThan(7);
+    for (const g of lod0(b, 'cultureGate', 0)) expect(g.mesh.visible).toBe(false);
+    const [m] = near.meshes;
+    const [w] = whole.b.nearMerge!.meshes;
+    expect(m.mesh.name).toBe(w.mesh.name);
+    expect([m.mesh.count, m.mesh.visible, m.mesh.frustumCulled]).toEqual([1, true, true]);
+    for (const [name, a] of Object.entries(w.mesh.geometry.attributes))
+      expect(m.mesh.geometry.getAttribute(name).array).toEqual(a.array);
+    expect(near.stats).toEqual(whole.b.nearMerge!.stats);
+  });
+
+  it('TASK-705: an edit during a sliced merge drops the half-built meshes', () => {
+    const cam = new THREE.Vector3(20, 15, 40);
+    let ms = 0;
+    const { b } = build(undefined, () => (ms += NEAR_MERGE.sliceMs * 0.75));
+    b.setTier(2, 0);
+    const near = b.nearMerge!;
+    const live = (): number =>
+      b.group.children.filter((o) => o.name.startsWith('props:near:')).length;
+    for (let f = 0; f < 100 && live() === 0; f++) b.update(0, 0, 0, cam);
+    expect(live()).toBe(1);
+    near.markDirty(0);
+    expect(live()).toBe(0);
+    expect(near.stats).toEqual({ rebuilds: 0, vertices: 0, bytes: 0 });
   });
 
   it('disposes the merged geometry with the world scope', () => {

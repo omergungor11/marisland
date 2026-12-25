@@ -112,7 +112,6 @@ export interface SubImageRenderer {
   state: {
     bindTexture(target: number, tex: unknown): void;
     pixelStorei(name: number, value: number | boolean): void;
-    getParameter(name: number): unknown;
     texSubImage2D(...args: unknown[]): void;
   };
 }
@@ -180,9 +179,6 @@ export function uploadTextureRect(
   const h = Math.min(img.height, rect.y + rect.h) - y;
   if (w <= 0 || h <= 0) return 'none';
   const s = renderer.state;
-  const rowLen = s.getParameter(gl.UNPACK_ROW_LENGTH) ?? 0;
-  const skipPx = s.getParameter(gl.UNPACK_SKIP_PIXELS) ?? 0;
-  const skipRows = s.getParameter(gl.UNPACK_SKIP_ROWS) ?? 0;
   s.bindTexture(gl.TEXTURE_2D, p.__webglTexture);
   s.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   s.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -191,9 +187,11 @@ export function uploadTextureRect(
   s.pixelStorei(gl.UNPACK_SKIP_PIXELS, x);
   s.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
   s.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, f.format, f.type, img.data);
-  s.pixelStorei(gl.UNPACK_ROW_LENGTH, rowLen as number);
-  s.pixelStorei(gl.UNPACK_SKIP_PIXELS, skipPx as number);
-  s.pixelStorei(gl.UNPACK_SKIP_ROWS, skipRows as number);
+  // back to the WebGL defaults, which three also keeps between its own uploads. Asking the context
+  // for the old values is a round trip that waits for every queued frame (110–150 ms, TASK-705).
+  s.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+  s.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+  s.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
   return 'sub';
 }
 
