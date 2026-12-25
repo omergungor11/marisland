@@ -228,6 +228,8 @@ export interface WorkerSpawn {
   ambient?: boolean;
   /** A story-spot tableau bot (TASK-432): an ambient slot that stands (or lies) at its spot. */
   tableau?: TableauBot;
+  /** The department bot the quota left out (TASK-573), see `WorkerPlan.extra`. */
+  extra?: boolean;
 }
 
 /** One fixed bot of a story-spot tableau, in world space. */
@@ -311,7 +313,16 @@ export interface WorkerPlan {
   seats: Seat[];
   /** Outpost anchors per island (empty for graph islands). */
   anchors: Anchor[][];
+  /**
+   * The bot of a department the quota left empty (`GUARANTEED_BOT`, TASK-573). Appended after the
+   * ambient slots, so no other bot's slot (and hash stream) moves; like them it sleeps until the camera
+   * focuses its island or it holds a session, and then takes one of the pool's places.
+   */
+  extra: WorkerSpawn[];
 }
+
+/** The department that always has one bot, so its fleet sessions have someone to sit (TASK-573). */
+const GUARANTEED_BOT: ThemeId = 'research';
 
 /**
  * Allocate `total` workers over the islands by `THEMES[theme].workers.weight` (D'Hondt), capped by
@@ -364,10 +375,23 @@ export function planWorkers(
   );
 
   const spawns: WorkerSpawn[] = [];
+  const extra: WorkerSpawn[] = [];
   const anchors: Anchor[][] = info.map((i) => i.anchors);
   info.forEach((it, k) => {
     const q = quota[k];
-    if (q <= 0) return;
+    if (q <= 0) {
+      if (it.cap > 0 && it.theme === GUARANTEED_BOT)
+        extra.push({
+          island: it.id,
+          theme: it.theme,
+          comp: it.comp,
+          node: -1,
+          seat: -1,
+          anchor: -1,
+          extra: true,
+        });
+      return;
+    }
     const r = rng.fork('workers', it.id);
     // seated at t = 0: prefer seats that type (visible work), the rest in shuffled order
     const order = r.shuffle(it.reach.slice());
@@ -431,7 +455,7 @@ export function planWorkers(
     for (const node of chosen)
       spawns.push({ island: it.id, theme: it.theme, comp: it.comp, node, seat: -1, anchor: -1 });
   });
-  return { spawns, seats, anchors };
+  return { spawns, seats, anchors, extra };
 }
 
 /**

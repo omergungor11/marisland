@@ -134,6 +134,27 @@ describe('workers: planning', () => {
     }
   });
 
+  it('Research always has one bot, without taking one from another island (TASK-573)', () => {
+    const research = THEME_OF.indexOf('research');
+    for (const seed of SEEDS)
+      for (const q of ['low', 'medium', 'high'] as const) {
+        const w = rig(seed, q).w;
+        expect(w.residentsOf(research).length).toBe(1);
+        expect(w.residents).toBe(LIFE_PLAN[q].workers);
+      }
+  });
+
+  it('wakes the Research bot for a session, inside the agent count (TASK-573)', () => {
+    const r = rig(1001, 'low');
+    const bot = r.w.residentsOf(THEME_OF.indexOf('research'))[0];
+    run(r, 40);
+    expect(r.w.awake).toBe(r.w.residents);
+    r.w.pin(bot);
+    run(r, 40);
+    expect(r.w.active[bot]).toBe(1);
+    expect(r.w.awake).toBe(r.w.residents);
+  });
+
   it('planWorkers is pure: same inputs, same plan', () => {
     const ctx = makeCtx({
       world: world(42),

@@ -160,6 +160,12 @@ export class Workers extends LandKind {
   private nightOn = false;
   /** Fleet marker (TASK-564): 1 while the bot holds a live session (the beacon is drawn by life/fleet-beacons.ts), else 0. */
   private readonly beacon: Uint8Array;
+  /** Mood a fleet binding set: 0 work (typing), 1 rest (hands still), 2 asks (turned to the camera). */
+  private readonly mood: Uint8Array;
+  /** A pin changed: run `rebalance` again so a sleeping pinned bot wakes. */
+  private pinsChanged = false;
+  /** Slots of the department bot the quota left out (TASK-573), appended after the ambient slots. */
+  private readonly extraIdx: number[] = [];
   /** The desk a pinned bot walks to (seat index, −1 = any free seat of the lot it reaches). */
   private readonly wantSeat: Int32Array;
   /** A pinned bot sitting indoors although an open-air desk is free: stands up once to go there. */
@@ -322,6 +328,10 @@ export class Workers extends LandKind {
     this.item = new Uint8Array(n);
     this.dayItem = new Uint8Array(n);
     this.beacon = new Uint8Array(n);
+    this.mood = new Uint8Array(n);
+    spawns.forEach((sp, i) => {
+      if (sp.extra) this.extraIdx.push(i);
+    });
     this.wantSeat = new Int32Array(n).fill(-1);
     this.leave = new Uint8Array(n);
     this.accOf = new Uint8Array(n);
@@ -495,7 +505,7 @@ export class Workers extends LandKind {
     for (let i = 0; i < n; i++) {
       this.gStep[i] =
         Math.floor(this.phase[i] * 97) % Math.max(1, this.itins[this.themeOf[i]].length);
-      if (!spawns[i].ambient) this.spawn(i, spawns[i]);
+      if (!spawns[i].ambient && !spawns[i].extra) this.spawn(i, spawns[i]);
       else {
         this.compOf[i] = spawns[i].comp;
         this.islandOf[i] = spawns[i].island;
@@ -1144,6 +1154,18 @@ export class Workers extends LandKind {
       if (lie > 0) this.restAt(i, tb.x, tb.z, tb.hd);
     }
 
+    // fleet mood (TASK-731): hands still when the turn ended or the work is over; a bot that asks also
+    // turns to the camera (the head tip is the gate pose below)
+    const mood = this.mood[i];
+    if (mood !== 0 && (s === W_WORK || s === W_USE || s === W_PAUSE)) {
+      typeTarget = 0;
+      if (mood === 2) {
+        const c = this.ctx.cameraPos;
+        want = Math.atan2(c.z - this.z[i], c.x - this.x[i]);
+        turn = V.turnRate;
+      }
+    }
+
     // sit / stand easing and the typing spring (substeps keep k = 160 stable at the far-LOD step)
     this.sitAmt[i] += (sitTarget - this.sitAmt[i]) * damp(dt, V.sitLambda);
     if (Math.abs(this.sitAmt[i] - sitTarget) < 1e-3) this.sitAmt[i] = sitTarget;
@@ -1553,12 +1575,14 @@ export class Workers extends LandKind {
   residentsOf(theme: number): number[] {
     const out: number[] = [];
     for (let i = 0; i < this.residents; i++) if (this.themeOf[i] === theme) out.push(i);
+    for (const i of this.extraIdx) if (this.themeOf[i] === theme) out.push(i);
     return out;
   }
 
   /** Hold worker `i` at a desk with the island's beacon over its head until `unpin`. */
   pin(i: number): void {
     this.beacon[i] = 1;
+    this.pinsChanged = true;
     this.leave[i] =
       this.state[i] === W_WORK && FLEET_BOTS.openDesks[THEME_ORDER[this.themeOf[i]]] ? 1 : 0;
     if (this.leave[i]) this.dur[i] = 0;
@@ -1567,7 +1591,12 @@ export class Workers extends LandKind {
   /** Back to the normal routine: the bot finishes its stretch beat, stands up and carries on. */
   unpin(i: number): void {
     this.beacon[i] = 0;
+    this.mood[i] = 0;
     this.wantSeat[i] = -1;
+  }
+
+  setMood(i: number, mood: 'work' | 'rest' | 'ask'): void {
+    if (i >= 0 && i < this.capacity) this.mood[i] = mood === 'ask' ? 2 : mood === 'rest' ? 1 : 0;
   }
 
   /**
@@ -2042,7 +2071,8 @@ export class Workers extends LandKind {
     if (cur >= 0 && best !== cur && dist[cur] <= F.radius && bd > dist[cur] * F.switchRatio)
       best = cur;
     this.islDist = dist;
-    let changed = best !== cur || this.step === 1;
+    let changed = best !== cur || this.step === 1 || this.pinsChanged;
+    this.pinsChanged = false;
     if (this.townAt.length > 0 || this.lunaAt) {
       const sig = this.updateTown();
       if (sig !== this.townSig) {
@@ -2090,6 +2120,18 @@ export class Workers extends LandKind {
     const R = this.residents;
     const want = new Uint8Array(n);
     let used = 0;
+    // bots that hold a fleet session stay up wherever the camera looks
+    for (let i = 0; i < R; i++)
+      if (this.beacon[i]) {
+        want[i] = 1;
+        used++;
+      }
+    // Research's own bot (TASK-573): up with a session or on its island, inside the pool (budget)
+    for (const i of this.extraIdx)
+      if (this.beacon[i] || this.islandOf[i] === this.focus) {
+        want[i] = 1;
+        used++;
+      }
     // the harbour town first while the camera is at the quay (they take pool slots: the agent count holds)
     this.townIdx.forEach((i, k) => {
       const reserve = this.tab[i]?.site === 'luna' ? LUNA_LIFE.reserve : MARINA_LIFE.reserve;
@@ -2100,7 +2142,7 @@ export class Workers extends LandKind {
     });
     if (this.focus >= 0)
       for (let i = 0; i < n && used < R; i++)
-        if (this.islandOf[i] === this.focus && !this.isTown[i]) {
+        if (this.islandOf[i] === this.focus && !this.isTown[i] && !want[i]) {
           want[i] = 1;
           used++;
         }
@@ -2440,7 +2482,7 @@ export function createWorkers(
     wp.seats,
     wp.anchors,
     b.mask,
-    [...wp.spawns, ...ambient],
+    [...wp.spawns, ...ambient, ...wp.extra],
     stops,
     b.stopMask,
   );
