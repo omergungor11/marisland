@@ -131,6 +131,17 @@ export const BUDGETS: Record<'low' | 'medium' | 'high', Budget> = {
   },
 };
 
+/**
+ * Frame-time limits on the reference machine's real GPU (`pnpm bench --assert`, TASK-704):
+ * 1920×1080, DPR 1, vsync off, on the median of the runs. Low has none.
+ */
+export const FRAME_LIMITS: Partial<
+  Record<'low' | 'medium' | 'high', { p95Ms: number; maxMs: number }>
+> = {
+  medium: { p95Ms: 16.7, maxMs: 50 },
+  high: { p95Ms: 16.7, maxMs: 50 },
+};
+
 /** M19 (TASK-408): max new prop defs one island culture may add (content/cultures). */
 export const cultureDefsPerIsland = 10;
 

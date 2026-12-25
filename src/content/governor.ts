@@ -56,3 +56,26 @@ export const PERF_PATH = {
   /** Capture mode (`freeze=1`) has no RAF: the path is stepped at this rate instead. */
   manualFps: 30,
 };
+
+/**
+ * `pnpm bench` flights (TASK-704), each `PERF_PATH.seconds` long. `time`: game hour of the run
+ * (null = the boot hour). `close` stays inside tiers 2-3 (45-140 u / 12-45 u) over the HQ
+ * Horseshoe Harbour: `site:marinaBasin:` look-ats (camera xyz, target xyz; seed 1001).
+ */
+export const PERF_FLIGHTS = {
+  day: { presets: PERF_PATH.presets, time: null },
+  night: { presets: PERF_PATH.presets, time: 22 },
+  close: {
+    presets: [
+      'site:marinaBasin:0,60,55,0,0,-6',
+      'site:marinaBasin:0,22,38,0,0,-2',
+      'site:marinaBasin:-6,12,2,-6,3,-18',
+      'site:marinaBasin:0,14,36,0,2,12',
+      'site:marinaBasin:0,60,55,0,0,-6',
+    ] as readonly string[],
+    time: null,
+  },
+} as const;
+
+/** Frame intervals are counted over these, ms; a frame over `slow` is recorded one by one. */
+export const PERF_BUCKETS_MS = { frame: 16.7, slow: 33, stall: 50 } as const;
