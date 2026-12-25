@@ -141,7 +141,7 @@ export const FLEET_BOTS = {
     shineMix: 0.25,
   },
   /** Capacity of the beacon InstancedMesh (one instance per bound bot; count 0 = no draw call). */
-  maxBeacons: 24,
+  maxBeacons: 64,
   /** Beacon motion on sim time (scaled by the motion scale): bob height (u, bot space) and period (s), spin (rad/s). */
   beaconMotion: { bob: 0.12, period: 2.4, spin: 0.9 },
   /**
@@ -160,6 +160,38 @@ export const FLEET_BOTS = {
   /** Hover title: pointer offset (px) and max width (px); text = agent (small caps) + title. */
   tip: { dx: 14, dy: 18, maxWidth: 260 },
 } as const;
+
+/**
+ * The head mark of a terminal session's bot (TASK-731): the panel's terminal mark (a prompt in a
+ * window) as a small bubble over the head that faces the camera, its glyph telling the state. Sizes in
+ * bot-space u (the bot's instance scale applies), colours of the window and the five glyphs.
+ */
+export const TERMINAL_MARK = {
+  /** Window half width / height, corner radius, accent rim width, tail height. */
+  hw: 0.36,
+  hh: 0.29,
+  corner: 0.11,
+  rim: 0.065,
+  tail: 0.13,
+  /** Glyph stroke. */
+  stroke: 0.075,
+  /** Window centre above the head top. */
+  lift: 0.8,
+  window: '#34324F',
+  /** Glyph per state (`MARK_STATE`). */
+  ink: ['#FFF8EC', '#FFC23D', '#BDB8D6', '#8BE39B', '#FF9A8A'],
+  /** Screen-size floor: beyond `refDist` u the mark grows with the distance, at most `maxGrow` x. */
+  refDist: 55,
+  maxGrow: 1.9,
+  /** A subagent's mark (x the main thread's). */
+  subScale: 0.74,
+  /** Sessions of an island without a bot: small windows hanging by the holder's mark. */
+  pip: { max: 5, scale: 0.36, gap: 0.3, drop: 0.5 },
+} as const;
+
+/** Glyph of the terminal mark: at work, asks the user, turn ended, finished, failed or stopped. */
+export const MARK_STATE = { work: 0, ask: 1, rest: 2, done: 3, fail: 4 } as const;
+export type MarkState = (typeof MARK_STATE)[keyof typeof MARK_STATE];
 
 /** "ne zamandır" format: under `justNowS` → "az önce", then minutes, hours + minutes, days. */
 export const FLEET_DURATION = {

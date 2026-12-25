@@ -44,7 +44,7 @@ export interface ShotPreset {
   /** Fleet feed (`fleet=`, TASK-563): the deterministic mock fills the island panel. */
   fleet?: 'mock';
   /** Bot QA staging (`bots=`, TASK-592 / 677): line-up grid, looks row, eyes row or fleet muster. */
-  bots?: 'lineup' | 'looks' | 'eyes' | 'muster' | 'pair';
+  bots?: 'lineup' | 'looks' | 'eyes' | 'muster' | 'pair' | 'terminal';
   /** Inspector (TASK-720): the session list of an island or of the whole fleet, or the inbox (TASK-722). */
   fleetList?: 'fleet' | 'inbox' | ThemeId;
   /** Inspector: the first live session of `fleetList` (default: the fleet) (M41), or this one (M42). */
@@ -2276,6 +2276,30 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     cam: '-109,19,158,-113.56,11.5,150.3',
     time: 14,
     simt: 30,
+    fleet: 'mock',
+    birds: false,
+    sets: ['dev'],
+  },
+  // ---- TASK-731: terminal sessions. The four head marks and a subagent with two botless sessions on
+  // the Coding lawn (`bots=terminal`), then the Coding island with the mock's terminal sessions bound
+  {
+    id: 'F-term-marks',
+    title: 'Terminal bots · the four states',
+    seed: 1001,
+    cam: '-132,26,166,-136,11,143',
+    time: 14,
+    simt: 2,
+    bots: 'terminal',
+    birds: false,
+    sets: ['dev'],
+  },
+  {
+    id: 'F-term-island',
+    title: 'Terminal bots · Coding from the usual distance',
+    seed: 1001,
+    cam: 'island:coding',
+    time: 14,
+    simt: 40,
     fleet: 'mock',
     birds: false,
     sets: ['dev'],

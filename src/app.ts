@@ -498,7 +498,13 @@ export async function boot(): Promise<void> {
         worldScope.defer(() => (loop.remove(fbs), fb.dispose()));
         const wk = wv.life.kinds.workers;
         if (wk) {
-          const fbb = createFleetBeacons(wv.life.group, worldScope, wk, () => fb.boundBots());
+          const fbb = createFleetBeacons(
+            wv.life.group,
+            worldScope,
+            wk,
+            () => fb.boundBots(),
+            camera,
+          );
           loop.add(fbb);
           worldScope.defer(() => loop.remove(fbb));
         }

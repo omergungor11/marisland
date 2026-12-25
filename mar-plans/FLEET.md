@@ -135,6 +135,21 @@ Marketing final: ## Özet (kullanıcıya teslim)
 (`server/origin.ts`: `Origin` ve `Host` loopback olmalı, port serbest). Başka bir site feed'i okuyamaz,
 session başlatamaz; GitHub Pages demosu da bridge'e bağlanamaz.
 
+## Terminal botları (TASK-731)
+
+- **Bot dağıtımı** (`life/fleet-bots.ts`, `fleet-bots-map.ts`): adada bottan çok session varsa sıra "seni
+  bekliyor" → çalışıyor → turn bitti → bitti; eşitlikte ana session subagent'tan, panel session'ı terminalden
+  önce gelir. Çalışan ya da soru soran botun session'ı değişmez; yalnız boştaki / bitmiş olan yerini verir.
+  Botsuz kalan terminal session'ları (en çok 5) parent'ının, yoksa adanın ilk botunun işaretinin altında küçük
+  pencere olarak asılır.
+- **İşaret**: başın üstünde panelin terminal işareti (yuvarlak pencere, ada renginde çerçeve), kameraya dönük.
+  `>_` çalışıyor, `?` soru / onay bekliyor (amber nabız, bot kameraya döner ve başını kaldırır), iki çubuk turn
+  bitti, ✓ bitti, × hata / durdu. Subagent'ınki küçüktür ve parent'ının ada rengini taşır. Elleri yalnız
+  çalışırken klavyededir. Panel session'ları elmas işaretini korur.
+- **"Seni bekliyor" kararı** panelin gelen kutusuyla aynı fonksiyondur (`fleet/inbox.ts`).
+- **Research'te yerleşik bot** (TASK-573): kota sıfır verirse (low / medium) bir bot eklenir, başka adadan
+  alınmaz; world verisi ve hash değişmez.
+
 ## Dizin yapısı — ada = kendi başına bir Claude Code projesi
 
 Claude Code `CLAUDE.md`'yi cwd'den yukarı doğru hepsini yükler, `.claude/agents` ve `.claude/skills`'i

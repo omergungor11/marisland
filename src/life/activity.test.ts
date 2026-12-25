@@ -54,7 +54,7 @@ describe('activity: near-focus ambient workers (TASK-383)', () => {
     r.cam.set(0, 400, 0);
     run(r, 40);
     expect(r.ws.focus).toBe(-1);
-    expect(r.ws.awake).toBe(r.ws.residents);
+    expect(r.ws.awake).toBe(r.ws.residents + r.ws.guaranteed);
     expect(r.ws.capacity).toBeGreaterThan(r.ws.residents);
   });
 

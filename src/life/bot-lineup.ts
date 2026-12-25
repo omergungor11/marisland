@@ -18,6 +18,8 @@ import type { Scope } from '../core/scope.ts';
 import { SHARED } from '../render/uniforms.ts';
 import { botPortraitSvg } from '../ui/bot-portrait.ts';
 import { encodeBotCode, ROLE_ITEM_CODE } from './bot-code.ts';
+import { createFleetBeacons, type BeaconHost, type BoundBot } from './fleet-beacons.ts';
+import { MARK_STATE, type MarkState } from '../content/fleet.ts';
 import { doneHop, restPose } from './bot-motion.ts';
 import type { LifeCtx } from './ctx.ts';
 import { buildWorker } from './geo/workers.ts';
@@ -80,6 +82,8 @@ export function createBotLineup(
         eyes = col;
       } else if (mode === 'pair') {
         look = L.pairLooks[col % L.pairLooks.length];
+      } else if (mode === 'terminal') {
+        eyes = L.terminal.eyes[col];
       } else if (mode === 'muster') {
         look = Math.floor(unitHash(ctx.seed, k, 0x100c) * 9) % 9;
         eyes = k % BOT_EYES.length;
@@ -181,6 +185,50 @@ export function createBotLineup(
     }
   };
 
+  // terminal mode: the real head marks (life/fleet-beacons.ts) over the standing bots
+  let marks: System | null = null;
+  if (mode === 'terminal' && camera) {
+    const n = slots.length;
+    const zero = new Array<number>(n).fill(0);
+    const host: BeaconHost = {
+      mesh: meshes[0],
+      get motionScale() {
+        return SHARED.uMotionScale.value as number;
+      },
+      active: new Array<number>(n).fill(1),
+      scale: new Array<number>(n).fill(LAND.size.workers),
+      pscale: new Array<number>(n).fill(LAND.size.workers),
+      phase: slots.map((s) => s.phase),
+      x: slots.map((s) => s.x),
+      y: slots.map((s) => s.y),
+      z: slots.map((s) => s.z),
+      px: slots.map((s) => s.x),
+      py: slots.map((s) => s.y),
+      pz: slots.map((s) => s.z),
+      yaw: zero,
+      pyaw: zero,
+    };
+    const list: BoundBot[] = slots.map((_slot, i) => {
+      const state = L.terminal.mark[i] as MarkState;
+      const sub = i === slots.length - 1;
+      return {
+        bot: i,
+        island: L.island,
+        terminal: true,
+        subagent: sub,
+        state,
+        attention: state === MARK_STATE.ask,
+        pips: sub
+          ? [
+              { state: MARK_STATE.work, attention: false, island: L.island },
+              { state: MARK_STATE.ask, attention: true, island: L.island },
+            ]
+          : undefined,
+      };
+    });
+    marks = createFleetBeacons(group, scope, host, () => list, camera);
+  }
+
   const bp = restPose();
   const e = new THREE.Euler(0, 0, 0, 'YZX');
   const q = new THREE.Quaternion();
@@ -194,7 +242,8 @@ export function createBotLineup(
     name: 'bot-lineup',
     centre: { x: cx, y: ctx.h(cx, cz), z: cz },
     count: slots.length,
-    update() {
+    update(dt, alpha) {
+      marks?.update?.(dt, alpha);
       const t = time();
       const ms = SHARED.uMotionScale.value as number;
       meshes.forEach((m, c) => {

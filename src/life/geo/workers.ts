@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { BotChassis } from '../../content/bot-look.ts';
-import { FLEET_BOTS } from '../../content/fleet.ts';
+import { FLEET_BOTS, TERMINAL_MARK } from '../../content/fleet.ts';
 import { BOT_FRAMES, WORKER_COLORS as W } from '../../content/life.ts';
 import { hex, TriBuilder, v3 } from './builder.ts';
 
@@ -729,16 +729,24 @@ function items(b: TriBuilder, F: Frame): void {
   b.clearLimb();
 }
 
+/** Head top the fleet marks float over, whatever the chassis (bot space, u). */
+export const BEACON_HEAD_TOP = HEAD_TOP;
+
 /**
- * Fleet beacon (TASK-564 / 571): a diamond on a stalk over a cream saucer, built in bot space (origin between the
- * feet) for its own small InstancedMesh. Accent parts are pure white: the instance colour tints them (department
- * accent), the saucer stays cream. Emissive class 1, so it glows at night only.
+ * Fleet beacon (TASK-564 / 571 / 731), built for its own small InstancedMesh. Two marks in one geometry,
+ * picked per instance by the bots' mode-8 variant test on `aSeed`:
+ *  - `aSeed` 0: the gem of a panel session, a diamond on a stalk over a cream saucer, in bot space
+ *    (origin between the feet);
+ *  - head 1 + eyes = glyph: the terminal window of a terminal session, centred on its own origin and
+ *    facing +x (the system turns it to the camera).
+ * Accent parts are pure white: the instance colour tints them. Emissive class 1 glows at night only, the
+ * window's glyph is a screen (class 2).
  */
 export function buildFleetBeacon(): THREE.BufferGeometry {
   const b = new TriBuilder();
   const B = FLEET_BOTS.beacon;
-  // mode 0 amp 0 = static; the tag makes the `limb` attribute exist (its default would be a gull wing)
-  b.setLimb(0, 0, 0, 0);
+  const gem = (): void => b.setLimb(30, 0, 0, 8);
+  gem();
   b.setEmissive(1);
   b.ellipsoid(v3(-0.03, HEAD_TOP + B.lift, 0), B.rx, B.ry, B.rx, 4, 2, () => WHITE);
   b.ellipsoid(
@@ -753,6 +761,116 @@ export function buildFleetBeacon(): THREE.BufferGeometry {
   const y0 = HEAD_TOP + B.stalkFrom;
   const y1 = HEAD_TOP + B.lift - B.ry;
   b.box(v3(-0.03, (y0 + y1) / 2, 0), B.stalk, (y1 - y0) / 2, B.stalk, WHITE);
+  terminalWindow(b);
   b.setEmissive(0);
   return b.finish();
+}
+
+/** Rounded rectangle in the y-z plane at `x`, facing +x (a fan round its centre). */
+function roundPlate(
+  b: TriBuilder,
+  x: number,
+  hw: number,
+  hh: number,
+  r: number,
+  color: THREE.Color,
+): void {
+  const SEG = 3;
+  const rim: [number, number][] = [];
+  // corners counter-clockwise as the viewer sees them (U right = -z, V up)
+  const corners = [
+    [hw - r, hh - r, 0],
+    [-(hw - r), hh - r, 1],
+    [-(hw - r), -(hh - r), 2],
+    [hw - r, -(hh - r), 3],
+  ];
+  for (const [u, v, q] of corners)
+    for (let i = 0; i <= SEG; i++) {
+      const a = ((q + i / SEG) * Math.PI) / 2;
+      rim.push([u + Math.cos(a) * r, v + Math.sin(a) * r]);
+    }
+  const mid = v3(x, 0, 0);
+  const inside = v3(x - 1, 0, 0);
+  rim.forEach(([u, v], i) => {
+    const [u1, v1] = rim[(i + 1) % rim.length];
+    b.triOut(mid, v3(x, v, -u), v3(x, v1, -u1), inside, color);
+  });
+}
+
+/** Stroke from (u0, v0) to (u1, v1) on the window face (U right, V up). */
+function stroke(
+  b: TriBuilder,
+  x: number,
+  u0: number,
+  v0: number,
+  u1: number,
+  v1: number,
+  w: number,
+  color: THREE.Color,
+): void {
+  const len = Math.hypot(u1 - u0, v1 - v0) || 1;
+  const ex = (((u1 - u0) / len) * w) / 2;
+  const ey = (((v1 - v0) / len) * w) / 2;
+  const inside = v3(x - 1, v0, -u0);
+  const p = (u: number, v: number): THREE.Vector3 => v3(x, v, -u);
+  const a = p(u0 - ex + ey, v0 - ey - ex);
+  const c = p(u1 + ex - ey, v1 + ey + ex);
+  b.triOut(a, p(u1 + ex + ey, v1 + ey - ex), c, inside, color);
+  b.triOut(a, c, p(u0 - ex - ey, v0 - ey + ex), inside, color);
+}
+
+/**
+ * The terminal mark of the panel (`ui` `terminalMark`: a prompt in a rounded window) as a bubble: accent
+ * rim and tail (tinted), dark window, one glyph per state: `>_` (the cursor hops), `?`, two bars, a check,
+ * a cross.
+ */
+function terminalWindow(b: TriBuilder): void {
+  const T = TERMINAL_MARK;
+  const { hw, hh, stroke: w } = T;
+  const window = hex(T.window);
+  b.setLimb(31, 0, 0, 8);
+  b.setEmissive(1);
+  roundPlate(b, 0, hw + T.rim, hh + T.rim, T.corner + T.rim, WHITE);
+  const base = hh + T.rim - 0.005;
+  b.triOut(
+    v3(0, -base, 0.1),
+    v3(0, -base - T.tail, 0),
+    v3(0, -base, -0.1),
+    v3(-1, -base, 0),
+    WHITE,
+  );
+  b.setEmissive(0);
+  roundPlate(b, 0.006, hw, hh, T.corner, window);
+  b.setEmissive(2);
+  const x = 0.014;
+  const glyph = (state: number, z = 0): THREE.Color => {
+    b.setLimb(45 + state, 0, z, 8);
+    return hex(T.ink[state]);
+  };
+  // work: >_
+  let c = glyph(0);
+  stroke(b, x, -0.22, 0.13, -0.07, 0, w, c);
+  stroke(b, x, -0.07, 0, -0.22, -0.13, w, c);
+  c = glyph(0, 1);
+  stroke(b, x, 0.03, -0.14, 0.21, -0.14, w, c);
+  // ask: ?
+  c = glyph(1);
+  stroke(b, x, -0.11, 0.09, -0.07, 0.17, w, c);
+  stroke(b, x, -0.07, 0.17, 0.07, 0.17, w, c);
+  stroke(b, x, 0.07, 0.17, 0.11, 0.08, w, c);
+  stroke(b, x, 0.11, 0.08, 0, -0.01, w, c);
+  stroke(b, x, 0, -0.01, 0, -0.06, w, c);
+  stroke(b, x, 0, -0.18, 0, -0.175, w * 1.25, c);
+  // turn ended: two bars
+  c = glyph(2);
+  for (const u of [-0.09, 0.09]) stroke(b, x, u, 0.11, u, -0.11, w, c);
+  // finished: check
+  c = glyph(3);
+  stroke(b, x, -0.17, 0, -0.05, -0.12, w * 1.15, c);
+  stroke(b, x, -0.05, -0.12, 0.18, 0.13, w * 1.15, c);
+  // failed / stopped: cross
+  c = glyph(4);
+  stroke(b, x, -0.12, 0.12, 0.12, -0.12, w, c);
+  stroke(b, x, -0.12, -0.12, 0.12, 0.12, w, c);
+  b.setEmissive(0);
 }
