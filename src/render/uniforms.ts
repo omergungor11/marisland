@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { EnvState } from '../env/env-state.ts';
 import { mistColor, morningMist, type WeatherFx } from '../env/weather.ts';
 import { MIST, MORNING_MIST } from '../content/weather.ts';
-import { GUST, SWELL } from '../content/anim.ts';
+import { CLOUDS, GUST, SWELL } from '../content/anim.ts';
 import { POOLS } from '../content/lighting.ts';
 import { CULTURE_GATES, type CultureGateId } from '../content/cultures/rhythm.ts';
 
@@ -49,10 +49,12 @@ export const SHARED = {
   uCloudShadow: { value: new THREE.Vector4(0, 0, 0, 0) },
   /** xy = −sunDir.xz / sunDir.y (ground offset per u of altitude), zw = cloud window centre. */
   uCloudSun: { value: new THREE.Vector4(0, 0, 0, 0) },
-  /** x = salt, y = active-cell threshold, z = cell size, w = cells. */
+  /** x = salt, y = the seed's active-cell threshold, z = cell size, w = cells. */
   uCloudSeed: { value: new THREE.Vector4(0, 0, 180, 4) },
-  /** Weather cloud cover (TASK-172): x = partial-cell threshold, y = its footprint scale. */
-  uCloudCover: { value: new THREE.Vector2(0, 0) },
+  /** The clouds of the window by cell, two vec4 each (`cloudTable`, clouds/cloud-field.ts). */
+  uCloudCover: {
+    value: Array.from({ length: 2 * CLOUDS.cells * CLOUDS.cells }, () => new THREE.Vector4()),
+  },
   // ---- sky bodies & night lights (TASK-171)
   /** True sun direction for the sky disc (may be below the horizon; uSunDir is the key light). */
   uSunSkyDir: { value: new THREE.Vector3(0, 1, 0) },

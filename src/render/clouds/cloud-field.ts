@@ -218,8 +218,10 @@ function mod(a: number, n: number): number {
 }
 
 /** Per-cell blob description (independent of time). */
-interface CellBlob {
+export interface CellBlob {
   active: boolean;
+  /** The cell's hash, compared with the cover thresholds. */
+  u: number;
   jx: number;
   jz: number;
   width: number;
@@ -231,8 +233,10 @@ interface CellBlob {
 export function cellBlob(p: CloudFieldParams, ix: number, iz: number): CellBlob {
   const s = p.salt;
   const cb = cellBytes(ix, iz, s);
+  const u = cellU(ix, iz, s, 0);
   return {
-    active: cellU(ix, iz, s, 0) < p.threshold,
+    active: u < p.threshold,
+    u,
     jx: JIT0 + (JIT1 - JIT0) * cb[0],
     jz: JIT0 + (JIT1 - JIT0) * cb[1],
     width: W0 + (W1 - W0) * cb[2],
@@ -240,6 +244,13 @@ export function cellBlob(p: CloudFieldParams, ix: number, iz: number): CellBlob 
     alt: A0 + (A1 - A0) * cellU(ix, iz, s, 5),
     variant: Math.floor(cellU(ix, iz, s, 6) * 3),
   };
+}
+
+/** Every cell of the field in table order (iz × cells + ix). */
+export function cellBlobs(p: CloudFieldParams): CellBlob[] {
+  return Array.from({ length: p.cells * p.cells }, (_, i) =>
+    cellBlob(p, i % p.cells, Math.floor(i / p.cells)),
+  );
 }
 
 /**
@@ -377,6 +388,39 @@ function evalBlobs(p: CloudFieldParams, x: number, z: number, f: CloudFrame, mod
     }
   }
   return m;
+}
+
+/**
+ * The window's clouds as `marCloudShadow` reads them (TASK-707, `SHARED.uCloudCover`): per cell
+ * (iz × cells + ix) the projected shadow centre and the yaw (cos, sin), then the shadow's half length
+ * and the window-edge fade; half length 0 = no cloud. The one copy of a cell inside the window is
+ * enough: the wrapped ones have fade 0. `cells` = `cellBlobs(p)`.
+ */
+export function cloudTable(
+  p: CloudFieldParams,
+  cells: readonly CellBlob[],
+  f: CloudFrame,
+  out: readonly { set(x: number, y: number, z: number, w: number): unknown }[],
+): void {
+  const tile = p.cellSize * p.cells;
+  for (let iz = 0; iz < p.cells; iz++)
+    for (let ix = 0; ix < p.cells; ix++) {
+      const cell = iz * p.cells + ix;
+      const at = 2 * cell;
+      const b = cells[cell];
+      const cs = coverScale(p, b.u);
+      const rx = mod((ix + b.jx - p.cells / 2) * p.cellSize + f.ox + tile / 2, tile) - tile / 2;
+      const rz = mod((iz + b.jz - p.cells / 2) * p.cellSize + f.oz + tile / 2, tile) - tile / 2;
+      const edge = edgeFade(rx, rz, tile);
+      out[at].set(
+        p.centreX + rx + f.sunX * b.alt,
+        p.centreZ + rz + f.sunZ * b.alt,
+        Math.cos(b.yaw),
+        Math.sin(b.yaw),
+      );
+      const half = edge > 0 ? 0.5 * b.width * CLOUDS.shadowFit * f.coverage * cs : 0;
+      out[at + 1].set(half, edge, 0, 0);
+    }
 }
 
 /** The cloud field: 1 at each cloud's centre, 0 at its footprint edge and beyond. */

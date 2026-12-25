@@ -6,9 +6,11 @@ import { Scope } from '../../core/scope.ts';
 import { createRng } from '../../core/rng.ts';
 import {
   MEAN_ALT,
+  cellBlobs,
   cloudBanks,
   cloudField,
   cloudShadowMask,
+  cloudTable,
   cloudsAt,
   coverThresholds,
   fieldForSeed,
@@ -65,14 +67,13 @@ interface U {
   shadow: [number, number, number, number];
   sun: [number, number, number, number];
   seed: [number, number, number, number];
-  /** uCloudCover (TASK-172): partial threshold, partial scale. */
-  cover: [number, number];
+  /** uCloudCover: `cloudTable`, two vec4 per cell. */
+  cover: number[][];
 }
 function glslShadow(u: U, x: number, z: number): number {
   if (u.shadow[2] <= 0) return 0;
   const cell = F(u.seed[2]);
   const cells = F(u.seed[3]);
-  const tile = F(cell * cells);
   const salt = u32(Math.floor(u.seed[0] + 0.5));
   const qx = F(
     F(F(F(x - F(u.shadow[0])) - F(u.sun[2])) - F(F(u.sun[0]) * MEAN_ALT)) / cell + 0.5 * cells,
@@ -88,45 +89,19 @@ function glslShadow(u: U, x: number, z: number): number {
     const cz = bz + (k >> 1);
     const wx = F(cx - cells * Math.floor(cx / cells));
     const wz = F(cz - cells * Math.floor(cz / cells));
-    const ix = u32(Math.floor(wx + 0.5));
-    const iz = u32(Math.floor(wz + 0.5));
-    const h = gH32(u32(ix + Math.imul(iz, 16) + Math.imul(salt, 256)));
-    const cu = F((gH32(h) >>> 8) / 16777216);
-    if (cu >= Math.max(F(u.seed[1]), F(u.cover[0]))) continue;
-    const cs = cu < F(u.seed[1]) ? 1 : F(u.cover[1]);
-    if (cs <= 0) continue;
-    const pk = gH32(u32(h + 1));
-    const cb = [pk & 255, (pk >>> 8) & 255, (pk >>> 16) & 255, pk >>> 24].map((b) =>
-      F(F(b + 0.5) / 256),
-    );
-    const j0 = CLOUDS.jitter[0];
-    const jr = CLOUDS.jitter[1] - CLOUDS.jitter[0];
-    const jx = F(j0 + F(jr * cb[0]));
-    const jz = F(j0 + F(jr * cb[1]));
-    const width = F(CLOUDS.width[0] + F((CLOUDS.width[1] - CLOUDS.width[0]) * cb[2]));
-    const yaw = F(cb[3] * 6.283185307);
-    const alt = F(
-      CLOUDS.altitude[0] +
-        F((CLOUDS.altitude[1] - CLOUDS.altitude[0]) * F((gH32(u32(h + 5)) >>> 8) / 16777216)),
-    );
-    const rx = F(F(F(cx + jx) - 0.5 * cells) * cell + F(u.shadow[0]));
-    const rz = F(F(F(cz + jz) - 0.5 * cells) * cell + F(u.shadow[1]));
-    const edge = F(
-      1 - gSS(0.5 * tile - CLOUDS.edgeFade, 0.5 * tile, Math.max(Math.abs(rx), Math.abs(rz))),
-    );
-    if (edge <= 0) continue;
-    const dx = F(x - F(F(u.sun[2] + rx) + F(u.sun[0] * alt)));
-    const dz = F(z - F(F(u.sun[3] + rz) + F(u.sun[1] * alt)));
-    const cy = F(Math.cos(yaw));
-    const sy = F(Math.sin(yaw));
+    const at = 2 * Math.floor(wx + wz * cells + 0.5);
+    const [ax, edge] = u.cover[at + 1].map(F);
+    if (ax <= 0) continue;
+    const [px, pz, cy, sy] = u.cover[at].map(F);
+    const dx = F(x - px);
+    const dz = F(z - pz);
     const lx = F(F(cy * dx) - F(sy * dz));
     const lz = F(F(sy * dx) + F(cy * dz));
-    const ax = F(F(0.5 * width * CLOUDS.shadowFit * u.shadow[2]) * cs);
     const az = F(ax * CLOUDS.aspect);
     const dn = F(Math.hypot(F(lx / ax), F(lz / az)));
     let sd = F(F(dn - 1) * F(Math.sqrt(F(ax * az))));
     const wob = F(
-      0.65 * gVN(F(lx * 0.11 + ix * 17), F(lz * 0.11 + iz * 17), salt) +
+      0.65 * gVN(F(lx * 0.11 + wx * 17), F(lz * 0.11 + wz * 17), salt) +
         0.35 * gVN(F(lx * 0.23 + 5), F(lz * 0.23 + 5), salt),
     );
     sd = F(sd + F(F(wob - 0.5) * 2 * CLOUDS.wobble));
@@ -140,11 +115,16 @@ function frameFor(p: CloudFieldParams, t: number, sun: THREE.Vector3): CloudFram
   const sy = Math.max(sun.y, CLOUDS.minSunY);
   return { ox: off.x, oz: off.z, sunX: -sun.x / sy, sunZ: -sun.z / sy, coverage: 1 };
 }
+const tableOf = (p: CloudFieldParams, f: CloudFrame): number[][] => {
+  const out = Array.from({ length: 2 * p.cells * p.cells }, () => new THREE.Vector4());
+  cloudTable(p, cellBlobs(p), f, out);
+  return out.map((v) => v.toArray());
+};
 const uniformsFor = (p: CloudFieldParams, f: CloudFrame): U => ({
   shadow: [f.ox, f.oz, f.coverage, 0.18],
   sun: [f.sunX, f.sunZ, p.centreX, p.centreZ],
   seed: [p.salt, p.threshold, p.cellSize, p.cells],
-  cover: [p.partialThreshold ?? 0, p.partialScale ?? 0],
+  cover: tableOf(p, f),
 });
 const SUN = new THREE.Vector3(0.45, 0.75, -0.48).normalize();
 
