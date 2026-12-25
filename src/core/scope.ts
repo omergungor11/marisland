@@ -1,3 +1,5 @@
+import { runSteps, type Steps } from './steps.ts';
+
 /**
  * Ownership of disposable resources (CLAUDE.md rule 5). Everything seed-derived
  * registers in the `world` scope and is freed on regen; renderer-lifetime things
@@ -50,20 +52,27 @@ export class Scope {
    */
   disposeExcept(keep: (item: Disposable) => boolean, name = `${this.name}-kept`): Scope {
     const kept = new Scope(name);
-    for (let i = this.items.length - 1; i >= 0; i--) {
-      const it = this.items[i];
-      if (keep(it)) {
-        kept.items.unshift(it);
-        continue;
-      }
-      try {
-        it.dispose();
-      } catch (e) {
-        console.error(`dispose failed in scope "${this.name}"`, e);
-      }
-    }
-    this.items.length = 0;
+    runSteps(this.disposeSteps(keep, kept));
     return kept;
+  }
+
+  /**
+   * `disposeExcept` into `kept`, a few items per step. A `dispose()` in between frees what is left
+   * (kept or not) and ends the steps.
+   */
+  *disposeSteps(keep: (item: Disposable) => boolean, kept: Scope): Steps<void> {
+    for (let n = 1; this.items.length > 0; n++) {
+      const it = this.items.pop()!;
+      if (keep(it)) kept.items.unshift(it);
+      else {
+        try {
+          it.dispose();
+        } catch (e) {
+          console.error(`dispose failed in scope "${this.name}"`, e);
+        }
+      }
+      if (n % 8 === 0) yield;
+    }
   }
 
   /** Dispose and seal. */
