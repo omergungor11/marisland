@@ -66,8 +66,12 @@ const half = (y: number): number => THREE.DataUtils.fromHalfFloat(THREE.DataUtil
  * anti diagonal b–c, when |c − b| beats |e − a| by more than `TERRAIN_LOD.splitBias`.
  */
 export function freeSplitAnti(a: number, b: number, c: number, e: number): boolean {
-  return Math.abs(half(c) - half(b)) + TERRAIN_LOD.splitBias < Math.abs(half(e) - half(a));
+  return splitAnti(half(a), half(b), half(c), half(e));
 }
+
+/** `freeSplitAnti` on corner heights already rounded by `half`. */
+const splitAnti = (a: number, b: number, c: number, e: number): boolean =>
+  Math.abs(c - b) + TERRAIN_LOD.splitBias < Math.abs(e - a);
 
 /**
  * Forced split of a fine quad at (lx, ly) ∈ {0, 1}² inside a parent quad split `parentAnti`: the
@@ -81,9 +85,12 @@ export function forcedSplit(parentAnti: boolean, lx: number, ly: number): boolea
 /**
  * Splits of every level 0 … `level` of a chunk (1 = anti), coarse → fine, from the level's own
  * vertex heights `y` (side × side, stride 1 at `level`; coarser vertices are every 2^d-th one).
+ * Runs inside frames (2 chunk builds per frame), so each height is rounded once, not per quad.
  */
 export function quadSplits(y: ArrayLike<number>, side: number, level: number): Uint8Array[] {
   const m = side - 1;
+  const hy = new Float32Array(side * side); // lossless: every half-float is a float32
+  for (let v = 0; v < hy.length; v++) hy[v] = half(y[v]);
   const out: Uint8Array[] = [];
   for (let l = 0; l <= level; l++) {
     const step = 1 << (level - l);
@@ -98,7 +105,7 @@ export function quadSplits(y: ArrayLike<number>, side: number, level: number): U
         let anti = f;
         if (anti === null) {
           const v = qj * step * side + qi * step;
-          anti = freeSplitAnti(y[v], y[v + step], y[v + step * side], y[v + step * side + step]);
+          anti = splitAnti(hy[v], hy[v + step], hy[v + step * side], hy[v + step * side + step]);
         }
         s[qj * ml + qi] = anti ? 1 : 0;
       }
