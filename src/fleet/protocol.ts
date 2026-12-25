@@ -39,6 +39,14 @@ export interface FleetSession {
   /** Request (user ask) this session belongs to. */
   requestId: string;
   cwd: string;
+  /**
+   * TASK-730: a Claude Code session the user runs in a terminal (subagents included). Strictly
+   * view-only: the bridge refuses every command for it, it has no lines, `cwd` is the project name
+   * (never a path) and `lastLine` the last tool name. `requestId` = the main thread's id.
+   */
+  source?: 'terminal';
+  /** Terminal sessions: last segment of the working directory. */
+  projectName?: string;
   /** M43: the registered project this session works on (`FleetProject.id`). */
   project?: string;
   /** Model alias the session runs on. */
@@ -183,6 +191,8 @@ export type FleetEvent =
       projects?: FleetProject[];
     }
   | { type: 'session'; session: FleetSession }
+  /** TASK-730: a terminal session left the list (too old, over the cap, file gone). */
+  | { type: 'drop'; sessionId: string }
   /** M43: a project was added / changed (`fleet/projects.json`). */
   | { type: 'project'; project: FleetProject }
   | { type: 'request'; request: FleetRequest }

@@ -2,6 +2,7 @@
  * Fleet config (pure: no fs). `fleet/fleet.config.json` holds fleet-wide values; each island's
  * `island.json` is validated by hand against `fleet/schema/island.schema.json` (no ajv).
  */
+import { TERMINAL } from '../src/content/terminal.ts';
 import { THEME_IDS } from '../src/world/types.ts';
 import { FLEET_PORT, type FleetIsland } from '../src/fleet/protocol.ts';
 
@@ -16,6 +17,16 @@ export interface DoneGateConfig {
   nudgeMaxTurns: number;
 }
 
+/** Terminal sessions (TASK-730). Off unless `enabled` here or `FLEET_TERMINAL=1`. */
+export interface TerminalConfig {
+  enabled: boolean;
+  windowHours: number;
+  maxSessions: number;
+  staleMinutes: number;
+  /** Project name (last directory segment) → island. */
+  projects: Record<string, FleetIsland>;
+}
+
 export interface FleetConfig {
   port: number;
   /** Model alias of the title job. */
@@ -26,6 +37,7 @@ export interface FleetConfig {
   /** M43: HQ auto-memory dir served as the `hq-memory` kb source (`~` allowed). */
   hqMemoryDir?: string;
   doneGate: DoneGateConfig;
+  terminal?: TerminalConfig;
 }
 
 export interface IslandManifest {
@@ -54,6 +66,35 @@ export function withEnvPort(
 ): FleetConfig {
   const n = Number(env.FLEET_PORT);
   return Number.isInteger(n) && n >= 1 && n <= 65535 ? { ...cfg, port: n } : cfg;
+}
+
+/** `FLEET_TERMINAL=1|0` wins over the file; the other values come from the file or the defaults. */
+export function terminalConfig(
+  cfg: FleetConfig,
+  env: Record<string, string | undefined>,
+): TerminalConfig {
+  const base = cfg.terminal ?? parseTerminal({});
+  const flag = env.FLEET_TERMINAL;
+  return flag === '1' || flag === '0' ? { ...base, enabled: flag === '1' } : base;
+}
+
+function parseTerminal(raw: unknown): TerminalConfig {
+  if (!isObj(raw)) throw new Error('fleet.config: terminal must be an object');
+  if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean')
+    throw new Error('fleet.config: terminal.enabled must be a boolean');
+  const projects = raw.projects ?? {};
+  if (
+    !isObj(projects) ||
+    !Object.values(projects).every((v) => (THEME_IDS as readonly unknown[]).includes(v))
+  )
+    throw new Error('fleet.config: terminal.projects must map a project name to an island');
+  return {
+    enabled: raw.enabled === true,
+    windowHours: posInt(raw.windowHours, 'terminal.windowHours', TERMINAL.windowHours),
+    maxSessions: posInt(raw.maxSessions, 'terminal.maxSessions', TERMINAL.maxSessions),
+    staleMinutes: posInt(raw.staleMinutes, 'terminal.staleMinutes', TERMINAL.staleMinutes),
+    projects: projects as Record<string, FleetIsland>,
+  };
 }
 
 function posInt(v: unknown, where: string, fallback: number): number {
@@ -87,6 +128,7 @@ export function parseConfig(raw: unknown): FleetConfig {
       minTurns: nonNegInt(dg?.minTurns, 'doneGate.minTurns', 5),
       nudgeMaxTurns: nonNegInt(dg?.nudgeMaxTurns, 'doneGate.nudgeMaxTurns', 3),
     },
+    ...(raw.terminal !== undefined ? { terminal: parseTerminal(raw.terminal) } : {}),
     ...(typeof raw.hqMemoryDir === 'string' && raw.hqMemoryDir
       ? { hqMemoryDir: raw.hqMemoryDir }
       : {}),

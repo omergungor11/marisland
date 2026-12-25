@@ -88,6 +88,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
   const prompt = q<HTMLTextAreaElement>('.mar-fterm-prompt');
   const go = q<HTMLButtonElement>('.mar-fterm-go');
   const stopBtn = q<HTMLButtonElement>('.mar-fterm-stop');
+  const foot = q<HTMLElement>('.mar-fterm-foot');
 
   let mode: 'closed' | 'session' | 'draft' = 'closed';
   let sessionId = '';
@@ -158,7 +159,8 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       for (let i = plan.from; i < lines.length; i++, added++) list.appendChild(lineNode(lines[i]));
     }
     shown = lines.map((l) => l.seq);
-    put(note, hint || (lines.length ? '' : T.noLines));
+    const external = store.sessions.get(sessionId)?.source === 'terminal';
+    put(note, hint || (external ? T.terminalNote : lines.length ? '' : T.noLines));
     if (stick) toBottom();
     else if (added) pill.hidden = false;
     fresh = false;
@@ -190,7 +192,9 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     if (s.costUsd !== undefined) parts.push(T.cost(s.costUsd));
     put(meta, parts.join(' · '));
     const live = isLive(s);
-    prompt.disabled = live;
+    const external = s.source === 'terminal';
+    foot.hidden = external;
+    prompt.disabled = live || external;
     const gates =
       s.status === 'waiting'
         ? pendingGates(store).filter((g) => g.fromSessionId === s.id).length
@@ -259,6 +263,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       renderHead(store.sessions.get(sessionId), now);
       renderLines();
     } else if (mode === 'draft' && draftIsland) {
+      foot.hidden = false;
       accent(draftIsland);
       dot.hidden = true;
       bot.hidden = true;
