@@ -128,6 +128,15 @@ describe('kb', () => {
     expect(kbSearch(root, cfg, '# ', 1)).toHaveLength(1);
   });
 
+  it('numbers hits in the body (frontmatter = 0) and folds İ / ı / I (TASK-619)', () => {
+    const { root, cfg } = fixture();
+    put(root, 'fleet/kb/tr.md', '---\ndescription: ILIK İskele\n---\n# Başlık\n\nistanbul ışığı\n');
+    const at = (q: string) => kbSearch(root, cfg, q).map((h) => [h.line, h.text]);
+    expect(at('ılik iskele')).toEqual([[0, 'description: ILIK İskele']]);
+    expect(at('İSTANBUL IŞIĞI')).toEqual([[3, 'istanbul ışığı']]);
+    expect(kbDoc(root, cfg, 'fleet/kb/tr.md')?.text.split('\n')[2]).toBe('istanbul ışığı');
+  });
+
   it('parses frontmatter-less text untouched', () => {
     expect(parseFrontmatter('# hi\n')).toEqual({ frontmatter: {}, body: '# hi\n' });
   });

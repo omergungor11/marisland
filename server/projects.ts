@@ -1,5 +1,5 @@
 /** `fleet/projects.json` (M43): registered projects the fleet may work on. */
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 import type { FleetProject } from '../src/fleet/protocol.ts';
@@ -18,6 +18,35 @@ export function loadProjects(root: string): FleetProject[] {
   } catch {
     return [];
   }
+}
+
+const save = (root: string, projects: FleetProject[]): void =>
+  writeFileSync(file(root), `${JSON.stringify({ projects }, null, 2)}\n`);
+
+/**
+ * TASK-619: a session may write into a project dir, which the repo's `git status` cannot see. Asks
+ * the OS only (`access`): no file is created or touched.
+ */
+export function writableDir(dir: string): boolean {
+  try {
+    if (!statSync(dir).isDirectory()) return false;
+    accessSync(dir, constants.W_OK | constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Unregisters only: `dir` and everything in it stay as they are. Undefined: no such project. */
+export function removeProject(root: string, id: string): FleetProject | undefined {
+  const projects = loadProjects(root);
+  const gone = projects.find((p) => p.id === id);
+  if (gone)
+    save(
+      root,
+      projects.filter((p) => p !== gone),
+    );
+  return gone;
 }
 
 const slug = (name: string): string =>
@@ -43,6 +72,7 @@ export function addProject(root: string, input: unknown): FleetProject {
   if (!isAbsolute(dir)) throw new Error('dir must be an absolute path');
   if (!existsSync(dir) || !statSync(dir).isDirectory())
     throw new Error(`dir is not an existing directory: ${dir}`);
+  if (!writableDir(dir)) throw new Error(`dir is not writable: ${dir}`);
   if (o.note !== undefined && (typeof o.note !== 'string' || o.note.length > 200))
     throw new Error('note must be a string of at most 200 characters');
   if (o.color !== undefined && (typeof o.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(o.color)))
@@ -60,6 +90,6 @@ export function addProject(root: string, input: unknown): FleetProject {
     ...(typeof o.color === 'string' ? { color: o.color } : {}),
     createdAt: Date.now(),
   };
-  writeFileSync(file(root), `${JSON.stringify({ projects: [...projects, project] }, null, 2)}\n`);
+  save(root, [...projects, project]);
   return project;
 }

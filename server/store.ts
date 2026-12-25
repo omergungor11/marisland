@@ -2,6 +2,7 @@
 import type { FleetGate, FleetRequest, FleetSession } from '../src/fleet/protocol.ts';
 import { isLive } from '../src/fleet/protocol.ts';
 import { reportBackPrompt } from './chain.ts';
+import { closeRun } from './resume.ts';
 
 /** A gate plus the parent's `## Özet` at the time it opened (the child prompt needs it after a restart). */
 export type StoredGate = FleetGate & {
@@ -60,7 +61,10 @@ export const serializeIndex = (idx: FleetIndex): string => `${JSON.stringify(idx
 export function recoverIndex(idx: FleetIndex, now: number): FleetIndex {
   const dead = new Set<string>();
   const settled = new Set<string>();
-  const sessions = idx.sessions.map((s) => {
+  const sessions = idx.sessions.map((old) => {
+    // a run the bridge did not see end lasted until the session's last sign of life
+    const runs = closeRun(old.runs, old.updatedAt);
+    const s = runs === old.runs ? old : { ...old, runs };
     if (!isLive(s)) return s;
     if (s.status === 'waiting') {
       if (idx.gates.some((g) => g.status === 'pending' && g.fromSessionId === s.id)) return s;

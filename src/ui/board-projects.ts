@@ -18,6 +18,8 @@ export interface ProjectsTab {
   render(): void;
   /** The store's projects plus those just added here. */
   projects(): FleetProject[];
+  /** Open the confirm step of a project's removal (`admin=projeler:<id>`). */
+  confirmRemove(id: string): void;
   dispose(): void;
 }
 
@@ -29,7 +31,9 @@ interface Card {
   counts: HTMLElement;
   chips: HTMLElement;
   form: HTMLElement;
+  rm: HTMLElement;
   key: string;
+  rmKey: string;
 }
 
 export function createProjectsTab(o: BoardContext): ProjectsTab {
@@ -49,11 +53,22 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
   let addOpen = false;
   let addError = '';
   let addBusy = false;
+  /** Removal: the card asking, the request under way, the refusal. */
+  let rmId = '';
+  let rmBusy = false;
+  let rmError = '';
+  /** Removed here while no `project` event will come (mock). */
+  const removed = new Set<string>();
+  /** Refusals of `start` seen before the last one sent from here. */
+  let startRefusals = Infinity;
 
   const projects = (): FleetProject[] => {
     const out = [...store.projects.values()];
-    for (const p of added.values()) if (!store.projects.has(p.id)) out.push(p);
-    return out;
+    for (const p of added.values())
+      // once the store has it, the store decides (another window may remove it)
+      if (store.projects.has(p.id)) added.delete(p.id);
+      else out.push(p);
+    return out.filter((p) => !removed.has(p.id));
   };
   const sessionsOf = (id: string): FleetSession[] => {
     const all = [...store.sessions.values()].filter((s) => s.project === id);
@@ -74,14 +89,16 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
     const c = document.createElement('article');
     c.className = 'mar-acard';
     c.dataset.pid = id;
-    c.innerHTML = `<div class="mar-acard-head"><div class="mar-acard-id"></div><span class="mar-acard-counts"></span></div><div class="mar-achips"></div><div class="mar-acard-form"></div>`;
+    c.innerHTML = `<div class="mar-acard-head"><div class="mar-acard-id"></div><span class="mar-acard-counts"></span></div><div class="mar-achips"></div><div class="mar-acard-form"></div><div class="mar-acard-rm"></div>`;
     return {
       el: c,
       head: c.querySelector('.mar-acard-id') as HTMLElement,
       counts: c.querySelector('.mar-acard-counts') as HTMLElement,
       chips: c.querySelector('.mar-achips') as HTMLElement,
       form: c.querySelector('.mar-acard-form') as HTMLElement,
+      rm: c.querySelector('.mar-acard-rm') as HTMLElement,
       key: '',
+      rmKey: '',
     };
   };
   const startForm = (pid: string): string => {
@@ -94,7 +111,18 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
     ).join('');
     return `<div class="mar-aisles">${chips}</div><textarea class="mar-aprompt" rows="3" spellcheck="false" placeholder="${esc(A.projects.promptPlaceholder)}"></textarea><div class="mar-aform-acts"><span class="mar-ahint" hidden></span><button class="mar-abtn" type="button" data-act="start-cancel">${esc(A.projects.cancel)}</button><button class="mar-abtn mar-abtn-go" type="button" data-act="start-go" style="--acc:${o.accents[isl]};--on:${FLEET_TERM.onAccent[isl]}">${esc(A.projects.startGo)}</button></div>`;
   };
+  const rmHtml = (p: FleetProject): string =>
+    rmId === p.id
+      ? `<p>${esc(A.projects.removeAsk)}</p>${rmError ? `<p class="mar-aerr">${esc(rmError)}</p>` : ''}<div class="mar-aform-acts"><button class="mar-abtn" type="button" data-act="rm-cancel">${esc(A.projects.cancel)}</button><button class="mar-abtn mar-abtn-danger" type="button" data-act="rm-go"${rmBusy ? ' disabled' : ''}>${esc(A.projects.removeGo)}</button></div>`
+      : `<button class="mar-alink mar-arm-open" type="button" data-act="rm-open" title="${esc(A.projects.removeHint)}" aria-label="${esc(`${A.projects.removeHint}: ${p.name}`)}">${esc(A.projects.remove)}</button>`;
+  const renderRemove = (c: Card, p: FleetProject): void => {
+    const html = rmHtml(p);
+    if (html === c.rmKey) return;
+    c.rmKey = html;
+    c.rm.innerHTML = html;
+  };
   const renderCard = (c: Card, p: FleetProject, i: number): void => {
+    renderRemove(c, p);
     const color = p.color ?? A.projects.palette[i % A.projects.palette.length];
     c.el.style.setProperty('--pc', color);
     const ss = sessionsOf(p.id);
@@ -156,10 +184,12 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
     ps.forEach((p, i) => renderCard(cards.get(p.id) as Card, p, i));
     if (!addCard) renderAddCard();
     const offline = store.mode === 'live' && !store.connected;
-    const note = offline ? A.kb.offline : ps.length ? '' : A.projects.empty;
+    const refusal = store.refusals.get('start');
+    const refused = refusal && refusal.n > startRefusals ? refusal.message : '';
+    const note = offline ? A.kb.offline : refused || (ps.length ? '' : A.projects.empty);
     noteEl.textContent = note;
     noteEl.hidden = !note;
-    noteEl.classList.toggle('mar-admin-note-off', offline);
+    noteEl.classList.toggle('mar-admin-note-off', offline || refused !== '');
   };
 
   const onCards = (e: MouseEvent): void => {
@@ -196,6 +226,7 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
         const hint = c?.form.querySelector<HTMLElement>('.mar-ahint');
         const prompt = ta?.value.trim() ?? '';
         if (!c || !island || !prompt || !hint) return;
+        startRefusals = store.refusals.get('start')?.n ?? 0;
         const ok = store.send({ type: 'start', island, prompt, project: pid });
         hint.textContent = ok ? '' : FLEET_TERM.offline;
         hint.hidden = ok;
@@ -205,6 +236,18 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
         }
         return;
       }
+      case 'rm-open':
+        askRemove(pid);
+        if (!o.capture) focusIn(pid, '[data-act="rm-cancel"]');
+        return;
+      case 'rm-cancel':
+        askRemove('');
+        if (!o.capture) focusIn(pid, '[data-act="rm-open"]');
+        return;
+      case 'rm-go':
+        // the second click of a double click is not a confirmation
+        if (e.detail <= 1) void submitRemove(pid);
+        return;
       case 'add-open':
         addOpen = true;
         addError = '';
@@ -220,6 +263,37 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
         void submitProject();
         return;
     }
+  };
+  const askRemove = (id: string): void => {
+    rmId = id;
+    rmError = '';
+    renderProjects();
+  };
+  const focusIn = (pid: string, sel: string): void =>
+    cards.get(pid)?.el.querySelector<HTMLElement>(sel)?.focus();
+  const submitRemove = async (pid: string): Promise<void> => {
+    if (rmBusy || rmId !== pid) return;
+    if (!o.kb) {
+      rmError = A.kb.offline;
+      renderProjects();
+      return;
+    }
+    rmBusy = true;
+    renderProjects();
+    const r = await o.kb.removeProject(pid);
+    rmBusy = false;
+    if (r.error) rmError = r.error;
+    else {
+      rmId = '';
+      added.delete(pid);
+      startIsland.delete(pid);
+      if (store.mode !== 'live') removed.add(pid);
+    }
+    if (!o.active()) return;
+    renderProjects();
+    // the focused button went with the card
+    if (!r.error && !o.capture)
+      cardsEl.querySelector<HTMLElement>('.mar-aadd-open, .mar-ainput')?.focus();
   };
   const submitProject = async (): Promise<void> => {
     if (!addCard || addBusy) return;
@@ -237,6 +311,7 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
     addBusy = false;
     if (r.project) {
       added.set(r.project.id, r.project);
+      removed.delete(r.project.id);
       addOpen = false;
       addError = '';
       addCard.querySelectorAll<HTMLInputElement>('.mar-ainput').forEach((x) => (x.value = ''));
@@ -248,6 +323,8 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
   const onPromptKey = (e: KeyboardEvent): void => {
     const t = e.target as HTMLElement;
     if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    // a held Enter must not walk through the removal's two steps
+    if (e.repeat && t.closest('.mar-acard-rm')) return e.preventDefault();
     if (t.classList.contains('mar-aprompt')) {
       e.preventDefault();
       (
@@ -265,6 +342,9 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
     el,
     render: renderProjects,
     projects,
+    confirmRemove(id) {
+      if (projects().some((p) => p.id === id)) askRemove(id);
+    },
     dispose() {
       cardsEl.removeEventListener('click', onCards);
       cardsEl.removeEventListener('keydown', onPromptKey);

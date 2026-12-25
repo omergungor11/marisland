@@ -7,6 +7,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, resolve, sep } from 'node:path';
 import type { KbDoc, KbFile, KbFileKind, KbHit, KbSource } from '../src/fleet/protocol.ts';
+import { foldSearch } from '../src/fleet/search-fold.ts';
 import type { FleetConfig } from './config.ts';
 import { expandHome } from './projects.ts';
 
@@ -201,7 +202,7 @@ export function kbSearch(
   q: string,
   max = 200,
 ): KbHit[] {
-  const needle = q.toLowerCase();
+  const needle = foldSearch(q);
   if (needle.length < 2) return [];
   const roots = sourceRoots(root, cfg);
   const hits: KbHit[] = [];
@@ -209,12 +210,24 @@ export function kbSearch(
     for (const rel of candidates(s)) {
       const f = describeFile(s, rel);
       if (!f) continue;
-      const lines = readFileSync(resolve(s.dir, rel), 'utf8').split(/\r?\n/);
-      for (let i = 0; i < lines.length; i++)
-        if (lines[i].toLowerCase().includes(needle)) {
-          hits.push({ path: f.path, line: i + 1, text: lines[i].trim().slice(0, 200) });
+      for (const { line, text } of searchLines(readFileSync(resolve(s.dir, rel), 'utf8')))
+        if (foldSearch(text).includes(needle)) {
+          hits.push({ path: f.path, line, text: text.trim().slice(0, 200) });
           if (hits.length >= max) return hits;
         }
     }
   return hits;
+}
+
+/**
+ * A file as search reads it: frontmatter lines as line 0 (the reader shows them in the header),
+ * then the body (`KbDoc.text`) numbered from 1.
+ */
+export function searchLines(raw: string): { line: number; text: string }[] {
+  const { body } = parseFrontmatter(raw);
+  const head = raw.slice(0, raw.length - body.length);
+  return [
+    ...head.split(/\r?\n/).map((text) => ({ line: 0, text })),
+    ...body.split(/\r?\n/).map((text, i) => ({ line: i + 1, text })),
+  ];
 }

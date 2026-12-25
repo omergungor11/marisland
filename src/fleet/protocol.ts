@@ -18,6 +18,16 @@ export type FleetIsland = ThemeId;
 
 export type SessionStatus = 'queued' | 'running' | 'waiting' | 'done' | 'error' | 'stopped';
 
+/** TASK-634: one `claude` run of a bridge session (the first prompt, then every resume). */
+export interface FleetRun {
+  from: number;
+  /** Unset while the run goes on. */
+  to?: number;
+  /** From the run's `result`; unset when it never wrote one (stopped, died, still running). */
+  costUsd?: number;
+  turns?: number;
+}
+
 export interface FleetSession {
   /** Claude Code session id (also the `fleet/runs/<id>.jsonl` name). */
   id: string;
@@ -34,6 +44,11 @@ export interface FleetSession {
   /** Assistant turns so far (from the `result` event at the end). */
   turns: number;
   costUsd?: number;
+  /**
+   * TASK-634: the session's runs, oldest first; the time between them (idle, waiting at a gate) is
+   * not work. Unset on terminal sessions and on records older than this field.
+   */
+  runs?: FleetRun[];
   /** Parent session when this one was spawned by an island hand-off (M42). */
   parentId?: string;
   /** Request (user ask) this session belongs to. */
@@ -129,6 +144,7 @@ export interface FleetProject {
  *   GET /api/kb/search?q=<text>     → { hits: KbHit[] }   (case-insensitive, ≤ 200 hits)
  *   GET /api/projects               → { projects: FleetProject[] }
  *   POST /api/projects {name, dir, note?, color?} → { project: FleetProject } (201) | { error } (400)
+ *   DELETE /api/projects/<id>       → { project } (200) | { error } (404); unregisters only
  * `KbFile.path` is `<source id>/<relative path>`; the bridge resolves it inside that source's root
  * only (no `..`, no symlink escape). Sources: `island:<theme>` (the island dir: CLAUDE.md, memory/,
  * knowledge/, reports/), `fleet` (fleet/CLAUDE.md, fleet/kb/, fleet/fleet.config.json),
@@ -168,7 +184,10 @@ export interface KbDoc {
 }
 export interface KbHit {
   path: string;
-  /** 1-based line of the match and that line trimmed (≤ 200 chars). */
+  /**
+   * 1-based line of the match in `KbDoc.text` (the body the reader shows); 0 = a frontmatter line.
+   * `text` is that line trimmed (≤ 200 chars).
+   */
   line: number;
   text: string;
 }
@@ -193,8 +212,8 @@ export type FleetEvent =
   | { type: 'session'; session: FleetSession }
   /** TASK-730: a terminal session left the list (too old, over the cap, file gone). */
   | { type: 'drop'; sessionId: string }
-  /** M43: a project was added / changed (`fleet/projects.json`). */
-  | { type: 'project'; project: FleetProject }
+  /** M43: a project was added / changed (`fleet/projects.json`), or unregistered (`removed`). */
+  | { type: 'project'; project: FleetProject; removed?: boolean }
   | { type: 'request'; request: FleetRequest }
   | { type: 'line'; line: FleetLine }
   | { type: 'lines'; sessionId: string; lines: FleetLine[] }

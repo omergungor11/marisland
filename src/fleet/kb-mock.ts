@@ -10,6 +10,7 @@ import { THEMES } from '../content/themes.ts';
 import { createRng } from '../core/rng.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import type { KbApi, KbTreeResponse } from './kb.ts';
+import { foldSearch } from './search-fold.ts';
 import { mockProjects } from './mock.ts';
 import type { FleetProject, KbDoc, KbFile, KbFileKind, KbHit, KbSource } from './protocol.ts';
 
@@ -390,13 +391,6 @@ export function splitFrontmatter(raw: string): {
   return { frontmatter, body: raw.slice(m[0].length) };
 }
 
-/** Case fold for search: lower case with the dotted / dotless i folded (`I`, `İ`, `ı` → `i`). */
-const fold = (s: string): string =>
-  s
-    .toLowerCase()
-    .replace(/\u0307/g, '')
-    .replace(/ı/g, 'i');
-
 const linksOf = (body: string): string[] => [
   ...new Set([...body.matchAll(/\[\[([^\]|]+?)(?:\|[^\]]+)?\]\]/g)].map((x) => x[1].trim())),
 ];
@@ -449,16 +443,25 @@ export function createKbMock(seed: number, now: number): KbMock {
       return Promise.resolve({ file: e.file, text: body, frontmatter, links: linksOf(body) });
     },
     search(q): Promise<KbHit[]> {
-      const needle = fold(q.trim());
+      const needle = foldSearch(q.trim());
       const hits: KbHit[] = [];
       if (needle)
         for (const { file, raw } of byPath.values()) {
-          const lines = raw.split('\n');
-          for (let i = 0; i < lines.length && hits.length < 200; i++)
-            if (fold(lines[i]).includes(needle))
-              hits.push({ path: file.path, line: i + 1, text: lines[i].trim().slice(0, 200) });
+          // as the bridge: frontmatter is line 0, the body counts from 1
+          const { body } = splitFrontmatter(raw);
+          const head = raw.slice(0, raw.length - body.length).split('\n');
+          const lines = [
+            ...head.map((text) => ({ line: 0, text })),
+            ...body.split('\n').map((text, i) => ({ line: i + 1, text })),
+          ];
+          for (const { line, text } of lines)
+            if (hits.length < 200 && foldSearch(text).includes(needle))
+              hits.push({ path: file.path, line, text: text.trim().slice(0, 200) });
         }
       return Promise.resolve(hits);
+    },
+    removeProject(id) {
+      return Promise.resolve(projects.delete(id) ? {} : { error: ADMIN.mockErrors.missing });
     },
     addProject({ name, dir, note }) {
       const n = name.trim();

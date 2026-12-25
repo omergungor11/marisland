@@ -115,7 +115,8 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
       st.lines.delete(ev.sessionId);
       break;
     case 'project':
-      st.projects.set(ev.project.id, ev.project);
+      if (ev.removed) st.projects.delete(ev.project.id);
+      else st.projects.set(ev.project.id, ev.project);
       break;
     case 'request':
       st.requests.set(ev.request.id, ev.request);

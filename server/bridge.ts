@@ -59,6 +59,8 @@ import {
   TAIL_MAX,
   accumulate,
   claudeArgs,
+  closeRun,
+  openRun,
   requestWithTitle,
   tailSource,
   userRecord,
@@ -67,7 +69,7 @@ import {
 import { allowedRequest } from './origin.ts';
 import { createTerminalWatcher } from './terminal.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
-import { addProject, loadProjects } from './projects.ts';
+import { addProject, loadProjects, removeProject, writableDir } from './projects.ts';
 import {
   clip,
   newStreamState,
@@ -251,6 +253,7 @@ function handleStdoutLine(run: Run, raw: string): void {
     run.gotResult = true;
     run.finalText = r.result.text || run.lastText;
     Object.assign(patch, accumulate({ turns: run.baseTurns, costUsd: run.baseCost }, r.result));
+    patch.runs = closeRun(run.session.runs, now, r.result);
     if (!run.stopRequested && !r.result.ok) {
       patch.status = 'error';
       patch.endedAt = now;
@@ -346,6 +349,7 @@ async function nudgeSession(run: Run): Promise<void> {
     baseCost: s.costUsd ?? 0,
   });
   const at = Date.now();
+  publishSession(run, { runs: openRun(run.session, at) });
   appendRaw(run, userRecord(NUDGE_PROMPT, at));
   pushLine(run, { kind: 'user', text: NUDGE_PROMPT }, at);
   attachProc(
@@ -472,6 +476,8 @@ async function decideGate(gateId: string, allow: boolean): Promise<void> {
         requestTitle: req?.title ?? parent.title,
         parentSummary: gate.parentSummary ?? '',
         parentSummaryExplicit: gate.parentSummaryExplicit,
+        // only while it is still registered: a removed project does not stop the hand-off
+        project: loadProjects(ROOT).find((p) => p.id === parent.project)?.id,
       }),
     });
     gate.childId = child.id;
@@ -538,6 +544,8 @@ async function startSession(cmd: Extract<FleetCommand, { type: 'start' }>): Prom
   const manifest = loadManifest(cmd.island);
   const project = cmd.project ? loadProjects(ROOT).find((p) => p.id === cmd.project) : undefined;
   if (cmd.project && !project) throw new Error(`proje bulunamadı: ${cmd.project}`);
+  if (project && !writableDir(project.dir))
+    throw new Error(`proje dizini yok ya da yazılamıyor: ${project.name}`);
   const sp = islandSpawn(ROOT, manifest);
   if (project) sp.args.push('--add-dir', project.dir);
   const baseline = await gitStatus();
@@ -552,6 +560,7 @@ async function startSession(cmd: Extract<FleetCommand, { type: 'start' }>): Prom
     startedAt: now,
     updatedAt: now,
     turns: 0,
+    runs: [{ from: now }],
     requestId,
     cwd: sp.cwd,
     ...(project ? { project: project.id } : {}),
@@ -716,8 +725,9 @@ async function sendSession(
   const at = Date.now();
   appendRaw(run, userRecord(prompt, at));
   pushLine(run, { kind: 'user', text: clip(prompt) }, at);
+  const runsNow = openRun(run.session, at); // before `endedAt` goes: it ends the old run
   const { endedAt: _e, reason: _r, ...rest } = run.session;
-  run.session = rest;
+  run.session = { ...rest, runs: runsNow };
   publishSession(run, { status: 'running' });
   const req = index.requests.find((x) => x.id === cur.requestId);
   if (req && req.rootSessionId === sessionId && req.status !== 'open')
@@ -729,6 +739,9 @@ async function sendSession(
 function endRun(run: Run, code: number | null, detail?: string): void {
   if (run.buf.trim()) handleStdoutLine(run, run.buf);
   run.buf = '';
+  // a run without a `result` ends with its process
+  const closed = closeRun(run.session.runs, Date.now());
+  if (closed !== run.session.runs) publishSession(run, { runs: closed });
   if (!isLive(run.session)) {
     // result already settled it
     if (!run.stopRequested) return;
@@ -845,7 +858,7 @@ function handleCommand(ws: WebSocket, raw: string): void {
 
 const CORS = {
   vary: 'origin',
-  'access-control-allow-methods': 'GET, POST, OPTIONS',
+  'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
   'access-control-allow-headers': 'content-type',
 };
 
@@ -911,6 +924,13 @@ const server = createServer((req, res) => {
       } catch (e) {
         return json(res, 400, { error: (e as Error).message });
       }
+    }
+    const pm = /^\/api\/projects\/([a-z0-9-]+)$/.exec(url.pathname);
+    if (req.method === 'DELETE' && pm) {
+      const project = removeProject(ROOT, pm[1]);
+      if (!project) return json(res, 404, { error: 'proje bulunamadı' });
+      broadcast({ type: 'project', project, removed: true });
+      return json(res, 200, { project });
     }
     const m = /^\/api\/sessions\/([^/]+)\/lines$/.exec(url.pathname);
     if (req.method === 'GET' && m)

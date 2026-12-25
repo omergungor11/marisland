@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { FleetRequest } from '../src/fleet/protocol.ts';
+import type { FleetRequest, FleetSession } from '../src/fleet/protocol.ts';
 import { withEnvPort, parseConfig } from './config.ts';
 import {
   accumulate,
   claudeArgs,
+  closeRun,
   onlyCurrent,
+  openRun,
   requestWithTitle,
   tailSource,
   userRecord,
@@ -99,5 +101,21 @@ describe('onlyCurrent', () => {
     run.proc = b; // a send replaced the process
     onClose('stale');
     expect(seen).toEqual(['first']);
+  });
+});
+
+describe('runs (TASK-634)', () => {
+  const s = { id: 's', startedAt: 10, updatedAt: 50, turns: 0 } as FleetSession;
+  it('opens and closes a run with what its result said', () => {
+    const open = openRun(s, 10);
+    expect(open).toEqual([{ from: 10 }]);
+    const closed = closeRun(open, 20, { turns: 3, costUsd: 0.5 });
+    expect(closed).toEqual([{ from: 10, to: 20, turns: 3, costUsd: 0.5 }]);
+    expect(closeRun(closed, 30)).toBe(closed);
+    expect(closeRun(undefined, 30)).toBeUndefined();
+  });
+  it('keeps the past of a record from before runs existed', () => {
+    const old = { ...s, endedAt: 40, turns: 4, costUsd: 1 };
+    expect(openRun(old, 90)).toEqual([{ from: 10, to: 40, turns: 4, costUsd: 1 }, { from: 90 }]);
   });
 });

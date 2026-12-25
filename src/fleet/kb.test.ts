@@ -3,7 +3,6 @@ import { FLEET } from '../content/fleet.ts';
 import {
   createKbApi,
   groupHits,
-  hitLine,
   httpBaseOf,
   isStale,
   resolveLink,
@@ -60,15 +59,18 @@ describe('kb mock (TASK-585)', () => {
     expect(await kb.doc('island:coding/nope.md')).toBeNull();
   });
 
-  it('searches every file case-insensitively with 1-based file lines', async () => {
+  it('searches every file; a hit’s line counts in the body the reader shows', async () => {
     const kb = createKbMock(1001, NOW);
     const hits = await kb.search('NORMALBIAS');
     expect(hits.length).toBeGreaterThan(0);
     for (const h of hits) {
-      const raw = kb.raw(h.path) ?? '';
-      expect(raw.split('\n')[h.line - 1].trim()).toBe(h.text);
+      const doc = await kb.doc(h.path);
+      if (h.line > 0) expect(doc?.text.split('\n')[h.line - 1]!.trim()).toBe(h.text);
+      else expect(kb.raw(h.path)).toContain(h.text);
       expect(h.text.toLowerCase()).toContain('normalbias');
     }
+    // I, İ, ı and i are one letter
+    expect(await kb.search('NORMALBİAS')).toEqual(hits);
     expect(await kb.search('zzzz-yok')).toEqual([]);
   });
 
@@ -124,14 +126,6 @@ describe('kb helpers (TASK-585)', () => {
     ]);
   });
 
-  it('maps a file-line hit onto the body line', async () => {
-    const kb = createKbMock(1001, NOW);
-    const [hit] = await kb.search('Gölge kamerası');
-    const doc = await kb.doc(hit.path);
-    const i = hitLine(doc?.text ?? '', hit);
-    expect(doc?.text.split('\n')[i]).toContain('Gölge kamerası');
-  });
-
   it('shortens home dirs and derives the http base', () => {
     expect(shortDir('/Users/omer/Work/x')).toBe('~/Work/x');
     expect(shortDir('/home/omer')).toBe('~');
@@ -180,5 +174,26 @@ describe('store projects (TASK-585)', () => {
     });
     expect(st.projects.get('marisland')?.name).toBe('M2');
     expect(st.projects.size).toBe(3);
+    const project = st.projects.get('marisland')!;
+    applyFleetEvent(st, { type: 'project', project, removed: true });
+    expect(st.projects.has('marisland')).toBe(false);
+    expect(st.projects.size).toBe(2);
+  });
+
+  it('removes a project over DELETE and reports a refusal (TASK-619)', async () => {
+    const calls: [string, string | undefined][] = [];
+    let status = 200;
+    const f = (async (url: string, init?: RequestInit) => {
+      calls.push([url, init?.method]);
+      return new Response(JSON.stringify(status === 200 ? {} : { error: 'yok' }), { status });
+    }) as unknown as typeof fetch;
+    const api = createKbApi('http://h:1', f);
+    expect(await api.removeProject('a b')).toEqual({});
+    expect(calls[0]).toEqual(['http://h:1/api/projects/a%20b', 'DELETE']);
+    status = 404;
+    expect(await api.removeProject('x')).toEqual({ error: 'yok' });
+    const mock = createKbMock(1001, NOW);
+    expect(await mock.removeProject('marisland')).toEqual({});
+    expect((await mock.removeProject('marisland')).error).toBeTruthy();
   });
 });
