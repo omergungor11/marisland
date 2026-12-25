@@ -74,14 +74,33 @@ function edtImpl(
   const v = new Int32Array(n);
   const z = new Float64Array(n + 1);
   const arg = withNearest ? new Int32Array(n) : null;
-  const tmp = new Float64Array(w * h);
+  // columns: per cell the nearest target above or below (above on a tie), squared; row by row, as a
+  // strided pass per column misses the cache on every read
+  const tmp = new Float64Array(w * h).fill(BIG);
   const colArg = withNearest ? new Int32Array(w * h) : null;
-  // columns
-  for (let x = 0; x < w; x++) {
-    for (let y = 0; y < h; y++) f[y] = mask[y * w + x] === target ? 0 : BIG;
-    edt1d(f, h, d, v, z, arg);
-    for (let y = 0; y < h; y++) tmp[y * w + x] = d[y];
-    if (colArg && arg) for (let y = 0; y < h; y++) colArg[y * w + x] = arg[y];
+  const seen = new Int32Array(w).fill(-1);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      if (mask[row + x] === target) seen[x] = y;
+      const s = seen[x];
+      if (s < 0) continue;
+      tmp[row + x] = (y - s) * (y - s);
+      if (colArg) colArg[row + x] = s;
+    }
+  }
+  seen.fill(-1);
+  for (let y = h - 1; y >= 0; y--) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      if (mask[row + x] === target) seen[x] = y;
+      const s = seen[x];
+      if (s < 0) continue;
+      const dd = (s - y) * (s - y);
+      if (dd >= tmp[row + x]) continue;
+      tmp[row + x] = dd;
+      if (colArg) colArg[row + x] = s;
+    }
   }
   // rows
   const out = new Float32Array(w * h);

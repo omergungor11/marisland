@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DETAIL_LAYER_IDS, GROUND_DETAIL, type DetailLayerId } from '../../content/ground.ts';
 import { hashInts } from '../../core/hash.ts';
+import { runSteps, type Steps } from '../../core/steps.ts';
 
 /**
  * Ground detail layers (M14b TASK-372, D-030): one tileable 256² RGBA8 layer per
@@ -577,10 +578,14 @@ function halve(src: Float32Array, n: number): Float32Array {
 const quant = (v: number): number => Math.max(0, Math.min(255, Math.round(v)));
 
 /** Build every layer and its mip chain (pure; deterministic for a given size and seed). */
-export function buildGroundDetail(
+export const buildGroundDetail = (size?: number, seed?: number): GroundDetailData =>
+  runSteps(groundDetailSteps(size, seed));
+
+/** `buildGroundDetail`, one layer per step. */
+function* groundDetailSteps(
   size: number = GROUND_DETAIL.size,
   seed: number = GROUND_DETAIL.seed,
-): GroundDetailData {
+): Steps<GroundDetailData> {
   const layers = DETAIL_LAYER_IDS.length;
   const nLevels = Math.log2(size) + 1;
   const levels: Uint8Array[] = [];
@@ -589,7 +594,7 @@ export function buildGroundDetail(
     levels.push(new Uint8Array(w * w * 4 * layers));
   }
   const meanA = new Float32Array(layers);
-  DETAIL_LAYER_IDS.forEach((id, z) => {
+  for (const [z, id] of DETAIL_LAYER_IDS.entries()) {
     let lv = packLayer(BUILDERS[id](size, hashInts(seed, z)), size);
     for (let l = 0; l < nLevels; l++) {
       const w = size >> l;
@@ -599,7 +604,8 @@ export function buildGroundDetail(
       if (l + 1 < nLevels) lv = halve(lv, w);
     }
     meanA[z] = levels[nLevels - 1][z * 4 + 3] / 255;
-  });
+    yield;
+  }
   return { size, layers, levels, meanA };
 }
 
@@ -641,6 +647,11 @@ let cached: GroundDetailData | null = null;
 export function groundDetailData(): GroundDetailData {
   cached ??= buildGroundDetail();
   return cached;
+}
+
+/** Fill the `groundDetailData` cache in steps (TASK-706: ~180 ms at boot, then free). */
+export function* warmGroundDetail(): Steps<void> {
+  cached ??= yield* groundDetailSteps();
 }
 
 /** The slice of `THREE.WebGLRenderer` the mip upload needs. */

@@ -87,7 +87,7 @@ Rendering derives everything **per chunk** (32×32 cells = 64 u). Only chunks wi
 - RNG streams fork by **label** (`rng.fork("props:3:pine")`), not by call order. Adding a system never shifts the others.
 - ESLint bans `Math.random` and `Date.now` in sim/gen dirs. No iteration over Map/Set.
 - Hashes quantise to 1e-4.
-- Gen moves to a Worker if it exceeds 150 ms. Capture always runs it synchronously.
+- Gen runs in a Worker (`core/world-source.ts`, main-thread fallback) and the view is built in slices (`core/steps.ts`), TASK-706. Capture always runs both synchronously.
 
 ## 3. Rendering pipeline
 

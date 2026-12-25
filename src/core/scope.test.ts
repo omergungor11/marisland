@@ -32,4 +32,18 @@ describe('Scope', () => {
     kept.dispose();
     expect(log).toEqual(['g2', 'g1', 'm2', 'm1']);
   });
+
+  it('disposeSteps: a dispose() between two steps frees the rest once, kept items included', () => {
+    const s = new Scope('w');
+    const kept = new Scope('kept');
+    const freed: number[] = [];
+    for (let i = 0; i < 20; i++) s.add({ dispose: () => freed.push(i) });
+    const steps = s.disposeSteps(() => false, kept);
+    steps.next();
+    expect(freed.length).toBeLessThan(20);
+    s.dispose();
+    expect(steps.next().done).toBe(true);
+    expect(freed).toEqual(Array.from({ length: 20 }, (_, i) => 19 - i));
+    expect(kept.size).toBe(0);
+  });
 });

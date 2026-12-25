@@ -34,7 +34,7 @@ export interface Params {
    * `regen`: 5 regen cycles, memory back to baseline; `ctxloss`: lose + restore the context;
    * `edit`: 50 brush edits + undo all, memory back to baseline (TASK-211).
    */
-  selftest: 'regen' | 'rebuild' | 'ctxloss' | 'edit' | 'prewarm' | '';
+  selftest: 'regen' | 'rebuild' | 'ctxloss' | 'edit' | 'prewarm' | 'worker' | '';
   /** Phase 2 edit log (`encodeLog`, URL-safe), replayed before the first build; '' = none. */
   edit: string;
   intro: boolean;
@@ -158,7 +158,9 @@ export function parseParams(search: string): Params {
       ? debugRaw
       : 'none') as DebugView,
     perf: parseBool(q.get('perf'), false),
-    selftest: ['regen', 'rebuild', 'ctxloss', 'edit', 'prewarm'].includes(selftest) ? selftest : '',
+    selftest: ['regen', 'rebuild', 'ctxloss', 'edit', 'prewarm', 'worker'].includes(selftest)
+      ? selftest
+      : '',
     edit: q.get('edit') ?? '',
     intro: parseBool(q.get('intro'), true),
     gallery: parseBool(q.get('gallery'), false),

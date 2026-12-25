@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Scope } from '../core/scope.ts';
+import { runSteps, type Steps } from '../core/steps.ts';
 import type { WorldData } from '../world/types.ts';
 import { Zone } from '../world/types.ts';
 import type { DirtyRegion } from '../world/edit-types.ts';
@@ -15,7 +16,7 @@ import {
   PALETTE_ROWS,
   PALETTE_TEXELS,
   TOP_REACH,
-  buildAlbedoGrid,
+  albedoGridSteps,
   buildGroundPalette,
   fillAlbedoGrid,
   zoneTexel,
@@ -471,11 +472,17 @@ export const COLOR_REACH = TERRAIN_AO.steps * TERRAIN_AO.stepCells;
 
 const clampSdf = (v: number): number => Math.max(-200, Math.min(200, v));
 
-export function createWorldTextures(
+export const createWorldTextures = (
   world: WorldData,
   scope: Scope,
   renderer: SubImageRenderer | null = null,
-): WorldTextures {
+): WorldTextures => runSteps(worldTextureSteps(world, scope, renderer));
+
+export function* worldTextureSteps(
+  world: WorldData,
+  scope: Scope,
+  renderer: SubImageRenderer | null,
+): Steps<WorldTextures> {
   const n = world.height.n;
   const heightHalf = new Uint16Array(n * n);
   const sdfHalf = new Uint16Array(n * n * 2);
@@ -483,7 +490,7 @@ export function createWorldTextures(
   // float copies: change detection for geometry / colours (finer than the half-float texels)
   const heightF = world.height.data.slice();
   const sdfF = world.shoreSdf.slice();
-  let ring = createRingCache(world);
+  let ring!: RingCache; // set by `fill`
   const calm = harbourCalmMask(world);
   const whole: TexRect = { x: 0, y: 0, w: n, h: n };
   const fill = (): void => {
@@ -505,6 +512,7 @@ export function createWorldTextures(
           zoneCopy[j * n + i] = zoneTexel(world, i, j);
   };
   fill();
+  yield;
   const mk = (
     data: Uint16Array | Uint8Array,
     type: THREE.TextureDataType,
@@ -530,7 +538,7 @@ export function createWorldTextures(
   const reef = mk(reefMask(world), THREE.UnsignedByteType, THREE.LinearFilter);
   reef.unpackAlignment = 1;
   // albedo: sRGB8_ALPHA8 (hardware decode before filtering), island id in the linear alpha
-  const albedoGrid = buildAlbedoGrid(world);
+  const albedoGrid = yield* albedoGridSteps(world);
   const albedo = mk(albedoGrid.rgba, THREE.UnsignedByteType, THREE.LinearFilter, THREE.RGBAFormat);
   albedo.colorSpace = THREE.SRGBColorSpace;
   albedo.unpackAlignment = 1;

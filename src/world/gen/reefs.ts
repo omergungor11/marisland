@@ -382,6 +382,28 @@ export function routeClearance(routes: readonly Polyline[], x: number, z: number
 }
 
 /**
+ * `routeClearance(routes, x, z) >= r`, without measuring segments that cannot be nearer: most lie
+ * outside the box of `r` round the point (the 1e-3 keeps rounding on the measured side).
+ */
+function routesClear(routes: readonly Polyline[], x: number, z: number, r: number): boolean {
+  const p = { x, z };
+  const R = r + 1e-3;
+  for (const { points, closed } of routes) {
+    const m = closed ? points.length : points.length - 1;
+    for (let i = 0; i < m; i++) {
+      const a = points[i];
+      const b = points[(i + 1) % points.length];
+      if (a.x < x - R && b.x < x - R) continue;
+      if (a.x > x + R && b.x > x + R) continue;
+      if (a.z < z - R && b.z < z - R) continue;
+      if (a.z > z + R && b.z > z + R) continue;
+      if (segDist(p, a.x, a.z, b.x, b.z).d < r) return false;
+    }
+  }
+  return true;
+}
+
+/**
  * Open sea for big swimmers (TASK-489 whale): seabed ≥ REEFS.openSea.minDepth deep, ≥ reefClear
  * outside every reef and ≥ routeClear from every boat / ferry route (override per call).
  */
@@ -395,6 +417,6 @@ export function openSeaAt(
   return (
     heightAt(world.height, x, z) <= -o.minDepth &&
     reefClearance(world.reefs, x, z) >= o.reefClear &&
-    routeClearance(world.boatRoutes, x, z) >= o.routeClear
+    routesClear(world.boatRoutes, x, z, o.routeClear)
   );
 }
