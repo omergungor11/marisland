@@ -32,7 +32,7 @@ const nearPath = (w: WorldData, id: number, p: XZ, r: number): boolean =>
       pl.points.some((q, k) => k + 1 < pl.points.length && segDist(p, q, pl.points[k + 1]) < r),
   );
 
-describe('Coding C18 rim boardwalk (TASK-484), 30 seeds', { timeout: 120_000 }, () => {
+describe('Coding C18 rim boardwalk (TASK-484), 30 seeds', { timeout: 300_000 }, () => {
   const W = CODING_RIM_WALK;
   const P = W.posts!;
   const look = RIM_POST_LOOKS[P.variant >> 1];

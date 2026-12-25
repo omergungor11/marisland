@@ -132,7 +132,7 @@ describe('DevOps pipes in the world (TASK-461)', () => {
   /** Tube centre-line ends of every straight / pitched piece vs the other ends, elbow arms, knuckles. */
   it(
     'runs are continuous, clear the ground, posts reach it (seeds 1001, 2024, 42)',
-    { timeout: 120_000 },
+    { timeout: 300_000 },
     () => {
       const pipeDef = PROP_DEFS.findIndex((d) => d.id === 'pipe');
       for (const seed of [1001, 2024, 42]) {

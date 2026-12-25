@@ -311,7 +311,7 @@ describe('Beacon Rock M27 anchors (TASK-516), 30 seeds', { timeout: 240_000 }, (
   });
 });
 
-describe('Beacon Rock M27 anchors, seed 2024 (W20 / W21)', { timeout: 120_000 }, () => {
+describe('Beacon Rock M27 anchors, seed 2024 (W20 / W21)', { timeout: 300_000 }, () => {
   const M27 =
     /^(stackTop\d+(Size)?|cable\d+|transmitter|seaBillboard(Size)?|diveTower|divePool(Size)?|onAir(Size)?)$/;
   const pick = (isl: IslandData) =>

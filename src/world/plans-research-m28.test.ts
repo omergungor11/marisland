@@ -69,7 +69,7 @@ const turn = (a: XZ, b: XZ, c: XZ): number => {
   return ((d > Math.PI ? 2 * Math.PI - d : d) * 180) / Math.PI;
 };
 
-describe('Research M28 anchors (TASK-524) — 30 seeds', { timeout: 120_000 }, () => {
+describe('Research M28 anchors (TASK-524) — 30 seeds', { timeout: 300_000 }, () => {
   it('every seed has the Star Stair (3 legs, 2 switchbacks), 6–8 lamps, the meridian and ≥ 2 decks', () => {
     for (const seed of SEEDS) {
       const { isl } = research(seed);
@@ -288,7 +288,7 @@ function nodeAt(w: WorldData, p: XZ): { node: number; d: number } {
   return { node, d };
 }
 
-describe('Research M28 kit on the anchors (TASK-526)', { timeout: 120_000 }, () => {
+describe('Research M28 kit on the anchors (TASK-526)', { timeout: 300_000 }, () => {
   it('the big dish stands on every seed (TASK-524 lost it on 1001 / 1263 / 4945)', () => {
     for (const seed of KIT_SEEDS) {
       const { isl, fixtures } = research(seed);

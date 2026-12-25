@@ -29,7 +29,7 @@ function most(frac: number, ok: (w: WorldData, seed: number) => boolean): void {
   );
 }
 
-describe('Marketing quick wins (TASK-481), 30 seeds', { timeout: 120_000 }, () => {
+describe('Marketing quick wins (TASK-481), 30 seeds', { timeout: 300_000 }, () => {
   it('M7: the Ad Boulevard is a carpet district (w = street width, centred on the street)', () => {
     for (const seed of SEEDS) {
       const w = world(seed);

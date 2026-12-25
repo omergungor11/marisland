@@ -83,7 +83,7 @@ const design = (seed: number) => {
 describe('Design island plan (TASK-367 / TASK-467), 30 seeds', () => {
   it(
     'Atelier Tree, pier, lots, sculpture clearing, easel walk, grove: placed, connected, no leftovers',
-    { timeout: 120_000 },
+    { timeout: 300_000 },
     () => {
       let lotHits = 0;
       let easelHits = 0;

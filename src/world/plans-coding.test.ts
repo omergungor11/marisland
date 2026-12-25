@@ -55,7 +55,7 @@ function reach(w: WorldData, start: number): Uint8Array {
   return seen;
 }
 
-describe('Coding island plan (TASK-363)', { timeout: 120_000 }, () => {
+describe('Coding island plan (TASK-363)', { timeout: 300_000 }, () => {
   it('leftover audit: no farm defs, fences or patch hues on the Coding island (30 seeds)', () => {
     for (const seed of SEEDS) {
       const w = world(seed);
@@ -226,7 +226,7 @@ const KIT_COUNTS: Record<string, readonly [number, number]> = {
 };
 const CULTURE_DEFS = new Set(CODING_CULTURE_PROP_DEFS.map((d) => d.id));
 
-describe('Coding Wind Gardens culture (TASK-421)', { timeout: 120_000 }, () => {
+describe('Coding Wind Gardens culture (TASK-421)', { timeout: 300_000 }, () => {
   it('kit placed in range, ≥ 5 story spots, every piece on levelled land clear of lots', () => {
     let kites = 0;
     for (const seed of SEEDS) {

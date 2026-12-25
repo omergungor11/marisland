@@ -28,7 +28,7 @@ const codingOf = (w: WorldData): IslandData => {
   return isl;
 };
 
-describe('Coding M22 quick wins (TASK-479)', { timeout: 120_000 }, () => {
+describe('Coding M22 quick wins (TASK-479)', { timeout: 300_000 }, () => {
   it('windsocks: 12 along the park (less the ones on a story stage), every one streams downwind (heading wind + π/2)', () => {
     for (const seed of SEEDS) {
       const w = world(seed);

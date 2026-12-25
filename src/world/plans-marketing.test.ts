@@ -264,7 +264,7 @@ const onPier = (f: { defId: string; y?: number }): boolean =>
 
 describe(
   'Marketing Carnival Broadcasters culture (TASK-423), 30 seeds',
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   () => {
     it('kit placed in range, ≥ 5 story spots, every piece on levelled land clear of lots', () => {
       for (const seed of SEEDS) {

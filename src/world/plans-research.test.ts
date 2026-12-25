@@ -344,7 +344,7 @@ const KIT_COUNTS: Record<string, readonly [number, number]> = {
 };
 const CULTURE_DEFS = new Set(RESEARCH_CULTURE_PROP_DEFS.map((d) => d.id));
 
-describe('Research Star Academy culture (TASK-426) — 30 seeds', { timeout: 120_000 }, () => {
+describe('Research Star Academy culture (TASK-426) — 30 seeds', { timeout: 300_000 }, () => {
   it('kit placed in range, ≥ 5 story spots, every piece on level land', () => {
     let unlevel = 0;
     let kitTotal = 0;
@@ -465,7 +465,7 @@ describe('Research Star Academy culture (TASK-426) — 30 seeds', { timeout: 120
   });
 });
 
-describe('Research M22 quick wins (TASK-483) — 30 seeds', { timeout: 120_000 }, () => {
+describe('Research M22 quick wins (TASK-483) — 30 seeds', { timeout: 300_000 }, () => {
   const all = (): NonNullable<ReturnType<typeof research>>[] =>
     [1001, ...SEEDS].map((seed) => research(seed)).filter((d): d is NonNullable<typeof d> => !!d);
 

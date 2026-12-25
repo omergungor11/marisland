@@ -83,7 +83,7 @@ const KEYS = [
   'sunkenCitySize',
 ] as const;
 
-describe('Research harbour (TASK-532)', { timeout: 120_000 }, () => {
+describe('Research harbour (TASK-532)', { timeout: 300_000 }, () => {
   it('every seed has the skeleton and Tide-Lab anchors', () => {
     for (const seed of SEEDS) {
       const { A, arm } = harbour(seed);

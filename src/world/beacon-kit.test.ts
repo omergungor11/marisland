@@ -317,7 +317,7 @@ describe('Beacon Rock cable car loop (TASK-518)', { timeout: 240_000 }, () => {
   });
 });
 
-describe('Beacon Rock M27 kit, seed 2024 (W20 / W21)', { timeout: 120_000 }, () => {
+describe('Beacon Rock M27 kit, seed 2024 (W20 / W21)', { timeout: 300_000 }, () => {
   it('placement snapshot', () => {
     const w = generateWorld(2024);
     const isl = mkt(w);

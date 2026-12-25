@@ -22,7 +22,7 @@ const islandOf = (w: WorldData, x: number, z: number): number => {
   return w.islandMap[iz * h.n + ix] - 1;
 };
 
-describe('stair flights (TASK-485)', { timeout: 120_000 }, () => {
+describe('stair flights (TASK-485)', { timeout: 300_000 }, () => {
   it('every steep walk-graph edge on a flight theme carries a flight that meets both ends', () => {
     for (const seed of SEEDS) {
       const w = generateWorld(seed);

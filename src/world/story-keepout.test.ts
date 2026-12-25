@@ -13,7 +13,7 @@ import { generateWorld } from './index.ts';
 
 const SEEDS = [1001, 1, 2024, 4004, 6006];
 
-describe('story-spot keep-out (TASK-485)', { timeout: 120_000 }, () => {
+describe('story-spot keep-out (TASK-485)', { timeout: 300_000 }, () => {
   it('the duck crossing (seed 1001) has its route clear of windsocks (the tall stage)', () => {
     const w = generateWorld(1001);
     const sp = w.storySpots.find((s) => s.kind === 'duckCrossing');

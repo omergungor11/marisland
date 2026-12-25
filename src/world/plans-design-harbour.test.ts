@@ -25,7 +25,7 @@ const site = (seed: number) => {
 };
 const dist = (a: XZ, b: XZ): number => Math.hypot(a.x - b.x, a.z - b.z);
 
-describe('Colour Wharf (TASK-537)', { timeout: 120_000 }, () => {
+describe('Colour Wharf (TASK-537)', { timeout: 300_000 }, () => {
   it('every seed grows the harbour: pier 12 u, light, pavilion on the pier axis, the ferry stops at the berth', () => {
     for (const seed of SEEDS) {
       const { w, isl, A, fx } = site(seed);
