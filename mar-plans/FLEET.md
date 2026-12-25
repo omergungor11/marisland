@@ -129,8 +129,11 @@ Marketing final: ## Özet (kullanıcıya teslim)
 `source: 'terminal'` olarak yayınlar. **Varsayılan kapalı.** Yalnız izinli alanlar çıkar
 (`server/transcript.ts`, `server/terminal.ts`); komutlar reddedilir. Ayarlar: `windowHours`,
 `maxSessions`, `staleMinutes`, `projects` (proje adı → ada); agent → ada kuralları
-`src/content/terminal.ts`. Bridge yalnız 127.0.0.1'i dinler; origin kontrolü **yok** (tarayıcıda
-açık herhangi bir sayfa feed'i okuyabilir).
+`src/content/terminal.ts`.
+
+**Kim bağlanabilir:** bridge yalnız 127.0.0.1'i dinler ve yalnız bu makinedeki sayfalara cevap verir
+(`server/origin.ts`: `Origin` ve `Host` loopback olmalı, port serbest). Başka bir site feed'i okuyamaz,
+session başlatamaz; GitHub Pages demosu da bridge'e bağlanamaz.
 
 ## Dizin yapısı — ada = kendi başına bir Claude Code projesi
 

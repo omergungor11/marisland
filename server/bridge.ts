@@ -64,6 +64,7 @@ import {
   userRecord,
   onlyCurrent,
 } from './resume.ts';
+import { allowedRequest } from './origin.ts';
 import { createTerminalWatcher } from './terminal.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
 import { addProject, loadProjects } from './projects.ts';
@@ -95,7 +96,7 @@ const RUNS = resolve(ROOT, process.env.FLEET_RUNS_DIR ?? 'fleet/runs');
 const CONFIG_PATH = resolve(ROOT, 'fleet/fleet.config.json');
 const MEM_LINES = 2000;
 const KILL_GRACE_MS = 5000;
-/** Loopback only: the feed carries the user's work (no origin check, so keep it off the network). */
+/** Loopback only, and only for local pages (`origin.ts`): the feed carries the user's work. */
 const HOST = '127.0.0.1';
 const VIEW_ONLY = 'terminal session is view-only';
 /** Partial-message `lastLine` updates are broadcast at most this often. */
@@ -843,7 +844,7 @@ function handleCommand(ws: WebSocket, raw: string): void {
 }
 
 const CORS = {
-  'access-control-allow-origin': '*',
+  vary: 'origin',
   'access-control-allow-methods': 'GET, POST, OPTIONS',
   'access-control-allow-headers': 'content-type',
 };
@@ -869,6 +870,11 @@ function readBody(req: IncomingMessage): Promise<string> {
 }
 
 const server = createServer((req, res) => {
+  if (!allowedRequest(req.headers)) {
+    res.writeHead(403).end();
+    return;
+  }
+  if (req.headers.origin) res.setHeader('access-control-allow-origin', req.headers.origin);
   void (async () => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (req.method === 'OPTIONS') {
@@ -945,7 +951,11 @@ const server = createServer((req, res) => {
   })().catch((e: Error) => json(res, 500, { error: e.message }));
 });
 
-const wss = new WebSocketServer({ server, path: FLEET_WS_PATH });
+const wss = new WebSocketServer({
+  server,
+  path: FLEET_WS_PATH,
+  verifyClient: ({ req }: { req: IncomingMessage }) => allowedRequest(req.headers),
+});
 wss.on('connection', (ws) => {
   clients.add(ws);
   ws.on('close', () => clients.delete(ws));

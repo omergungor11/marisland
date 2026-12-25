@@ -15,6 +15,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -253,6 +254,66 @@ describe('bridge with terminal sessions', () => {
       expect(text).not.toContain(ID);
     }
   });
+
+  it('answers no other web site: foreign Origin or Host is refused, a local page is served', async () => {
+    const call = (
+      path: string,
+      headers: Record<string, string>,
+      method = 'GET',
+      body = '',
+    ): Promise<{ status: number; allow: unknown; text: string }> =>
+      new Promise((ok, fail) => {
+        const r = request({ host: '127.0.0.1', port, path, method, headers }, (res) => {
+          let text = '';
+          res.on('data', (d: Buffer) => (text += d.toString()));
+          res.on('end', () =>
+            ok({
+              status: res.statusCode ?? 0,
+              allow: res.headers['access-control-allow-origin'],
+              text,
+            }),
+          );
+        });
+        r.on('error', fail);
+        r.end(body);
+      });
+    const start = JSON.stringify({ island: 'coding', prompt: 'x' });
+    for (const bad of [
+      { origin: 'https://evil.example' },
+      { origin: 'http://localhost.evil.example' },
+      { origin: 'null' },
+      { host: 'evil.example' },
+    ] as Record<string, string>[]) {
+      for (const [path, method, body] of [
+        ['/api/sessions', 'GET', ''],
+        ['/api/kb/tree', 'GET', ''],
+        ['/api/start', 'OPTIONS', ''],
+        ['/api/start', 'POST', start],
+      ] as const) {
+        const r = await call(path, bad, method, body);
+        expect([r.status, r.allow, r.text.includes(ID)]).toEqual([403, undefined, false]);
+      }
+      const { origin, host } = bad;
+      const opened = await new Promise<boolean>((ok) => {
+        const c = new WebSocket(`ws://127.0.0.1:${port}/ws`, {
+          ...(origin ? { origin } : {}),
+          ...(host ? { headers: { host } } : {}),
+        });
+        c.on('open', () => (c.close(), ok(true)));
+        c.on('error', () => ok(false));
+      });
+      expect(opened).toBe(false);
+    }
+    expect(existsSync(join(dir, 'claude-was-spawned'))).toBe(false);
+    const page = 'http://localhost:5173';
+    expect(await call('/api/sessions', { origin: page })).toMatchObject({
+      status: 200,
+      allow: page,
+    });
+    const local = new WebSocket(`ws://127.0.0.1:${port}/ws`, { origin: page });
+    await new Promise((ok, fail) => (local.on('open', ok), local.on('error', fail)));
+    local.close();
+  }, 30_000);
 
   it('listens on loopback only', async () => {
     const outer = Object.values(networkInterfaces())
