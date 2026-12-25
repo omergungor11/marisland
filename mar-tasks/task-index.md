@@ -663,8 +663,8 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 | TASK-701 | CI runners pinned to `ubuntu-24.04` | orchestrator | XS | COMPLETED (CI green on 96bbd30; `perf` job still red, TASK-560) | – |
 | TASK-702 | Fable review of `b219c95..fba313b` | fable | S | COMPLETED (`mar-docs/qa/fable-review-2026-12-25.md`) | – |
 | TASK-703 | `wow-high` + `ground` on combined main (quiet machine) | orchestrator | S | PENDING | – |
-| TASK-704 | `pnpm bench`: real-GPU frame times, load guard, limits | devops | M | IN_PROGRESS | – |
-| TASK-705 | Hitch hunt and fixes | engine | L | PENDING | TASK-704 |
+| TASK-704 | `pnpm bench`: real-GPU frame times, load guard, limits | devops | M | COMPLETED (quiet-machine baseline still to run) | – |
+| TASK-705 | Hitch hunt and fixes | engine | L | IN_PROGRESS | TASK-704 |
 | TASK-706 | World generation in a Web Worker | engine | L | PENDING | TASK-705 |
 | TASK-707 | GPU cost per pass, two cheaper | shader | M | PENDING | TASK-704 |
 | TASK-708 | Bundle split | devops | M | PENDING | TASK-720 |
