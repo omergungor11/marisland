@@ -7,7 +7,7 @@
  *   so parallel agents don't collide; pair it with a distinct `--port`. The ci and dev sets also run the
  *   app self-tests (`selftest=regen` leak check, `selftest=ctxloss` context loss + restore,
  *   `selftest=edit` 50 brush edits + undo with a leak check) on the first shot (regen and edit again
- *   with `cam=village`), plus the harness-side
+ *   with `cam=village`; `selftest=prewarm`, no shader program linked after boot, on high), plus the harness-side
  *   `editpick` check (picking follows `api.edit` / `api.undo` / `propMove`, TASK-213).
  * Writes shots/<set>/{<id>.png, <id>+dt.png, <id>.mask.png, manifest.json, contact.jpg}.
  * `ladder` (D-031, TASK-374): per L-* preset every distance (+ its `debug=mask` frame; ladder presets
@@ -371,12 +371,12 @@ interface SelftestResult {
 }
 const SELFTESTS = ['regen', 'ctxloss', 'edit'] as const;
 
-/** `selftest=regen|ctxloss|edit` on preset `p`: the app throws (api.error) when a check fails. */
+/** `selftest=regen|ctxloss|edit|prewarm` on preset `p`: the app throws (api.error) when a check fails. */
 async function runSelftest(
   browser: Browser,
   base: string,
   p: ShotPreset,
-  name: (typeof SELFTESTS)[number],
+  name: (typeof SELFTESTS)[number] | 'prewarm',
 ): Promise<SelftestResult> {
   const o = await open(browser, shotUrl(base, p, `&selftest=${name}`), p);
   const label = p.cam === 'overview' ? name : `${name}@${p.cam}`;
@@ -913,6 +913,10 @@ async function main(): Promise<void> {
         console.log(`[selftest] ${name} on ${list[0].id} @ village`);
         selftests.push(await runSelftest(browser, base, village, name));
       }
+      // TASK-705: no program links after boot; on high, which has every post pass
+      const everyPass: ShotPreset = { ...list[0], quality: 'high' };
+      console.log(`[selftest] prewarm on ${list[0].id} @ high`);
+      selftests.push(await runSelftest(browser, base, everyPass, 'prewarm'));
       console.log(`[selftest] editpick on ${list[0].id}`);
       selftests.push(await runEditPickSelftest(browser, base, list[0]));
     }

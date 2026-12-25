@@ -20,6 +20,8 @@ import { SHARED } from '../uniforms.ts';
 import { MarAOEffect } from './ao-effect.ts';
 import { MarGradeEffect } from './grade-effect.ts';
 import { MarRaysEffect } from './rays-effect.ts';
+import { compileFullscreen } from '../prewarm.ts';
+import { ownTargets, postMaterials } from './post-materials.ts';
 import { bandOffset, zoomBlurAt } from './zoom-blur.ts';
 
 /**
@@ -47,6 +49,10 @@ export interface PostChain {
   setEnv(env: EnvState): void;
   /** Pin the DOF focus (and the zoom-blur distance) to the orbit target; null → screen-centre ray ∩ sea plane, tier blur. */
   setFocus(target: THREE.Vector3 | null): void;
+  /** Link every program the chain can use, also the passes that are off now (TASK-705). */
+  compile(): Promise<unknown>;
+  /** One frame with every pass on: their first draw happens now. Follow it with a normal render. */
+  renderAll(): void;
   dispose(): void;
 }
 
@@ -101,6 +107,7 @@ export function createPostChain(
     composer.addPass(dofPass);
   }
 
+  let rays: MarRaysEffect | null = null;
   const grade = new MarGradeEffect();
   const tone = new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL });
   if (dofPass) {
@@ -110,7 +117,8 @@ export function createPostChain(
       composer.passes.indexOf(dofPass),
     );
     composer.addPass(new EffectPass(camera, tilt), composer.passes.indexOf(dofPass));
-    composer.addPass(new EffectPass(camera, new MarRaysEffect(camera), bloom, grade, tone));
+    rays = new MarRaysEffect(camera);
+    composer.addPass(new EffectPass(camera, rays, bloom, grade, tone));
   } else {
     // medium: one merged pass; tilt first so bloom is added on top of the band blur
     composer.addPass(new EffectPass(camera, tilt, bloom, grade, tone));
@@ -214,6 +222,27 @@ export function createPostChain(
     setFocus(target) {
       focusPinned = target !== null;
       if (target) focus.copy(target);
+    },
+    compile() {
+      const { buffer, screen } = postMaterials(composer);
+      return Promise.all([
+        compileFullscreen(renderer, buffer, composer.inputBuffer),
+        compileFullscreen(renderer, screen, null),
+      ]);
+    },
+    renderAll() {
+      tiltActive = true;
+      if (dofPass) dofPass.enabled = true;
+      if (rays) rays.forced = true;
+      try {
+        composer.render(0);
+      } finally {
+        if (rays) rays.forced = false;
+        // the passes that are off at rest hold no memory: the ones in use allocate again
+        for (const e of [tilt, dof, rays]) if (e) for (const t of ownTargets(e)) t.dispose();
+        // the next render sets the blur of its own distance again
+        band = blurPx = bokeh = -1;
+      }
     },
     dispose() {
       composer.dispose();
