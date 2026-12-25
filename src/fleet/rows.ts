@@ -58,47 +58,7 @@ export function panelRows(
   return { rows: all.slice(0, cap), live: live.length, more: Math.max(0, all.length - cap) };
 }
 
-// ---- panel layout, footer, status glyphs (TASK-572) --------------------------------------------
-
-/**
- * What the card shows: the open terminal wins (a camera move must not disturb it), then the fleet
- * view (no island focused), the compact strip at close-up tiers, else the island list.
- */
-export type PanelLayout = 'term' | 'fleet' | 'compact' | 'island';
-export function panelLayout(
-  tier: number,
-  island: FleetIsland | null,
-  termOpen: boolean,
-): PanelLayout {
-  if (termOpen) return 'term';
-  if (island === null) return 'fleet';
-  return tier >= P.compact.fromTier ? 'compact' : 'island';
-}
-
-/** Compact strip rows: the live ones only, at most `max`; `more` = live rows left out. */
-export function compactRows(
-  rows: readonly FleetSession[],
-  max: number,
-): { rows: FleetSession[]; more: number } {
-  const live = rows.filter(isLive);
-  return { rows: live.slice(0, max), more: Math.max(0, live.length - max) };
-}
-
-/**
- * Rows the scroll box cuts: a row whose bottom reaches more than half way into the bottom fade (or
- * past the box) counts as hidden. `bottoms` in list px (offsetTop + offsetHeight), `viewBottom` =
- * scrollTop + clientHeight.
- */
-export function rowsBelow(bottoms: readonly number[], viewBottom: number, fadePx: number): number {
-  const edge = viewBottom - fadePx / 2;
-  let n = 0;
-  for (const b of bottoms) if (b > edge + 0.5) n++;
-  return n;
-}
-
-/** Footer text: rows past the cap plus rows cut by the scroll; '' when everything shows. */
-export const footerText = (capMore: number, cut: number): string =>
-  capMore + cut > 0 ? P.more(capMore + cut) : '';
+// ---- status glyphs (TASK-572) ------------------------------------------------------------------
 
 const GLYPH_SVG: Readonly<Record<StatusGlyph, (w: number) => string>> = {
   halo: () =>

@@ -1,17 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FLEET, FLEET_MOCK, FLEET_PANEL, FLEET_STATUS, FLEET_TERM } from '../content/fleet.ts';
+import { FLEET, FLEET_MOCK, FLEET_STATUS, FLEET_TERM } from '../content/fleet.ts';
 import { THEME_ACCENTS } from '../content/islands-ui.ts';
 import { THEME_IDS } from '../world/types.ts';
 import { islandNear, type CameraWorld } from '../camera/poses.ts';
 import { applyFleetEvent, createFleetClient, emptyFleetState, fleetModeOf } from './client.ts';
 import { createFleetMock, mockFleet, mockHistory } from './mock.ts';
 import {
-  compactRows,
   fleetBlocks,
   fold,
-  footerText,
-  panelLayout,
-  rowsBelow,
   statusGlyph,
   formatDuration,
   formatRunTime,
@@ -512,38 +508,6 @@ describe('fleet: panel polish (TASK-572)', () => {
     }
     // only running carries the pulsing halo
     expect(STATUSES.filter((st) => statusGlyph(st).svg.includes('mar-fhalo'))).toEqual(['running']);
-  });
-
-  it('counts rows cut by the scroll box into the "+N daha" footer', () => {
-    const fade = FLEET_PANEL.fadePx; // 28: the edge is 14 px above the box bottom
-    const bottoms = [60, 120, 180, 240, 300, 360];
-    expect(rowsBelow(bottoms, 400, fade)).toBe(0);
-    expect(rowsBelow(bottoms, 300, fade)).toBe(2); // 300 and 360 reach past 286
-    expect(rowsBelow(bottoms, 314, fade)).toBe(1); // 300 sits exactly on the edge: visible
-    expect(rowsBelow(bottoms, 250, fade)).toBe(3);
-    expect(footerText(0, 0)).toBe('');
-    expect(footerText(0, 3)).toBe('+3 daha');
-    expect(footerText(2, 3)).toBe('+5 daha');
-  });
-
-  it('shrinks to the compact strip from tier 3, never over an open terminal or the fleet view', () => {
-    expect(FLEET_PANEL.compact.fromTier).toBe(3);
-    expect(panelLayout(1, 'coding', false)).toBe('island');
-    expect(panelLayout(2, 'coding', false)).toBe('island');
-    expect(panelLayout(3, 'coding', false)).toBe('compact');
-    expect(panelLayout(3, 'coding', true)).toBe('term');
-    expect(panelLayout(0, null, true)).toBe('term'); // tier 0 -> fleet view does not close it
-    expect(panelLayout(0, null, false)).toBe('fleet');
-    expect(panelLayout(3, null, false)).toBe('fleet');
-    const rows = [
-      sess('r1', { status: 'running' }),
-      sess('d1'),
-      sess('w1', { status: 'waiting' }),
-      sess('r2', { status: 'running' }),
-      sess('q1', { status: 'queued' }),
-    ];
-    expect(compactRows(rows, 2)).toEqual({ rows: [rows[0], rows[2]], more: 2 });
-    expect(compactRows(rows, 9).rows.map((s) => s.id)).toEqual(['r1', 'w1', 'r2', 'q1']);
   });
 
   it('labels the send button with a readable colour on every accent', () => {

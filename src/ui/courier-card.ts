@@ -1,5 +1,6 @@
 import { CAMERA } from '../content/tiers.ts';
 import { FLEET_CARD as C, FLEET_GATE as G, FLEET_PANEL as P } from '../content/fleet.ts';
+import type { Box } from './desk-layout.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import { isLive, type FleetGate, type FleetSession } from '../fleet/protocol.ts';
@@ -15,19 +16,12 @@ import { THEME_IDS, type ThemeId } from '../world/types.ts';
  * `gate` command) and buttons that open the parent / child session's terminal. An idle ship shows
  * the island, "kurye boşta" and its last voyage. The card is re-anchored every frame to the ship's
  * projected position (it follows a sailing ship), flips inside the viewport, keeps clear of the
- * fleet panel and the bottom dock, hides while the ship is outside the view, and closes on Esc (after the
- * admin window, before the terminal: its capture-phase listener is registered between the two),
+ * panel v2 cards, hides while the ship is outside the view, and closes on Esc (after the wide
+ * inspector, before the narrow one: `inspector.ts` leaves the key to an open card),
  * on a click elsewhere or another pick. Hover over a ship: a one-line `.mar-ftip` (no portrait).
  */
 
 export type CardStatus = keyof typeof C.status;
-
-export interface Box {
-  l: number;
-  t: number;
-  r: number;
-  b: number;
-}
 
 /** Status key of a plan: loading = waiting for the user's answer. */
 export function cardStatus(plan: Pick<CourierPlan, 'phase'>): CardStatus {
@@ -110,8 +104,8 @@ export function lastVoyage(
 /**
  * Card box for an anchor (ax, ay) in viewport px: right of / above the anchor first, then left,
  * then below; the first that fits inside [margin, vw − margin] × [top, vh − bottomClear] and clear
- * of `avoid` (the fleet panel) wins, else the first is clamped into the viewport and pushed right
- * of `avoid` when it fits there.
+ * of every `avoid` box (the panel v2 cards) wins, else the first is clamped into the viewport and
+ * pushed beside / above the box it hits where it fits.
  */
 export function placeCard(
   ax: number,
@@ -120,12 +114,13 @@ export function placeCard(
   h: number,
   vw: number,
   vh: number,
-  avoid: Box | null,
+  avoid: readonly Box[],
+  bottomClear: number = C.bottomClear,
 ): { x: number; y: number } {
   const x0 = C.margin;
   const x1 = vw - C.margin;
   const y0 = C.top;
-  const y1 = vh - P.bottomClear;
+  const y1 = vh - bottomClear;
   const right = ax + C.dx;
   const left = ax - C.dx - w;
   const above = ay - C.dy - h;
@@ -136,18 +131,30 @@ export function placeCard(
     [right, below],
     [left, below],
   ];
-  const hits = (x: number, y: number): boolean =>
-    !!avoid &&
-    x < avoid.r + C.avoidPad &&
-    x + w > avoid.l - C.avoidPad &&
-    y < avoid.b + C.avoidPad &&
-    y + h > avoid.t - C.avoidPad;
+  const over = (b: Box, x: number, y: number): boolean =>
+    x < b.r + C.avoidPad &&
+    x + w > b.l - C.avoidPad &&
+    y < b.b + C.avoidPad &&
+    y + h > b.t - C.avoidPad;
+  const hits = (x: number, y: number): boolean => avoid.some((b) => over(b, x, y));
   for (const [x, y] of cands)
     if (x >= x0 && x + w <= x1 && y >= y0 && y + h <= y1 && !hits(x, y)) return { x, y };
   const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(v, hi));
   let x = clamp(right + w <= x1 ? right : left, x0, Math.max(x0, x1 - w));
-  const y = clamp(above >= y0 ? above : below, y0, Math.max(y0, y1 - h));
-  if (avoid && hits(x, y) && avoid.r + C.avoidPad + w <= x1) x = avoid.r + C.avoidPad;
+  let y = clamp(above >= y0 ? above : below, y0, Math.max(y0, y1 - h));
+  for (const b of avoid) {
+    if (!over(b, x, y)) continue;
+    const spots: [number, number][] = [
+      [b.r + C.avoidPad, y],
+      [b.l - C.avoidPad - w, y],
+      [x, b.t - C.avoidPad - h],
+      [x, b.b + C.avoidPad],
+    ];
+    const free = spots.find(
+      ([px, py]) => px >= x0 && px + w <= x1 && py >= C.margin && py + h <= y1,
+    );
+    if (free) [x, y] = free;
+  }
   return { x, y };
 }
 
@@ -159,10 +166,12 @@ export interface CourierCardDeps {
   iconFor(theme: ThemeId): string;
   /** The ship's screen point (viewport px) into `out`; false when it is outside the view. */
   anchor(island: ThemeId, out: { x: number; y: number }): boolean;
-  /** Open a session's terminal (the fleet panel). */
+  /** Open a session in the inspector. */
   openSession(id: string): void;
-  /** Fleet panel box (viewport px) while shown, else null. */
-  avoid(): Box | null;
+  /** Boxes of the panel v2 cards (viewport px). */
+  avoid(): readonly Box[];
+  /** Px kept free at the viewport's bottom. */
+  bottomClear(): number;
 }
 
 export interface CourierCard {
@@ -329,7 +338,7 @@ export function createCourierCard(root: HTMLElement, deps: CourierCardDeps): Cou
       if (barEl) barEl.style.width = `${((sailProgress(plan, now) ?? 0) * 100).toFixed(1)}%`;
       const vw = root.clientWidth;
       const vh = root.clientHeight;
-      const { x, y } = placeCard(pt.x, pt.y, w, h, vw, vh, deps.avoid());
+      const { x, y } = placeCard(pt.x, pt.y, w, h, vw, vh, deps.avoid(), deps.bottomClear());
       if (x !== lastX || y !== lastY) {
         lastX = x;
         lastY = y;
@@ -381,7 +390,7 @@ export function createCourierCard(root: HTMLElement, deps: CourierCardDeps): Cou
     const id = act === 'child' ? last?.childId : last?.fromSessionId;
     if (id) deps.openSession(id);
   };
-  /** Esc: capture phase, after the admin window's listener and before the terminal's (registration order). */
+  /** Esc: capture phase, registered after the inspector's listener, which passes the key on while this card is open. */
   const onEsc = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape' || island === null || e.isComposing || e.defaultPrevented) return;
     if (getComputedStyle(el).visibility !== 'visible') return;

@@ -45,14 +45,16 @@ export interface ShotPreset {
   fleet?: 'mock';
   /** Bot QA staging (`bots=`, TASK-592 / 677): line-up grid, looks row, eyes row or fleet muster. */
   bots?: 'lineup' | 'looks' | 'eyes' | 'muster' | 'pair';
-  /** Fleet panel (M41): open the first live row's terminal after the warm-up, or this session's (M42). */
+  /** Inspector (TASK-720): the session list of an island or of the whole fleet. */
+  fleetList?: 'fleet' | ThemeId;
+  /** Inspector: the fleet's first live session (M41), or this one (M42). */
   fleetOpen?: 'running' | `mock-${string}`;
   /**
    * Mock request chain variant (M42): the Design gate allowed, its child running (default: both gates pending);
    * `leaving` = allowed 1 s ago (ship casting off), `returned` = the child ended so that the ship has just turned for home (ship returning with the scroll).
    */
   fleetChain?: 'allowed' | 'leaving' | 'returned';
-  /** Fleet view search text (M41). */
+  /** Search text of the fleet list (with `fleetList`). */
   fleetQuery?: string;
   /** M51 (TASK-622): open the courier ship card of this island (theme id) at boot. */
   fleetCard?: ThemeId;
@@ -2252,7 +2254,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     live: { crop: LIVE_CROP },
     sets: ['live'],
   })),
-  // ---- fleet island panel (TASK-563): Coding at T1 with the deterministic mock fleet
+  // ---- fleet (TASK-563): Coding at T1 with the deterministic mock fleet, its list in the inspector (TASK-720)
   {
     id: 'F-panel',
     title: 'Fleet panel · Coding',
@@ -2262,6 +2264,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     simt: 2,
     hud: true,
     fleet: 'mock',
+    fleetList: 'coding',
     sets: ['dev'],
   },
   // ---- fleet bot marker (TASK-564): a pergola desk of the Coding campus at T2 (raw cam: the desk is
@@ -2290,7 +2293,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     fleetOpen: 'running',
     sets: ['dev'],
   },
-  // ---- fleet view (TASK-569): the overview (no island focused) lists every island; "shader" typed in the search
+  // ---- fleet list (TASK-569): every island's sessions; "shader" typed in the search
   {
     id: 'F-fleet',
     title: 'Fleet view · search',
@@ -2300,6 +2303,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     simt: 2,
     hud: true,
     fleet: 'mock',
+    fleetList: 'fleet',
     fleetQuery: 'shader',
     sets: ['dev'],
   },
@@ -2416,11 +2420,10 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     fleetChain: 'returned',
     sets: ['dev'],
   },
-  // ---- TASK-572: a terminal open over the fleet view (the overview: the list behind it has sticky
-  // island heads that used to paint through the overlay); the terminal must be opaque and on top
+  // ---- TASK-572: a session open while the camera shows the whole archipelago
   {
     id: 'F-terminal-out',
-    title: 'Fleet terminal over the fleet view',
+    title: 'Session view over the overview',
     seed: 1001,
     cam: 'overview',
     time: 14,
@@ -2440,6 +2443,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     simt: 2,
     hud: true,
     fleet: 'mock',
+    fleetList: 'marketing',
     sets: ['dev'],
   },
   // ---- TASK-575 (M42): the Marketing parent's terminal, chain strip fanned out (Design child
@@ -2457,10 +2461,10 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     fleetOpen: 'mock-marketing-chain',
     sets: ['dev'],
   },
-  // ---- TASK-572: F-bot's tier-3 framing with the HUD: the card is the compact strip
+  // ---- TASK-572: F-bot's tier-3 framing with the HUD: the dock leaves the bot in view
   {
     id: 'F-bot-hud',
-    title: 'Fleet compact strip · T3',
+    title: 'Timeline dock over a T3 close-up',
     seed: 1001,
     cam: '-109,19,158,-113.56,11.5,150.3',
     time: 14,
@@ -2484,11 +2488,10 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     height: 720,
     sets: ['dev'],
   })),
-  // ---- M43 admin window (TASK-585): the overview with the mock fleet, the window on its Projeler tab
-  // (960×540: the default box shrinks to fit right of the fleet card, two-column KB layout)
+  // ---- M43 (TASK-585): the inspector's wide mode on its Projeler tab (960×540: it hides the dock)
   {
     id: 'F-admin',
-    title: 'Admin window · Projeler',
+    title: 'Inspector wide · Projeler',
     seed: 1001,
     cam: 'overview',
     time: 14,
@@ -2498,12 +2501,12 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     panel: 'admin',
     sets: ['dev'],
   },
-  // ---- TASK-585: the admin window wide enough for the three-column KB view (1056×588: the
+  // ---- TASK-585: the wide mode with a document at 1056×588 (the
   // low-quality gpuMemoryMB budget holds the canvas up to ~0.62 Mpx), a Coding memory open
   // (frontmatter, table, code, a dead [[link]]; the list shows the "eski" badge)
   {
     id: 'F-admin-doc',
-    title: 'Admin window · Hafıza document',
+    title: 'Inspector wide · Hafıza document',
     seed: 1001,
     cam: 'overview',
     time: 14,
@@ -2520,7 +2523,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
   // live / done / stopped, projects, the Marketing hand-off parent) newest first
   {
     id: 'F-admin-sessions',
-    title: 'Admin window · Session’lar',
+    title: 'Inspector wide · Session’lar',
     seed: 1001,
     cam: 'overview',
     time: 14,
@@ -2533,7 +2536,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     admin: 'sessionlar',
     sets: ['dev'],
   },
-  // TASK-591 F-portraits: the fleet view (no island focused, tier 0) with every session's bot portrait
+  // TASK-591 F-portraits: the fleet list with every session's bot portrait
   {
     id: 'F-portraits',
     title: 'Fleet view · bot portraits',
@@ -2543,6 +2546,126 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     simt: 2,
     hud: true,
     fleet: 'mock',
+    fleetList: 'fleet',
+    sets: ['dev'],
+  },
+  // ---- TASK-720 panel v2: the timeline dock alone at the three acceptance sizes (overlapping lanes,
+  // lanes with one session, waiting work), then with the inspector. Over ~0.62 Mpx on medium: the low
+  // memory budget is set at 960×540
+  {
+    id: 'F-dock-540',
+    title: 'Timeline dock · 960×540',
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    width: 960,
+    height: 540,
+    hud: true,
+    fleet: 'mock',
+    sets: ['dev'],
+  },
+  {
+    id: 'F-dock-720',
+    title: 'Timeline dock · 1280×720',
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    quality: 'medium',
+    width: 1280,
+    height: 720,
+    hud: true,
+    fleet: 'mock',
+    sets: ['dev'],
+  },
+  {
+    id: 'F-dock-1080',
+    title: 'Timeline dock · 1920×1080',
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    quality: 'medium',
+    width: 1920,
+    height: 1080,
+    hud: true,
+    fleet: 'mock',
+    sets: ['dev'],
+  },
+  {
+    id: 'F-desk-wait',
+    title: 'Waiting work · Marketing session with its gates',
+    seed: 1001,
+    cam: 'island:marketing',
+    time: 14,
+    simt: 2,
+    quality: 'medium',
+    width: 1280,
+    height: 720,
+    hud: true,
+    fleet: 'mock',
+    fleetOpen: 'mock-marketing-chain',
+    sets: ['dev'],
+  },
+  {
+    id: 'F-desk-1080',
+    title: 'Session view · 1920×1080',
+    seed: 1001,
+    cam: 'island:coding',
+    time: 14,
+    simt: 2,
+    quality: 'medium',
+    width: 1920,
+    height: 1080,
+    hud: true,
+    fleet: 'mock',
+    fleetOpen: 'running',
+    sets: ['dev'],
+  },
+  {
+    id: 'F-desk-admin',
+    title: 'Inspector wide · 1280×720',
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    quality: 'medium',
+    width: 1280,
+    height: 720,
+    hud: true,
+    fleet: 'mock',
+    panel: 'admin',
+    sets: ['dev'],
+  },
+  {
+    id: 'F-desk-admin-1080',
+    title: 'Inspector wide · 1920×1080',
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    quality: 'medium',
+    width: 1920,
+    height: 1080,
+    hud: true,
+    fleet: 'mock',
+    panel: 'admin',
+    admin: 'sessionlar',
+    sets: ['dev'],
+  },
+  {
+    id: 'F-desk-phone',
+    title: 'Small viewport · no dock, sheet',
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    width: 390,
+    height: 844,
+    hud: true,
+    fleet: 'mock',
+    fleetList: 'fleet',
     sets: ['dev'],
   },
   // ---- TASK-622 (M51): F-courier-sail-b's moment with the HUD, Marketing's ship card open (allowed

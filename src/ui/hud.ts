@@ -3,9 +3,11 @@ import { ENV_KEYS, UI } from '../content/palette.ts';
 import { HUD, INTRO } from '../content/ui.ts';
 import { EDIT_PANEL } from '../content/edit-ui.ts';
 import { ADMIN } from '../content/fleet.ts';
+import { DESK } from '../content/desk.ts';
 import { createEditPanel, type EditPanelBinding } from './edit-panel.ts';
 import { CAMERA } from '../content/tiers.ts';
 import type { CameraWorld } from '../camera/controls.ts';
+import type { Box } from './desk-layout.ts';
 import { themeOf } from '../camera/poses.ts';
 import { THEMES } from '../content/themes.ts';
 import { themeIcon } from './theme-icons.ts';
@@ -27,7 +29,8 @@ import {
 
 /**
  * HUD (ART_BIBLE §9): wordmark, compass, dock (time dial, weather, new seed, edit, photo, sound,
- * admin (M43, only with a fleet), settings), settings sheet, photo bar, sandbox edit panel
+ * admin (M43, only with a fleet), settings; at the bottom centre, or at the top left over the panel
+ * v2 timeline, TASK-720), settings sheet, photo bar, sandbox edit panel
  * (TASK-221: the dock collapses into it), island labels at T0, hidden-HUD ghost button.
  * Plain DOM + CSS (styles.ts) + inline SVG. `?hud=0` skips it entirely. The HUD owns its
  * display state; the app reacts through `HudActions`.
@@ -53,7 +56,7 @@ export interface HudActions {
   onFreeze(on: boolean): void;
   /** Render a frame and grab the canvas. `null` when the export failed. */
   onShutter(): Promise<{ blob: Blob; filename: string } | null>;
-  /** Admin window (M43): the dock button / `openPanel('admin')` asks to open or close it. */
+  /** Inspector's wide mode (M43): the button / `openPanel('admin')` asks to open or close it. */
   onAdmin?(open: boolean): void;
 }
 
@@ -66,8 +69,10 @@ export interface HudState {
   frozen: boolean;
   /** The tour is running (button lit; any input or the button stops it). */
   tour: boolean;
-  /** Admin window (M43): `off` hides the dock button (no fleet), else whether it is open. */
+  /** Wide mode of the inspector (M43): `off` hides the button (no fleet), else whether it is open. */
   admin?: 'off' | 'closed' | 'open';
+  /** Work waiting for the user: a count on the Admin button while no timeline dock shows it (TASK-720). */
+  waiting?: number;
 }
 
 export interface Hud {
@@ -89,11 +94,10 @@ export interface Hud {
   /** Intro: the clouds part, the wordmark slides to its corner. */
   dockWordmark(): void;
   setLabelsHidden(hidden: boolean): void;
-  /**
-   * A screen box (HUD px) the T0 island labels keep out of, e.g. the fleet card (TASK-572); read on
-   * every label layout, null = none.
-   */
-  setLabelAvoid(box: (() => { l: number; t: number; r: number; b: number } | null) | null): void;
+  /** Screen boxes (HUD px) the T0 island labels keep out of (the panel v2 cards); null = none. */
+  setLabelAvoid(boxes: (() => readonly Box[]) | null): void;
+  /** The button row stands at the top left (panel v2, `deskLayout().bar`) instead of the bottom. */
+  setTopBar(on: boolean): void;
   /** Lay the labels out again with the last `update` arguments (an avoid box appeared / moved). */
   relayout(): void;
   /** Hide everything for clean screenshots (key `h`); a ghost button brings it back. */
@@ -197,7 +201,7 @@ export function createHud(
       ${dockButtons
         .map(
           (k, i) =>
-            `<button class="mar-btn mar-pop" data-action="${k}" aria-label="${k === 'weather' ? WEATHER_TIP[state.weather] : tips[k]}" style="animation-delay:${(i + 1) * HUD.dockStaggerMs}ms">${icon(k === 'weather' ? state.weather : k)}<span class="mar-tip">${k === 'weather' ? WEATHER_TIP[state.weather] : tips[k]}</span></button>`,
+            `<button class="mar-btn mar-pop" data-action="${k}" aria-label="${k === 'weather' ? WEATHER_TIP[state.weather] : tips[k]}" style="animation-delay:${(i + 1) * HUD.dockStaggerMs}ms">${icon(k === 'weather' ? state.weather : k)}<span class="mar-tip">${k === 'weather' ? WEATHER_TIP[state.weather] : tips[k]}</span>${k === 'admin' ? '<b class="mar-badge" hidden></b>' : ''}</button>`,
         )
         .join('')}
     </div>
@@ -249,6 +253,7 @@ export function createHud(
   const editBtn = q<HTMLButtonElement>('[data-action="edit"]');
   const tourBtn = q<HTMLButtonElement>('[data-action="tour"]');
   const adminBtn = q<HTMLButtonElement>('[data-action="admin"]');
+  const badge = q<HTMLElement>('.mar-badge');
   adminBtn.hidden = (state.admin ?? 'off') === 'off';
   const editPanel = createEditPanel(el, {
     capture: instant,
@@ -456,7 +461,7 @@ export function createHud(
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       hud.setVisible(!visible);
     } else if (e.key === 'Escape') {
-      if (e.defaultPrevented) return; // TASK-580: the fleet terminal (on top) took this Esc
+      if (e.defaultPrevented) return; // TASK-580: the inspector (on top) took this Esc
       if (photo || editing || el.classList.contains('mar-panel-settings')) hud.openPanel('');
       else if (!visible) hud.setVisible(true);
     }
@@ -505,6 +510,7 @@ export function createHud(
   }[] = [];
   let labelsHidden = false;
   let labelAvoid: Parameters<Hud['setLabelAvoid']>[0] = null;
+  let topBar = false;
   /** Last `update` arguments: opening / closing the edit panel re-lays the labels at once. */
   let lastUpdate: Parameters<Hud['update']> | null = null;
   const hud: Hud = {
@@ -588,6 +594,14 @@ export function createHud(
         adminBtn.setAttribute('aria-pressed', String(state.admin === 'open'));
         adminBtn.classList.toggle('mar-on', state.admin === 'open');
       }
+      if (s.waiting !== undefined) {
+        badge.hidden = !s.waiting;
+        badge.textContent = String(s.waiting);
+        adminBtn.setAttribute(
+          'aria-label',
+          s.waiting ? `${ADMIN.title}, ${DESK.copy.waiting(s.waiting)}` : ADMIN.title,
+        );
+      }
     },
     update(camera, azimuth, tier, h, width, height) {
       lastUpdate = [camera, azimuth, tier, h, width, height];
@@ -603,13 +617,15 @@ export function createHud(
       labelsEl.style.display = showLabels ? '' : 'none';
       if (!showLabels) return;
       const placed: LabelBox[] = [];
-      // an avoid box (fleet card) counts as a placed label: placeLabel nudges the pills clear of it
+      // an avoid box (a panel v2 card) counts as a placed label: placeLabel nudges the pills clear of it
       const av = labelAvoid?.();
       if (av)
-        placed.push({ x: (av.l + av.r) / 2, y: (av.t + av.b) / 2, w: av.r - av.l, h: av.b - av.t });
-      // Keep labels off the dock (layout box: unaffected by the pop-in transform).
-      const dockTop = dockEl.offsetTop - 8;
-      const dockHalf = dockEl.offsetWidth / 2 + 6;
+        for (const b of av)
+          placed.push({ x: (b.l + b.r) / 2, y: (b.t + b.b) / 2, w: b.r - b.l, h: b.b - b.t });
+      // Keep labels off the dock (layout box: unaffected by the pop-in transform); at the top left
+      // it is one of the avoid boxes.
+      const dockTop = topBar ? Infinity : dockEl.offsetTop - 8;
+      const dockHalf = topBar ? 0 : dockEl.offsetWidth / 2 + 6;
       // In edit mode the panel replaces the dock: a bottom card / sheet (labels go above it) or
       // the landscape side sheet (labels go left of it).
       // (bounding box: the desktop card is centred with a transform; `t` clears the title tab)
@@ -666,8 +682,11 @@ export function createHud(
         const p = placeLabel(w, lh, spots, placed, { width, height }, (b) =>
           underDock(b.x, b.y, b.w, b.h),
         );
-        // dodging the fleet card must not park the pill beside another island: hide it instead
-        if (av && spots.every((s) => Math.hypot(p.x - s.x, p.y - s.y) > HUD.labelAvoidMaxPx)) {
+        // dodging a card must not park the pill beside another island: hide it instead
+        if (
+          av?.length &&
+          spots.every((s) => Math.hypot(p.x - s.x, p.y - s.y) > HUD.labelAvoidMaxPx)
+        ) {
           l.el.style.display = 'none';
           continue;
         }
@@ -689,8 +708,11 @@ export function createHud(
     setLabelsHidden(hidden) {
       labelsHidden = hidden;
     },
-    setLabelAvoid(box) {
-      labelAvoid = box;
+    setLabelAvoid(boxes) {
+      labelAvoid = boxes;
+    },
+    setTopBar(on) {
+      topBar = on;
     },
     relayout() {
       if (lastUpdate) hud.update(...lastUpdate);
@@ -707,7 +729,7 @@ export function createHud(
       }
     },
     openPanel(panel) {
-      // M43: the admin window toggles on its own (settings may sit on top of it); photo / edit close it
+      // M43: the wide mode toggles on its own (settings may sit on top of it); photo / edit close it
       if (panel === 'admin') {
         if ((state.admin ?? 'off') !== 'off') actions.onAdmin?.(state.admin !== 'open');
         return;

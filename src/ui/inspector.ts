@@ -1,0 +1,378 @@
+import { DESK, type InspectorMode } from '../content/desk.ts';
+import { ADMIN, FLEET_PANEL as P } from '../content/fleet.ts';
+import { THEMES } from '../content/themes.ts';
+import type { FleetStore } from '../fleet/client.ts';
+import type { KbApi } from '../fleet/kb.ts';
+import { isLive } from '../fleet/protocol.ts';
+import { pendingGates } from '../fleet/rows.ts';
+import { nextGate } from '../fleet/timeline.ts';
+import type { ThemeId } from '../world/types.ts';
+import { createBoard } from './board.ts';
+import type { DeskLayout } from './desk-layout.ts';
+import { createFleetList } from './fleet-list.ts';
+import { createFleetTerm } from './fleet-term.ts';
+import { createGateCards } from './gate-cards.ts';
+import { escHtml as esc } from './md.ts';
+
+const C = DESK.copy;
+
+/**
+ * Inspector (TASK-720): the one card on the right. It replaces the left fleet card and the
+ * floating admin window; what they showed are its views:
+ *
+ *   list   — sessions of the fleet or of one island (`fleet-list.ts`)
+ *   term   — one session, or the prompt box of a new one (`fleet-term.ts`)
+ *   board  — wide: Projeler, Session'lar, Hafıza, Bilgi, Raporlar (`board.ts`)
+ *
+ * Above every view: the title row and, while gates are pending, the amber "N iş seni bekliyor" strip
+ * whose "Sıradaki" walks through them. The gate cards sit between strip and list / session.
+ *
+ * Views opened from outside (dock, bot, ship, HUD) start a new trail; a view opened from inside
+ * keeps the one before it. Back and Esc go one step back, then close.
+ */
+export type InspectorView =
+  | { kind: 'list'; island: ThemeId | null }
+  | { kind: 'session'; id: string }
+  | { kind: 'draft'; island: ThemeId }
+  | { kind: 'board' };
+
+export interface Inspector {
+  el: HTMLElement;
+  readonly mode: InspectorMode;
+  /** The session on screen ('' none). */
+  readonly sessionId: string;
+  /** `byKey`: opened with the keyboard, so the focus moves in (and back out on close). */
+  open(view: InspectorView, byKey?: boolean): void;
+  /** `<tab>[:<arg>]` of the wide mode (`admin=`), opened. */
+  showBoard(spec: string): void;
+  /** The next pending gate's session with that gate on top. */
+  nextWaiting(byKey?: boolean): void;
+  close(): void;
+  setQuery(q: string): void;
+  /** First live session of the list ('' none); renders the list first. */
+  firstLive(now: number): string;
+  place(layout: DeskLayout): void;
+  render(now: number): void;
+  settled(): Promise<void>;
+  dispose(): void;
+}
+
+export interface InspectorOptions {
+  store: FleetStore;
+  kb: KbApi | null;
+  accents: Readonly<Record<ThemeId, string>>;
+  iconFor(theme: ThemeId): string;
+  islandName(theme: ThemeId): string;
+  now(): number;
+  tzMin(now: number): number;
+  capture: boolean;
+  /** A row of the fleet list was opened: show its island. */
+  onFly(t: ThemeId): void;
+  /** Mode or session changed: lay the cards out again and render. */
+  onView(): void;
+  /** Render now (a click changed something). */
+  onChange(): void;
+  /** A layer above is open (settings sheet): Esc belongs to it. */
+  covered(): boolean;
+  /** The courier card is open: Esc closes it before a narrow inspector (the wide mode goes first). */
+  cardOpen(): boolean;
+}
+
+const svg = (d: string, w = 2.6): string =>
+  `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const BACK = svg('M15 5l-7 7 7 7', 2.8);
+const CLOSE = svg('M7 7l10 10M17 7L7 17', 2.8);
+const NEXT = svg('M9 5l7 7-7 7', 2.8);
+const WIDEN = svg('M14 5H5v9M5 5l7 7M19 10v9h-9');
+const NARROW = svg('M5 12h11M11 7l5 5-5 5M20 5v14');
+
+export function createInspector(root: HTMLElement, o: InspectorOptions): Inspector {
+  const { store } = o;
+  const el = document.createElement('aside');
+  el.className = 'mar-insp';
+  el.setAttribute('aria-label', C.inspector);
+  el.innerHTML = `
+    <header class="mar-insp-nav">
+      <button class="mar-insp-btn mar-insp-back" type="button" title="${C.back}" aria-label="${C.back}">${BACK}</button>
+      <span class="mar-insp-disc"></span>
+      <h2 class="mar-insp-title"><b></b><span></span></h2>
+      <button class="mar-fleet-new" type="button" title="${P.newSession}" aria-label="${P.newSession}">+</button>
+      <button class="mar-insp-btn mar-insp-mode" type="button"></button>
+      <button class="mar-insp-btn mar-insp-x" type="button" title="${C.close}" aria-label="${C.close}">${CLOSE}</button>
+    </header>
+    <button class="mar-insp-wait" type="button" title="${C.nextHint}" hidden><b></b><span>${C.next}${NEXT}</span></button>`;
+  root.appendChild(el);
+  const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
+  const backBtn = q<HTMLButtonElement>('.mar-insp-back');
+  const disc = q<HTMLElement>('.mar-insp-disc');
+  const titleEl = q<HTMLElement>('.mar-insp-title b');
+  const subEl = q<HTMLElement>('.mar-insp-title span');
+  const newBtn = q<HTMLButtonElement>('.mar-fleet-new');
+  const modeBtn = q<HTMLButtonElement>('.mar-insp-mode');
+  const closeBtn = q<HTMLButtonElement>('.mar-insp-x');
+  const waitBtn = q<HTMLButtonElement>('.mar-insp-wait');
+  const waitText = waitBtn.firstElementChild as HTMLElement;
+
+  let view: InspectorView | null = null;
+  let trail: InspectorView[] = [];
+  /** Where the focus was when the keyboard opened the card. */
+  let opener: HTMLElement | null = null;
+
+  const shared = {
+    store,
+    accents: o.accents,
+    iconFor: o.iconFor,
+    islandName: o.islandName,
+    onChange: o.onChange,
+  };
+  const gates = createGateCards({
+    ...shared,
+    onSession: (id) => go({ kind: 'session', id }, 'push'),
+  });
+  const list = createFleetList({
+    ...shared,
+    onSession: (id, fly) => {
+      const s = store.sessions.get(id);
+      if (fly && s) o.onFly(s.island);
+      go({ kind: 'session', id }, 'push');
+    },
+    onNew: (t) => {
+      o.onFly(t);
+      go({ kind: 'draft', island: t }, 'push');
+    },
+    onMore: () => {
+      board.show('sessionlar');
+      go({ kind: 'board' }, 'push');
+    },
+  });
+  const term = createFleetTerm(store, {
+    ...shared,
+    focus: !o.capture,
+    onSession: (id) => go({ kind: 'session', id }, 'replace'),
+  });
+  const board = createBoard({
+    store,
+    kb: o.kb,
+    accents: o.accents,
+    islandName: o.islandName,
+    now: o.now,
+    tzMin: o.tzMin,
+    capture: o.capture,
+    openSession: (id) => go({ kind: 'session', id }, 'push'),
+    active: () => view?.kind === 'board',
+  });
+  el.append(gates.el, list.el, term.el, board.el);
+
+  const put = (e: HTMLElement, text: string): void => {
+    if (e.textContent !== text) e.textContent = text;
+  };
+  const islandOf = (v: InspectorView): ThemeId | null =>
+    v.kind === 'session'
+      ? (store.sessions.get(v.id)?.island ?? null)
+      : v.kind === 'board'
+        ? null
+        : v.island;
+
+  /** Title row of the view. */
+  const renderNav = (v: InspectorView): void => {
+    const t = islandOf(v);
+    const wide = v.kind === 'board';
+    disc.hidden = !t;
+    if (t && disc.dataset.t !== t) {
+      disc.dataset.t = t;
+      disc.style.background = o.accents[t];
+      disc.innerHTML = o.iconFor(t);
+    }
+    if (t) el.style.setProperty('--acc', o.accents[t]);
+    else el.style.removeProperty('--acc');
+    let live = 0;
+    for (const s of store.sessions.values()) if (isLive(s) && (!t || s.island === t)) live++;
+    put(titleEl, wide ? ADMIN.title : t ? THEMES[t].displayName : P.fleetTitle);
+    put(
+      subEl,
+      wide
+        ? ''
+        : `${t ? o.islandName(t) : P.fleetIslands(Object.keys(THEMES).length)} · ${P.liveCount(live)}`,
+    );
+    backBtn.hidden = trail.length === 0;
+    newBtn.hidden = v.kind !== 'list' || !v.island;
+    const label = wide ? C.toFleet : ADMIN.title;
+    if (modeBtn.dataset.to !== label) {
+      modeBtn.dataset.to = label;
+      modeBtn.innerHTML = `${wide ? NARROW : WIDEN}<span>${esc(label)}</span>`;
+      modeBtn.title = wide ? C.toFleetHint : C.toBoardHint;
+    }
+  };
+
+  /** Put the view's parts on screen. */
+  const apply = (v: InspectorView): void => {
+    view = v;
+    const wide = v.kind === 'board';
+    list.el.hidden = v.kind !== 'list';
+    term.el.hidden = v.kind !== 'session' && v.kind !== 'draft';
+    board.el.hidden = !wide;
+    gates.el.hidden = wide || v.kind === 'draft';
+    if (v.kind === 'list') {
+      list.setIsland(v.island);
+      gates.setScope(v.island ? { kind: 'island', island: v.island } : { kind: 'fleet' });
+    }
+    if (v.kind === 'session') {
+      gates.setScope({ kind: 'session', id: v.id });
+      term.show(v.id);
+    } else if (v.kind === 'draft') term.draft(v.island);
+    else term.close();
+    el.classList.add('mar-insp-on');
+    el.classList.toggle('mar-insp-wide', wide);
+  };
+  function go(v: InspectorView, how: 'reset' | 'push' | 'replace'): void {
+    if (how === 'reset') trail = [];
+    else if (how === 'push' && view) trail.push(view);
+    apply(v);
+    o.onView();
+  }
+
+  const takeFocus = (): void => {
+    if (o.capture) return;
+    const first = [backBtn, modeBtn].find((b) => !b.hidden);
+    // a draft put the focus into its prompt box
+    if (view?.kind !== 'draft') first?.focus({ preventScroll: true });
+  };
+  const back = (): void => {
+    const v = trail.pop();
+    if (!v) return api.close();
+    const had = el.contains(document.activeElement);
+    apply(v);
+    o.onView();
+    if (had) takeFocus();
+  };
+
+  // ---- events ---------------------------------------------------------------------------------
+  const onNew = (): void => {
+    if (view?.kind === 'list' && view.island) go({ kind: 'draft', island: view.island }, 'push');
+  };
+  const onMode = (): void => {
+    if (view?.kind === 'board') go({ kind: 'list', island: null }, 'reset');
+    else go({ kind: 'board' }, 'push');
+  };
+  const onClose = (): void => api.close();
+  const onWait = (): void => {
+    next(view?.kind === 'session' ? 'replace' : 'push');
+  };
+  function next(how: 'reset' | 'push' | 'replace'): boolean {
+    const g = nextGate(pendingGates(store), view?.kind === 'session' ? gates.current : null);
+    if (!g) return false;
+    gates.open(g.id);
+    if (store.sessions.has(g.fromSessionId)) go({ kind: 'session', id: g.fromSessionId }, how);
+    else go({ kind: 'list', island: g.fromIsland }, how);
+    return true;
+  }
+  const isField = (t: HTMLElement | null): boolean =>
+    t?.tagName === 'INPUT' ||
+    t?.tagName === 'TEXTAREA' ||
+    t?.tagName === 'SELECT' ||
+    !!t?.isContentEditable;
+  /**
+   * Esc, capture phase, registered before the courier card's: a focused field blurs, then the wide
+   * mode steps back, then the courier card (its own listener), then the narrow view. The HUD's Esc
+   * (settings, photo, edit) skips a handled one.
+   */
+  const onEsc = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape' || !view || e.isComposing || e.defaultPrevented) return;
+    if (o.covered() || getComputedStyle(el).visibility !== 'visible') return;
+    const t = e.target as HTMLElement | null;
+    if (isField(t)) {
+      if (!el.contains(t)) return;
+      e.preventDefault();
+      t?.blur();
+      return;
+    }
+    if (view.kind !== 'board' && o.cardOpen()) return;
+    e.preventDefault();
+    back();
+  };
+  backBtn.addEventListener('click', back);
+  newBtn.addEventListener('click', onNew);
+  modeBtn.addEventListener('click', onMode);
+  closeBtn.addEventListener('click', onClose);
+  waitBtn.addEventListener('click', onWait);
+  window.addEventListener('keydown', onEsc, true);
+
+  const api: Inspector = {
+    el,
+    get mode() {
+      return !view ? 'closed' : view.kind === 'board' ? 'wide' : 'narrow';
+    },
+    get sessionId() {
+      return view?.kind === 'session' ? view.id : '';
+    },
+    open(v, byKey = false) {
+      if (v.kind === 'session' && !store.sessions.has(v.id)) return;
+      if (byKey) opener = document.activeElement as HTMLElement | null;
+      go(v, 'reset');
+      if (byKey) takeFocus();
+    },
+    showBoard(spec) {
+      board.show(spec);
+      go({ kind: 'board' }, 'reset');
+    },
+    nextWaiting(byKey = false) {
+      if (byKey) opener = document.activeElement as HTMLElement | null;
+      if (next('reset') && byKey) takeFocus();
+    },
+    close() {
+      if (!view) return;
+      const had = el.contains(document.activeElement);
+      view = null;
+      trail = [];
+      term.close();
+      el.classList.remove('mar-insp-on', 'mar-insp-wide');
+      if (had) {
+        if (opener?.isConnected) opener.focus({ preventScroll: true });
+        else (document.activeElement as HTMLElement | null)?.blur();
+      }
+      opener = null;
+      o.onView();
+    },
+    setQuery: list.setQuery,
+    firstLive(now) {
+      list.render(now);
+      return list.firstLive();
+    },
+    place(l) {
+      const b = l.inspector;
+      if (!b) return;
+      const st = el.style;
+      st.left = `${b.l}px`;
+      st.top = `${b.t}px`;
+      st.width = `${b.r - b.l}px`;
+      st.height = `${b.b - b.t}px`;
+      el.classList.toggle('mar-admin-narrow', b.r - b.l < DESK.layout.boardNarrow);
+    },
+    render(now) {
+      if (!view) return;
+      const n = pendingGates(store).length;
+      waitBtn.hidden = n === 0;
+      put(waitText, C.waiting(n));
+      renderNav(view);
+      if (view.kind === 'board') return board.refresh();
+      if (view.kind !== 'draft') gates.render(now);
+      if (view.kind === 'list') list.render(now);
+      else term.render(now);
+    },
+    settled: () => board.settled(),
+    dispose() {
+      backBtn.removeEventListener('click', back);
+      newBtn.removeEventListener('click', onNew);
+      modeBtn.removeEventListener('click', onMode);
+      closeBtn.removeEventListener('click', onClose);
+      waitBtn.removeEventListener('click', onWait);
+      window.removeEventListener('keydown', onEsc, true);
+      gates.dispose();
+      list.dispose();
+      term.dispose();
+      board.dispose();
+      el.remove();
+    },
+  };
+  return api;
+}
