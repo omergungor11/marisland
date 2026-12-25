@@ -6,7 +6,8 @@
  *   `island:<name>` cams only exist on their own seed); `--tag` builds into dist-<tag>/ and writes shots/<set>-<tag>/
  *   so parallel agents don't collide; pair it with a distinct `--port`. The ci and dev sets also run the
  *   app self-tests (`selftest=regen` leak check, `selftest=ctxloss` context loss + restore,
- *   `selftest=edit` 50 brush edits + undo with a leak check) on the first shot (regen and edit again
+ *   `selftest=edit` 50 brush edits + undo with a leak check, `selftest=worker` generation in the
+ *   worker, overlapping regens) on the first shot (regen and edit again
  *   with `cam=village`; `selftest=prewarm`, no shader program linked after boot, on high), plus the harness-side
  *   `editpick` check (picking follows `api.edit` / `api.undo` / `propMove`, TASK-213).
  * Writes shots/<set>/{<id>.png, <id>+dt.png, <id>.mask.png, manifest.json, contact.jpg}.
@@ -369,9 +370,9 @@ interface SelftestResult {
   readyMs: number;
   timings?: Json;
 }
-const SELFTESTS = ['regen', 'ctxloss', 'edit'] as const;
+const SELFTESTS = ['regen', 'ctxloss', 'edit', 'worker'] as const;
 
-/** `selftest=regen|ctxloss|edit|prewarm` on preset `p`: the app throws (api.error) when a check fails. */
+/** `selftest=regen|ctxloss|edit|worker|prewarm` on preset `p`: the app throws (api.error) when a check fails. */
 async function runSelftest(
   browser: Browser,
   base: string,

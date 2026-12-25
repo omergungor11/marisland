@@ -7,6 +7,10 @@ import { parseParams, type Params } from './core/params.ts';
 import { loadStoredQuality, pickQuality, QUALITY_PRESETS, storeQuality } from './core/quality.ts';
 import { Loop } from './core/loop.ts';
 import { Scope } from './core/scope.ts';
+import { createLatest } from './core/latest.ts';
+import { nextTask, runSliced, runSteps, type Steps } from './core/steps.ts';
+import { createWorldSource, spawnWorldWorker, type WorldSource } from './core/world-source.ts';
+import { diffData } from './core/diff-data.ts';
 import { Emitter, type AppEvents } from './core/events.ts';
 import { createBackend, type RendererBackend } from './render/backend.ts';
 import { createPostChain, type PostChain } from './render/post/composer.ts';
@@ -25,7 +29,8 @@ import { measureGpuMemory, type GpuMemory } from './render/gpu-memory.ts';
 import { orbitPoseOf } from './camera/perf-path.ts';
 import { createCameraSystem, lookFromOrbit, type CameraSystem } from './camera/controls.ts';
 import { buildGallery } from './render/gallery-scene.ts';
-import { buildWorldView } from './render/world-view.ts';
+import { worldViewSteps } from './render/world-view.ts';
+import { warmGroundDetail } from './render/terrain/ground-detail.ts';
 import { SHARED } from './render/uniforms.ts';
 import { createHud, type Hud } from './ui/hud.ts';
 import { createCurtain } from './ui/curtain.ts';
@@ -42,7 +47,12 @@ import type { TestScene } from './render/test-scene.ts';
 import { createInteraction, type Interaction } from './interact/interaction.ts';
 import type { PickHit } from './interact/picking.ts';
 // ---- edit mode (TASK-212) imports
-import { editHash, heightAt as worldHeightAt, type WorldData } from './world/index.ts';
+import {
+  editHash,
+  generateWorld,
+  heightAt as worldHeightAt,
+  type WorldData,
+} from './world/index.ts';
 import type { DirtyRegion } from './world/edit-types.ts';
 import { createEditSession, type EditSession } from './edit/session.ts';
 import type { HistoryLike, StorageLike, WorldEditApi } from './edit/session-types.ts';
@@ -141,8 +151,22 @@ export async function boot(): Promise<void> {
   const params = applyShotPreset(parseParams(location.search));
   const loader = createLoader(root, !params.freeze);
   const api = installApi();
+  // TASK-706: interactive worlds are generated in a worker and built in slices, so the page keeps
+  // running; capture does the same work on the main thread in one go (`selftest=worker`: live)
+  const sliced = !params.freeze || params.selftest === 'worker';
+  const source = createWorldSource({
+    generate: (seed) => generateWorld(seed, { now }),
+    spawn: sliced ? spawnWorldWorker : null,
+  });
+  const drive = <T>(steps: Steps<T>, signal?: AbortSignal): Promise<T> =>
+    sliced
+      ? runSliced(steps, { now, pause: nextTask, signal })
+      : Promise.resolve().then(() => runSteps(steps));
 
   try {
+    // the first world grows while the fonts load and the renderer starts
+    const firstWorld = params.gallery ? null : source.generate(params.seed);
+    firstWorld?.catch(() => {}); // reported where it is awaited
     await preloadFonts();
     await document.fonts.ready;
     loader.setProgress(0.1);
@@ -307,7 +331,12 @@ export async function boot(): Promise<void> {
       });
     const dofFocus = new THREE.Vector3();
     let statsMem = '';
+    /** From the old world's teardown to the new one's first frame: nothing to draw. */
+    let swapping = false;
+    /** The loop may run: set at the end of `boot`. */
+    let booted = false;
     const render = (): void => {
+      if (swapping) return;
       const r = backend.renderer;
       r.info.reset();
       gpuTimer?.begin();
@@ -453,9 +482,12 @@ export async function boot(): Promise<void> {
     let liveWorld: WorldView | null = null;
 
     // ---- world
-    const buildWorld = (seed: number): TestScene => {
-      if (params.gallery) return buildGallery(worldScope);
-      const wv = buildWorldView(seed, {
+    /** Build and wire the view of `world`; null = the asset gallery. */
+    function* buildWorld(world: WorldData | null): Steps<TestScene> {
+      if (!world) return buildGallery(worldScope);
+      const { seed } = world;
+      const startWeather = currentWeather;
+      const wv = yield* worldViewSteps(world, {
         scene,
         camera,
         quality,
@@ -551,6 +583,7 @@ export async function boot(): Promise<void> {
         }
       }
       worldWeather = wv.weather;
+      if (currentWeather !== startWeather) wv.weather.set(currentWeather); // picked meanwhile
       if (cam.reducedMotion) wv.life.setMotionScale(motionScale());
       // picking / hover / reactions run right after the world view (agent matrices are final)
       const ia = createInteraction({
@@ -653,9 +686,14 @@ export async function boot(): Promise<void> {
         },
       };
       return { group: wv.group, system, hash: wv.hash, cameraWorld: wv.cameraWorld };
-    };
+    }
     const tGen = now();
-    let testScene = buildWorld(params.seed);
+    // seed-independent, so it fits in the wait for the first world (low has no detail layers)
+    if (firstWorld && quality !== 'low') await drive(warmGroundDetail());
+    const bootWorld = await firstWorld;
+    ctx.timings.genWait = now() - tGen;
+    loader.setProgress(0.4);
+    let testScene = await drive(buildWorld(bootWorld));
     scene.add(testScene.group);
     worldScope.defer(() => scene.remove(testScene.group));
     loop.add(testScene.system);
@@ -708,50 +746,87 @@ export async function boot(): Promise<void> {
       ctx.timings.firstUse = now() - t;
     };
 
-    /** Free the world's GPU resources and stop its system (idempotent). */
+    /** The replaced world's materials, kept until the new programs are linked. */
+    let oldMaterials: Scope | null = null;
+    const freeOldMaterials = (): void => {
+      oldMaterials?.dispose();
+      oldMaterials = null;
+    };
+    /** Let go of the live world: no edit, pick or weather change reaches it any more. */
+    const detachWorld = (): void => {
+      swapping = true;
+      if (!params.freeze) hud?.bindEdit(null); // (capture keeps its static panel binding)
+      edits.attach(null);
+      liveWorld = null;
+      worldWeather = null;
+      worldLife = null;
+      interaction = null;
+      fleetBots = null;
+      loop.remove(testScene.system);
+    };
+    /** Free the world's GPU resources and stop its system (idempotent; also a half-built one). */
     const teardownWorld = (): void => {
       // the session owns the interactive log: hand it to the applier so a `keep` rebuild
       // (context restore) replays the same edits before the new build
       if (editSession) edits.adoptLog(editSession.log);
-      edits.attach(null);
-      liveWorld = null;
+      detachWorld();
       worldScope.dispose();
-      loop.remove(testScene.system);
+      freeOldMaterials();
     };
+    interface Swap {
+      seed: number;
+      /** Camera afterwards: the `overview` preset, or the current orbit pose. */
+      pose: 'overview' | 'keep';
+      /** The old world stays on screen until this settles (the curtain is closed). */
+      covered?: Promise<void>;
+    }
+    /** The edit mode was on when its world went: the next finished world resumes it. */
+    let resumeEditing = false;
     /**
-     * Rebuild the world for `seed` (new seed, `api.regen`, context restore): dispose the world
-     * scope (materials last), generate + build, place the camera (`overview`, or keep the
-     * current orbit pose), prewarm the new programs and render one settle frame — all before
-     * the caller reveals the frame, so no program compiles and no bloom-in queue on the first
-     * visible frame. The RAF loop is paused meanwhile (a frame mid-`compileAsync` would compile
-     * synchronously).
+     * Replace the world (new seed, `api.regen`, context restore). The old one keeps running and stays
+     * editable while the new one is generated: nothing is shared with the worker. It has to go before
+     * the build: both on the GPU would double the memory peak, and the views write the same `SHARED`
+     * uniforms. From there to the settled first frame the loop is stopped (a frame mid-`compileAsync`
+     * would compile synchronously), so no program compiles and no bloom-in queue is left on the first
+     * visible frame. Aborted (newer request, context loss), it leaves at the next pause; the next run
+     * frees whatever was built.
      */
-    const rebuildWorld = async (seed: number, pose: 'overview' | 'keep'): Promise<void> => {
+    const swapWorld = async (s: Swap, signal: AbortSignal): Promise<void> => {
       const t0 = now();
+      const [world] = await Promise.all([
+        params.gallery ? null : source.generate(s.seed, signal),
+        s.covered,
+      ]);
+      signal.throwIfAborted();
+      const tSwap = now();
+      ctx.timings.genWait = tSwap - t0;
       // the old world's edit mode ends with it; the new world's resumes editing (reset, new seed)
-      // (capture keeps its static panel binding)
-      const wasEditing = editMode?.active ?? false;
+      resumeEditing ||= editMode?.active ?? false;
       tour.stop();
-      if (!params.freeze) hud?.bindEdit(null);
-      const running = loop.isRunning;
       loop.stop();
-      const kept = pose === 'keep' ? orbitPoseOf(cam.controls) : null;
+      const kept = s.pose === 'keep' ? orbitPoseOf(cam.controls) : null;
+      detachWorld();
       // Old materials outlive the old world until the new one has compiled: three frees a
       // program when its last material is disposed, so disposing them first relinks every
       // program of the new world (≈ 0.4 s per regen under SwiftShader, TASK-191).
-      const oldMaterials = worldScope.disposeExcept(isMaterial, 'world-materials');
-      loop.remove(testScene.system);
-      testScene = buildWorld(seed);
+      // (after an aborted swap they are here already, and what it built goes entirely)
+      const keep = oldMaterials ? (): boolean => false : isMaterial;
+      oldMaterials ??= new Scope('world-materials');
+      await drive(worldScope.disposeSteps(keep, oldMaterials));
+      signal.throwIfAborted();
+      testScene = await drive(buildWorld(world), signal);
       scene.add(testScene.group);
       worldScope.defer(() => scene.remove(testScene.group));
       loop.add(testScene.system);
-      ctx.seed = seed;
+      ctx.seed = s.seed;
       ctx.worldHash = testScene.hash;
-      api.seed = seed;
+      api.seed = s.seed;
       cam.setWorld(testScene.cameraWorld);
       hud?.setWorld(testScene.cameraWorld, ISLAND_ACCENTS);
       if (!params.freeze) hud?.bindEdit(editMode);
-      if (wasEditing) editMode?.setActive(true);
+      if (resumeEditing) editMode?.setActive(true);
+      resumeEditing = false;
+      tour.stop(); // started meanwhile, on the old islands
       if (kept) {
         lookFromOrbit(
           cam.controls,
@@ -766,34 +841,38 @@ export async function boot(): Promise<void> {
         cam.controls.update(0);
       } else cam.applyPreset('overview', false);
       const tBuilt = now();
-      ctx.timings.regenBuild = tBuilt - t0;
-      try {
-        await prewarm();
-      } finally {
-        oldMaterials.dispose();
-      }
+      ctx.timings.regenBuild = tBuilt - tSwap;
+      await prewarm();
+      signal.throwIfAborted();
+      freeOldMaterials();
       const tCompiled = now();
       ctx.timings.regenCompile = tCompiled - tBuilt;
+      swapping = false;
       loop.step(1 / 30, 1);
+      if (sliced) await nextTask();
+      if (swapping) signal.throwIfAborted(); // the context went; for a newer request, finish first
       firstUse();
-      render();
+      render(); // in the same task: the page never shows what `firstUse` drew
       ctx.timings.regenMs = now() - t0;
       governor.reset(now() / 1000);
-      events.emit('seedChanged', { seed });
-      if (running) loop.start();
+      events.emit('seedChanged', { seed: s.seed });
+      if (booted) loop.start();
     };
+    const swaps = createLatest(swapWorld);
+    appScope.defer(() => swaps.dispose());
+    const rebuildWorld = (seed: number, pose: Swap['pose']): Promise<void> =>
+      swaps.request({ seed, pose });
 
-    let regenBusy = false;
+    /** New-seed calls whose world is not up yet: the last one opens the curtain. */
+    let newSeeds = 0;
     const newSeed = async (seed: number): Promise<void> => {
-      if (regenBusy) return;
-      regenBusy = true;
+      newSeeds++;
       try {
-        if (curtain) await curtain.close();
-        await rebuildWorld(seed, 'overview');
-        if (curtain) await curtain.open();
+        await swaps.request({ seed, pose: 'overview', covered: curtain?.close() });
       } finally {
-        regenBusy = false;
+        newSeeds--;
       }
+      if (newSeeds === 0) void curtain?.open();
     };
 
     // ---- HUD (TASK-182). Other systems hook in through `events`: weatherChanged,
@@ -871,6 +950,7 @@ export async function boot(): Promise<void> {
           onFreeze: setFrozen,
           onShutter: () =>
             new Promise((resolve) => {
+              if (swapping) return resolve(null); // no world to photograph
               // preserveDrawingBuffer is off outside capture: render and grab in the same task.
               render();
               canvas.toBlob(
@@ -1079,8 +1159,11 @@ export async function boot(): Promise<void> {
     loader.setProgress(0.8);
     if (params.simt > 0) loop.warmUp(params.simt);
     // 3 settle frames
+    const turn = (): Promise<void> | undefined => (sliced ? nextTask() : undefined);
     loop.step(1 / 30, 1);
+    await turn();
     firstUse();
+    await turn();
     loop.step(1 / 30, 2);
     ctx.timings.boot = now() - t0;
     loader.setProgress(1);
@@ -1227,7 +1310,6 @@ export async function boot(): Promise<void> {
     // ---- WebGL context loss (TASK-191, ARCHITECTURE §1): three re-inits its GL state on
     // restore; we rebuild the world from the current seed (fresh uploads + prewarm) with the
     // camera pose kept. api.ready is false between loss and the rebuilt first frame.
-    let booted = false;
     let gpuReady = true;
     const restoreWaiters: Array<(err: unknown) => void> = [];
     const onLost = (e: Event): void => {
@@ -1235,6 +1317,7 @@ export async function boot(): Promise<void> {
       gpuReady = false;
       if (booted) api.ready = false;
       loop.stop();
+      swaps.pause();
       // Free the world now: GL deletes on a lost context are silent no-ops, while after the
       // restore they would hit objects of the old context (INVALID_OPERATION spam).
       teardownWorld();
@@ -1244,12 +1327,14 @@ export async function boot(): Promise<void> {
     };
     const onRestored = (): void => {
       const t = now();
-      rebuildWorld(api.seed, 'keep')
+      // a swap the loss cut short starts over; its data may already exist, its GPU half is gone
+      const again = swaps.request(swaps.pending ?? { seed: api.seed, pose: 'keep' });
+      swaps.resume();
+      again
         .then(() => {
           ctx.timings.contextRestoreMs = now() - t;
           gpuReady = true;
           if (booted) api.ready = true;
-          if (booted && !params.freeze) loop.start();
           events.emit('contextLost', { lost: false });
           console.info(
             `[marisland] WebGL context restored, world rebuilt in ${(now() - t).toFixed(0)} ms`,
@@ -1318,6 +1403,13 @@ export async function boot(): Promise<void> {
           ),
         step: () => loop.step(1 / 30, 1),
       });
+    if (params.selftest === 'worker')
+      await selftestWorker(api, params.seed, {
+        source,
+        memory: memoryAll,
+        building: () => swapping,
+        loseContext: ctxLoss,
+      });
     if (params.selftest === 'prewarm')
       await selftestPrewarm(backend.renderer, api, params.seed, ctxLoss);
     if (params.selftest === 'ctxloss') await ctxLoss();
@@ -1380,6 +1472,7 @@ export async function boot(): Promise<void> {
       }
     }
     await loader.finish();
+    booted = true;
     if (!params.freeze) loop.start();
     if (!params.freeze && !runIntro && params.tour === 'now') tour.start();
     if (!runIntro && !introCapture) hud?.show();
@@ -1398,7 +1491,6 @@ export async function boot(): Promise<void> {
       capturePick(params.pick, pickIa.clickAt, courierKind as Couriers | null, camera, canvas);
       syncFleet();
     }
-    booted = true;
     api.ready = gpuReady;
     // ---- TASK-213: first-edit prewarm (interactive only, idle time after ready) ----------
     // Runs the rebuild path once on unchanged data (JIT + texSubImage2D hot); capture skips it.
@@ -1518,6 +1610,56 @@ async function selftestRegen(
       `selftest=regen leak: geometries ${base.geometries}→${after.geometries}, textures ${base.textures}→${after.textures}`,
     );
   }
+}
+
+/**
+ * `?selftest=worker` (TASK-706), with the interactive paths on: the built worker answers with the
+ * main thread's data; of overlapping requests the last one is the world that stays, whether they meet
+ * during the generation or during the build, and nothing is left of the others; a context loss in
+ * either phase does not lose the request.
+ */
+async function selftestWorker(
+  api: MarislandApi,
+  seed: number,
+  h: {
+    source: WorldSource;
+    memory(): { geometries: number; textures: number };
+    building(): boolean;
+    loseContext(): Promise<void>;
+  },
+): Promise<void> {
+  const check = (ok: boolean, what: string): void => {
+    if (!ok) throw new Error(`selftest=worker: ${what}`);
+  };
+  const crossed = await h.source.generate(seed);
+  check(h.source.last === 'worker', 'the world was generated on the main thread');
+  const diff = diffData(crossed, { ...generateWorld(seed), timings: crossed.timings });
+  check(diff === null, `worker and main thread differ at ${diff}`);
+
+  const start = api.worldHash;
+  const base = h.memory();
+  const builds = async (): Promise<void> => {
+    while (!h.building()) await nextTask();
+  };
+  const early = api.regen(seed + 1);
+  const mid = api.regen(seed + 2);
+  await builds();
+  await nextTask();
+  await Promise.all([early, mid, api.regen(seed)]);
+  check(api.seed === seed && api.worldHash === start, `the last request lost (seed ${api.seed})`);
+  const after = h.memory();
+  check(
+    after.geometries === base.geometries && after.textures === base.textures,
+    `leak: geometries ${base.geometries}→${after.geometries}, textures ${base.textures}→${after.textures}`,
+  );
+
+  void api.regen(seed + 1);
+  await h.loseContext();
+  check(api.seed === seed + 1, 'a context loss dropped the request during its generation');
+  void api.regen(seed);
+  await builds();
+  await h.loseContext();
+  check(api.seed === seed, 'a context loss dropped the request during its build');
 }
 
 /**

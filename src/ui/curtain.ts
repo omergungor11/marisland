@@ -43,6 +43,7 @@ export function createCurtain(root: HTMLElement, reducedMotion: boolean): Curtai
       el.classList.remove('mar-curtain-closed');
       el.classList.add('mar-curtain-open');
       await wait(1300);
+      if (el.classList.contains('mar-curtain-closed')) return; // closed again meanwhile
       el.classList.remove('mar-curtain-on', 'mar-curtain-open');
     },
     setClosed() {
