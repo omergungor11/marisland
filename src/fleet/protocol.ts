@@ -144,6 +144,7 @@ export interface FleetProject {
  *   GET /api/kb/search?q=<text>     → { hits: KbHit[] }   (case-insensitive, ≤ 200 hits)
  *   GET /api/projects               → { projects: FleetProject[] }
  *   POST /api/projects {name, dir, note?, color?} → { project: FleetProject } (201) | { error } (400)
+ *   DELETE /api/projects/<id>       → { project } (200) | { error } (404); unregisters only
  * `KbFile.path` is `<source id>/<relative path>`; the bridge resolves it inside that source's root
  * only (no `..`, no symlink escape). Sources: `island:<theme>` (the island dir: CLAUDE.md, memory/,
  * knowledge/, reports/), `fleet` (fleet/CLAUDE.md, fleet/kb/, fleet/fleet.config.json),
@@ -183,7 +184,10 @@ export interface KbDoc {
 }
 export interface KbHit {
   path: string;
-  /** 1-based line of the match and that line trimmed (≤ 200 chars). */
+  /**
+   * 1-based line of the match in `KbDoc.text` (the body the reader shows); 0 = a frontmatter line.
+   * `text` is that line trimmed (≤ 200 chars).
+   */
   line: number;
   text: string;
 }
@@ -208,8 +212,8 @@ export type FleetEvent =
   | { type: 'session'; session: FleetSession }
   /** TASK-730: a terminal session left the list (too old, over the cap, file gone). */
   | { type: 'drop'; sessionId: string }
-  /** M43: a project was added / changed (`fleet/projects.json`). */
-  | { type: 'project'; project: FleetProject }
+  /** M43: a project was added / changed (`fleet/projects.json`), or unregistered (`removed`). */
+  | { type: 'project'; project: FleetProject; removed?: boolean }
   | { type: 'request'; request: FleetRequest }
   | { type: 'line'; line: FleetLine }
   | { type: 'lines'; sessionId: string; lines: FleetLine[] }

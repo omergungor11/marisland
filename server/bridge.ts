@@ -69,7 +69,7 @@ import {
 import { allowedRequest } from './origin.ts';
 import { createTerminalWatcher } from './terminal.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
-import { addProject, loadProjects } from './projects.ts';
+import { addProject, loadProjects, removeProject, writableDir } from './projects.ts';
 import {
   clip,
   newStreamState,
@@ -476,6 +476,8 @@ async function decideGate(gateId: string, allow: boolean): Promise<void> {
         requestTitle: req?.title ?? parent.title,
         parentSummary: gate.parentSummary ?? '',
         parentSummaryExplicit: gate.parentSummaryExplicit,
+        // only while it is still registered: a removed project does not stop the hand-off
+        project: loadProjects(ROOT).find((p) => p.id === parent.project)?.id,
       }),
     });
     gate.childId = child.id;
@@ -542,6 +544,8 @@ async function startSession(cmd: Extract<FleetCommand, { type: 'start' }>): Prom
   const manifest = loadManifest(cmd.island);
   const project = cmd.project ? loadProjects(ROOT).find((p) => p.id === cmd.project) : undefined;
   if (cmd.project && !project) throw new Error(`proje bulunamadı: ${cmd.project}`);
+  if (project && !writableDir(project.dir))
+    throw new Error(`proje dizini yok ya da yazılamıyor: ${project.name}`);
   const sp = islandSpawn(ROOT, manifest);
   if (project) sp.args.push('--add-dir', project.dir);
   const baseline = await gitStatus();
@@ -854,7 +858,7 @@ function handleCommand(ws: WebSocket, raw: string): void {
 
 const CORS = {
   vary: 'origin',
-  'access-control-allow-methods': 'GET, POST, OPTIONS',
+  'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
   'access-control-allow-headers': 'content-type',
 };
 
@@ -920,6 +924,13 @@ const server = createServer((req, res) => {
       } catch (e) {
         return json(res, 400, { error: (e as Error).message });
       }
+    }
+    const pm = /^\/api\/projects\/([a-z0-9-]+)$/.exec(url.pathname);
+    if (req.method === 'DELETE' && pm) {
+      const project = removeProject(ROOT, pm[1]);
+      if (!project) return json(res, 404, { error: 'proje bulunamadı' });
+      broadcast({ type: 'project', project, removed: true });
+      return json(res, 200, { project });
     }
     const m = /^\/api\/sessions\/([^/]+)\/lines$/.exec(url.pathname);
     if (req.method === 'GET' && m)

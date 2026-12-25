@@ -680,6 +680,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
               title: draftTitle(g.prompt),
               parentId: g.fromSessionId,
               requestId: g.requestId,
+              project: state.get(g.fromSessionId)?.project,
             });
             gateChild.set(g.id, child);
             const withChild: FleetGate = { ...next, childId: child };

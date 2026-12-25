@@ -2503,6 +2503,20 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     panel: 'admin',
     sets: ['dev'],
   },
+  // TASK-619: the confirm step before a project is unregistered
+  {
+    id: 'F-admin-remove',
+    title: 'Inspector wide · remove a project',
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    hud: true,
+    fleet: 'mock',
+    panel: 'admin',
+    admin: 'projeler:piton-studios',
+    sets: ['dev'],
+  },
   // ---- TASK-585: the wide mode with a document at 1056×588 (the
   // low-quality gpuMemoryMB budget holds the canvas up to ~0.62 Mpx), a Coding memory open
   // (frontmatter, table, code, a dead [[link]]; the list shows the "eski" badge)

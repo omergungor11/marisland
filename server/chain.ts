@@ -183,9 +183,22 @@ export const roundPrompt = (parts: readonly string[]): string => parts.join('\n\
 /** Allowed gate → arguments of the child's `start` command. */
 export function childStart(
   gate: Pick<FleetGate, 'fromSessionId' | 'fromIsland' | 'toIsland' | 'prompt' | 'requestId'>,
-  ctx: { requestTitle: string; parentSummary: string; parentSummaryExplicit?: boolean },
-): { island: FleetIsland; prompt: string; parentId: string; requestId: string } {
+  ctx: {
+    requestTitle: string;
+    parentSummary: string;
+    parentSummaryExplicit?: boolean;
+    /** The parent's registered project (TASK-619): the child works on it too. */
+    project?: string;
+  },
+): {
+  island: FleetIsland;
+  prompt: string;
+  parentId: string;
+  requestId: string;
+  project?: string;
+} {
   return {
+    ...(ctx.project ? { project: ctx.project } : {}),
     island: gate.toIsland,
     parentId: gate.fromSessionId,
     requestId: gate.requestId,

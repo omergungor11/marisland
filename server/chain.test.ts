@@ -120,6 +120,19 @@ describe('prompts', () => {
     expect(reportBackPrompt('design', '', 'stopped')).toContain('durduruldu');
     expect(reportBackPrompt('design', '', 'denied')).toContain("Design'a devir reddedildi");
   });
+  it('childStart hands the parent’s project to the child (TASK-619)', () => {
+    const gate = {
+      fromSessionId: 'p1',
+      fromIsland: 'marketing',
+      toIsland: 'design',
+      prompt: 'x',
+      requestId: 'r1',
+    } as const;
+    const ctx = { requestTitle: 't', parentSummary: 's' };
+    expect(childStart(gate, { ...ctx, project: 'demo' }).project).toBe('demo');
+    expect(childStart(gate, ctx)).not.toHaveProperty('project');
+  });
+
   it('childStart maps a gate to start args', () => {
     const s = childStart(
       {

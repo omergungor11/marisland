@@ -76,7 +76,8 @@ export interface Params {
   /**
    * Capture: admin window view (M43, with `panel=admin`): `<tab>[:<arg>]` (`adminSpec`), e.g.
    * `hafiza:island:coding/memory/golge-acne.md` (a KB tab opens that file) or `sessionlar:shader`
-   * (TASK-630: the search text of the Session'lar tab); '' = the default (Projeler).
+   * (TASK-630: the search text of the Session'lar tab) or `projeler:<id>` (TASK-619: that project's
+   * removal asks for confirmation); '' = the default (Projeler).
    */
   admin: string;
   /**

@@ -447,6 +447,11 @@ export const ADMIN_CSS = `
 .mar-achip-mark[data-s="stopped"]{color:${FLEET_STATUS.color.stopped};}
 .mar-acard-form{display:flex;flex-direction:column;gap:6px;}
 .mar-acard-form>.mar-abtn{align-self:flex-start;}
+.mar-acard-rm{display:flex;flex-direction:column;gap:6px;}
+.mar-acard-rm p{margin:0;font:700 12px/1.35 'Nunito',sans-serif;}
+.mar-arm-open{align-self:flex-end;font:800 11.5px/1.2 'Nunito',sans-serif;color:${muted(0.45)};border-bottom-color:transparent;}
+.mar-abtn.mar-abtn-danger{background:#B83A32;color:#FFFFFF;}
+@media (hover:hover){.mar-arm-open:hover{color:#B83A32;}.mar-abtn.mar-abtn-danger:hover{background:#B83A32;filter:brightness(1.08);}}
 .mar-abtn{border:0;border-radius:999px;padding:7px 12px;background:#3B3A5A10;font:800 12.5px/1 'Nunito',sans-serif;color:${UI.ink};cursor:pointer;}
 @media (hover:hover){.mar-abtn:hover{background:#3B3A5A1C;}}
 .mar-abtn.mar-abtn-go{background:var(--acc,${UI.secondary});color:var(--on,${UI.ink});box-shadow:inset 0 -2px 0 #3B3A5A1F;}

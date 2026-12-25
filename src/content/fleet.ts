@@ -601,6 +601,8 @@ export const ADMIN = {
     /** Matching lines shown per file. */
     linesPerFile: 3,
     empty: 'Eşleşen satır yok',
+    /** A hit in the frontmatter (the document header), which has no line number. */
+    header: 'üst',
     count: (hits: number, files: number): string => `${hits} satır · ${files} dosya`,
   },
   /** Projeler tab. */
@@ -615,6 +617,10 @@ export const ADMIN = {
     addHint: 'Fleet’in çalışabileceği bir dizin kaydet',
     fields: { name: 'Ad', dir: 'Dizin (mutlak yol)', note: 'Not' },
     addGo: 'Kaydet',
+    remove: 'Kaldır',
+    removeHint: 'Projeyi listeden kaldır',
+    removeAsk: 'Listeden kaldırılsın mı? Dizine ve dosyalara dokunulmaz.',
+    removeGo: 'Listeden kaldır',
     empty: 'Kayıtlı proje yok',
     /** Accent bar when a project has no `color` (by index). */
     palette: [
@@ -744,6 +750,7 @@ export const ADMIN = {
     name: 'ad gerekli',
     dir: 'dizin mutlak bir yol olmalı',
     taken: 'bu adla bir proje zaten var',
+    missing: 'proje bulunamadı',
   },
   /** KB tabs. */
   kb: {

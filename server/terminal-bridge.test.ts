@@ -289,6 +289,8 @@ describe('bridge with terminal sessions', () => {
         ['/api/kb/tree', 'GET', ''],
         ['/api/start', 'OPTIONS', ''],
         ['/api/start', 'POST', start],
+        ['/api/projects/x', 'OPTIONS', ''],
+        ['/api/projects/x', 'DELETE', ''],
       ] as const) {
         const r = await call(path, bad, method, body);
         expect([r.status, r.allow, r.text.includes(ID)]).toEqual([403, undefined, false]);
@@ -308,6 +310,16 @@ describe('bridge with terminal sessions', () => {
     const page = 'http://localhost:5173';
     expect(await call('/api/sessions', { origin: page })).toMatchObject({
       status: 200,
+      allow: page,
+    });
+    // DELETE is preflighted: the methods the bridge has, no more. An unknown id writes nothing.
+    const pre = await fetch(`http://127.0.0.1:${port}/api/projects/x`, {
+      method: 'OPTIONS',
+      headers: { origin: page },
+    });
+    expect(pre.headers.get('access-control-allow-methods')).toBe('GET, POST, DELETE, OPTIONS');
+    expect(await call('/api/projects/no-such-project', { origin: page }, 'DELETE')).toMatchObject({
+      status: 404,
       allow: page,
     });
     const local = new WebSocket(`ws://127.0.0.1:${port}/ws`, { origin: page });

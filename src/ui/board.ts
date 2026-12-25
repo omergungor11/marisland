@@ -125,6 +125,7 @@ export function createBoard(o: BoardContext): Board {
       syncSearch();
       if (arg && isKb(tab)) kb.openPath(arg);
       else if (o.active()) render();
+      if (arg && tab === 'projeler') projects.confirmRemove(arg);
     },
     render,
     refresh() {

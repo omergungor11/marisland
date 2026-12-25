@@ -26,6 +26,8 @@ export interface KbApi {
   search(q: string): Promise<KbHit[]>;
   /** `project` on 201, `error` on 400 (or when the bridge is unreachable). */
   addProject(input: ProjectInput): Promise<{ project?: FleetProject; error?: string }>;
+  /** Unregisters a project (its directory stays); `error` when the bridge refused or is gone. */
+  removeProject(id: string): Promise<{ error?: string }>;
 }
 
 /** `ws://host:port/ws` → `http://host:port` (`wss` → `https`). */
@@ -62,6 +64,18 @@ export function createKbApi(httpBase: string, f: typeof fetch = (...a) => fetch(
           error?: string;
         };
         if (r.ok && body.project) return { project: body.project };
+        return { error: body.error ?? `HTTP ${r.status}` };
+      } catch {
+        return { error: ADMIN.kb.offline };
+      }
+    },
+    async removeProject(id) {
+      try {
+        const r = await f(`${httpBase}/api/projects/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        });
+        if (r.ok) return {};
+        const body = (await r.json().catch(() => ({}))) as { error?: string };
         return { error: body.error ?? `HTTP ${r.status}` };
       } catch {
         return { error: ADMIN.kb.offline };
@@ -159,20 +173,3 @@ export function groupHits(hits: readonly KbHit[], cap = ADMIN.search.linesPerFil
 /** `/Users/<x>/…` or `/home/<x>/…` → `~/…` (the browser cannot read the real home). */
 export const shortDir = (dir: string): string =>
   dir.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~');
-
-/**
- * The body line (0-based) a search hit points at: `KbHit.line` counts file lines (frontmatter
- * included) while the doc text has none, so the line whose text matches the hit nearest to
- * `line - 1 - offset` wins (offset unknown: try the nearest match to the raw line); -1 when no
- * line matches.
- */
-export function hitLine(text: string, hit: Pick<KbHit, 'line' | 'text'>): number {
-  const want = hit.text.trim();
-  if (!want) return -1;
-  const lines = text.split('\n');
-  let best = -1;
-  for (let i = 0; i < lines.length; i++)
-    if (lines[i].trim() === want || (want.length > 8 && lines[i].includes(want)))
-      if (best < 0 || Math.abs(i - (hit.line - 1)) < Math.abs(best - (hit.line - 1))) best = i;
-  return best;
-}

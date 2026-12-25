@@ -177,6 +177,14 @@ export function createSessionsTab(
     projSel.classList.toggle('mar-asess-proj-on', filters.project !== PROJECT_ALL);
   };
   const renderSessions = (): void => {
+    // a removed project must not leave the list filtered to nothing
+    const { project } = filters;
+    if (
+      project !== PROJECT_ALL &&
+      project !== PROJECT_NONE &&
+      !projects().some((p) => p.id === project)
+    )
+      filters = { ...filters, project: PROJECT_ALL };
     const list = listSessions();
     syncBar(list);
     const now = o.now();

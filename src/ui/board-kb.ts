@@ -1,7 +1,6 @@
 import { ADMIN as A, type AdminTab } from '../content/fleet.ts';
 import {
   groupHits,
-  hitLine,
   isStale,
   kbTabOf,
   resolveLink,
@@ -9,6 +8,7 @@ import {
   type KbTreeResponse,
 } from '../fleet/kb.ts';
 import type { KbDoc, KbFile, KbHit } from '../fleet/protocol.ts';
+import { findFolded } from '../fleet/search-fold.ts';
 import type { BoardContext } from './board-context.ts';
 import { escHtml as esc, renderMd } from './md.ts';
 
@@ -43,10 +43,10 @@ export interface KbHooks {
 
 /** Search text in a hit line, marked (escaped first). */
 function markHit(text: string, q: string): string {
-  const fold = (s: string): string => s.toLowerCase().replace(/̇/g, '').replace(/ı/g, 'i');
-  const i = q ? fold(text).indexOf(fold(q)) : -1;
-  if (i < 0) return esc(text);
-  return `${esc(text.slice(0, i))}<mark>${esc(text.slice(i, i + q.length))}</mark>${esc(text.slice(i + q.length))}`;
+  const m = findFolded(text, q);
+  if (!m) return esc(text);
+  const [from, to] = m;
+  return `${esc(text.slice(0, from))}<mark>${esc(text.slice(from, to))}</mark>${esc(text.slice(to))}`;
 }
 
 export function createKbView(o: BoardContext, hooks: KbHooks): KbView {
@@ -173,7 +173,7 @@ export function createKbView(o: BoardContext, hooks: KbHooks): KbView {
               return `<div class="mar-ahit" style="--acc:${srcDisc(f?.source ?? '')}"><button class="mar-ahit-file" type="button" data-path="${esc(g.path)}"><b>${esc(f?.title ?? g.path)}</b><span>${esc(srcLabel(f?.source ?? ''))}</span></button>${g.hits
                 .map(
                   (h) =>
-                    `<button class="mar-ahit-line" type="button" data-path="${esc(h.path)}" data-hline="${h.line}" data-htext="${esc(h.text)}"><em>${h.line}</em><span>${markHit(h.text, query.trim())}</span></button>`,
+                    `<button class="mar-ahit-line" type="button" data-path="${esc(h.path)}" data-hline="${h.line}"><em>${h.line || esc(A.search.header)}</em><span>${markHit(h.text, query.trim())}</span></button>`,
                 )
                 .join('')}</div>`;
             })
@@ -189,7 +189,7 @@ export function createKbView(o: BoardContext, hooks: KbHooks): KbView {
   /** What the document pane shows; a re-render with the same key keeps its scroll. */
   let docKey = '';
   const renderDoc = (): void => {
-    const key = `${docPath}|${doc ? 1 : 0}|${docLine}|${pendingHitText}|${tree ? 1 : 0}`;
+    const key = `${docPath}|${doc ? 1 : 0}|${docLine}|${tree ? 1 : 0}`;
     if (key === docKey) return;
     docKey = key;
     docEl.scrollTop = 0;
@@ -224,14 +224,13 @@ export function createKbView(o: BoardContext, hooks: KbHooks): KbView {
         a.title = A.kb.unresolved;
       }
     }
-    if (docLine >= 0) {
-      const i = hitLine(doc.text, { line: docLine, text: pendingHitText });
-      const want = i >= 0 ? i + 1 : docLine;
+    // the body line of the hit (0: a frontmatter hit, the header at the top shows it)
+    if (docLine > 0) {
       let best: HTMLElement | null = null;
       let bestLine = -1;
       for (const b of docEl.querySelectorAll<HTMLElement>('.mar-md [data-line]')) {
         const l = Number(b.dataset.line);
-        if (l <= want && l >= bestLine) {
+        if (l <= docLine && l >= bestLine) {
           best = b;
           bestLine = l;
         }
@@ -242,8 +241,6 @@ export function createKbView(o: BoardContext, hooks: KbHooks): KbView {
       }
     }
   };
-  let pendingHitText = '';
-
   const renderKb = (t: KbTab): void => {
     if (!o.kb || treeState === 'error') {
       kbEl.hidden = true;
@@ -301,7 +298,6 @@ export function createKbView(o: BoardContext, hooks: KbHooks): KbView {
     }
     const line = t.closest<HTMLElement>('[data-hline]');
     if (line?.dataset.path) {
-      pendingHitText = line.dataset.htext ?? '';
       return openDoc(line.dataset.path, Number(line.dataset.hline));
     }
     const file = t.closest<HTMLElement>('[data-path]');
