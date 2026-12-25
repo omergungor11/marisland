@@ -205,8 +205,75 @@ export function lipZone(world: WorldData, ix: number, iz: number): number {
  */
 export const LIP_ZONE_FLAG = 128;
 
-/** Zone texel of sample (ix, iz) for the material's zone texture (`lipZone` flagged). */
+/** Shore stand-in of a water sample: a zone and the island id of the land it stands in for. */
+const _shore = { zone: -1, island: 0 };
+
+/**
+ * Shore stand-in (TASK-713, `GROUND_SHORE.standIn`): the ground a water sample shows where the
+ * surface rises out of the water inside its cell, into `_shore`; false = plain seabed. Every land
+ * 8-neighbour votes with the share of the edge to it that is above water; the material class with
+ * the most votes wins, with the zone and island of its strongest neighbour. Vegetation at the water
+ * line stands in as wet sand. World data only.
+ */
+function shoreStandIn(world: WorldData, ix: number, iz: number): boolean {
+  const h = world.height;
+  const n = h.n;
+  const i = iz * n + ix;
+  const y = h.data[i];
+  if (y > 0 || world.shoreSdf[i] < -2 * h.cellSize) return false;
+  // a carved stream keeps the vegetation zones of its banks (no wall rises out of it)
+  const own = world.zone[i];
+  if (own > Zone.lagoon && zoneClass(own) === TerrainClass.veg) return false;
+  _votes.fill(0);
+  _bestVote.fill(0);
+  let win = -1;
+  let any = false;
+  for (let k = 0; k < 8; k++) {
+    const jx = ix + DIRS[k][0];
+    const jz = iz + DIRS[k][1];
+    if (jx < 0 || jx >= n || jz < 0 || jz >= n) continue;
+    const j = jz * n + jx;
+    const yj = h.data[j];
+    if (yj <= 0) continue;
+    const share = (yj / (yj - y)) * (k < 4 ? 1 : GROUND_SHORE.standInDiag);
+    if (share < GROUND_SHORE.standIn) continue;
+    any = true;
+    const c = shoreClass(world.zone[j]);
+    _votes[c] += share;
+    if (share > _bestVote[c]) {
+      _bestVote[c] = share;
+      _bestAt[c] = j;
+    }
+  }
+  if (!any) return false;
+  for (let c = 0; c < _votes.length; c++)
+    if (_votes[c] > 0 && (win < 0 || _votes[c] > _votes[win])) win = c;
+  const j = _bestAt[win];
+  _shore.zone = zoneClass(world.zone[j]) === TerrainClass.veg ? Zone.sandWet : world.zone[j];
+  _shore.island = world.islandMap[j];
+  return true;
+}
+const _votes = new Float64Array(7);
+const _bestVote = new Float64Array(7);
+const _bestAt = new Int32Array(7);
+/** Class a land neighbour votes for: vegetation meets the water as sand. */
+const shoreClass = (zone: number): number => {
+  const c = zoneClass(zone);
+  return c === TerrainClass.veg ? TerrainClass.sand : c;
+};
+
+/** Zone the material shows on water sample (ix, iz) (`shoreStandIn`), or -1 = its own. */
+export function shoreZone(world: WorldData, ix: number, iz: number): number {
+  return shoreStandIn(world, ix, iz) ? _shore.zone : -1;
+}
+
+/**
+ * Zone texel of sample (ix, iz) for the material's zone texture: plateau lips as their vegetation
+ * (`lipZone`, flagged), water samples at the coast as the ground beside them (`shoreZone`).
+ */
 export function zoneTexel(world: WorldData, ix: number, iz: number): number {
+  const shore = shoreZone(world, ix, iz);
+  if (shore >= 0) return shore;
   const lip = lipZone(world, ix, iz);
   return lip >= 0 ? lip + LIP_ZONE_FLAG : world.zone[iz * world.height.n + ix];
 }
@@ -432,6 +499,7 @@ export function fillAlbedoGrid(
       raw[k * 3 + 1] = _px.g;
       raw[k * 3 + 2] = _px.b;
     }
+  applyShoreMask(world, raw, cls, ex0, ex1, ez0, ez1, x0 - R, x1 + R, z0 - R, z1 + R);
   applyLipMask(world, raw, cls, ex0, ex1, ez0, ez1, x0 - R, x1 + R, z0 - R, z1 + R);
   // smoothing (M14b polish): a binomial blur over same-class neighbours only, so zone patches of
   // one material family (forest floor in grass, slope ramps on rock) read as soft rounded
@@ -464,8 +532,10 @@ export function fillAlbedoGrid(
       out[i * 4] = Math.round((r / ws) * 255);
       out[i * 4 + 1] = Math.round((g / ws) * 255);
       out[i * 4 + 2] = Math.round((b / ws) * 255);
-      // palette row = island id + 1; islets (ids past the islands) use the default row 0
-      out[i * 4 + 3] = world.islandMap[i] <= world.islands.length ? world.islandMap[i] : 0;
+      // palette row = island id + 1; islets (ids past the islands) use the default row 0; a shore
+      // stand-in keeps the row of the ground it shows
+      const id = shoreStandIn(world, ix, iz) ? _shore.island : world.islandMap[i];
+      out[i * 4 + 3] = id <= world.islands.length ? id : 0;
     }
 }
 
@@ -515,6 +585,61 @@ function applyLipMask(
       raw[k * 3 + 1] = g / c;
       raw[k * 3 + 2] = b / c;
       cls[k] = TerrainClass.veg;
+    }
+}
+
+/**
+ * Shore stand-in (TASK-713) on the raw rect, before the lip pass: a `shoreZone` sample inside the
+ * inner rect takes the mean raw colour of its land neighbours of that class (and the class, so the
+ * blur and the crisp borders treat it as that ground), sinking to its wet tone with
+ * depth (`GROUND_SHORE.standInWet`). Only land neighbours are read and only water samples written: order-independent.
+ */
+function applyShoreMask(
+  world: WorldData,
+  raw: Float32Array,
+  cls: Uint8Array,
+  ex0: number,
+  ex1: number,
+  ez0: number,
+  ez1: number,
+  lx0: number,
+  lx1: number,
+  lz0: number,
+  lz1: number,
+): void {
+  const w = ex1 - ex0 + 1;
+  const n = world.height.n;
+  const W = GROUND_SHORE.standInWet;
+  for (let iz = Math.max(ez0 + 1, lz0); iz <= Math.min(ez1 - 1, lz1); iz++)
+    for (let ix = Math.max(ex0 + 1, lx0); ix <= Math.min(ex1 - 1, lx1); ix++) {
+      const zone = shoreZone(world, ix, iz);
+      if (zone < 0) continue;
+      const c = zoneClass(zone);
+      const k = (iz - ez0) * w + (ix - ex0);
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let m = 0;
+      for (let d = 0; d < 8; d++) {
+        const j = (iz + DIRS[d][1]) * n + ix + DIRS[d][0];
+        if (world.height.data[j] <= 0 || zoneClass(world.zone[j]) !== c) continue;
+        const kj = k + DIRS[d][1] * w + DIRS[d][0];
+        r += raw[kj * 3];
+        g += raw[kj * 3 + 1];
+        b += raw[kj * 3 + 2];
+        m++;
+      }
+      cls[k] = c;
+      // (vegetation at the waterline: the wet-sand seabed colour is the stand-in already)
+      if (m === 0) continue;
+      const rock = c === TerrainClass.rock || c === TerrainClass.cliff;
+      const D = rock ? GROUND_SHORE.standInDepth : GROUND_SHORE.standInSand;
+      const sink = smooth(D[0], D[1], -world.height.data[iz * n + ix]);
+      const mean = [r / m, g / m, b / m];
+      for (let q = 0; q < 3; q++) {
+        const deep = rock ? linearToSrgb(srgbToLinear(mean[q]) * W[q]) : raw[k * 3 + q];
+        raw[k * 3 + q] = mean[q] + (deep - mean[q]) * sink;
+      }
     }
 }
 
@@ -792,6 +917,8 @@ export function buildGroundPalette(world: WorldData): Uint8Array {
 // `Color.getHSL` / `setHSL` / `hue2rgb`) on plain numbers (per-sample albedo, TASK-211 speed).
 const linearToSrgb = (c: number): number =>
   c < 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 0.41666) - 0.055;
+const srgbToLinear = (c: number): number =>
+  c < 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 function hue2rgb(p: number, q: number, t: number): number {
   if (t < 0) t += 1;
   if (t > 1) t -= 1;

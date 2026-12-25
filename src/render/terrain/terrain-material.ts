@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Quality } from '../../core/params.ts';
 import type { WorldData } from '../../world/types.ts';
 import { heightAt, Zone, ZONE_COUNT } from '../../world/types.ts';
-import { CRATER_GLOW, TERRAIN_COLORS, TERRAIN_FX, TERRAIN_MASK } from '../../content/terrain.ts';
+import { CRATER_GLOW, TERRAIN_FX, TERRAIN_MASK } from '../../content/terrain.ts';
 import {
   DETAIL_LAYER_IDS,
   DETAIL_LAYERS,
@@ -117,7 +117,6 @@ export function createTerrainMaterial(
     uNight: SHARED.uNight,
     uCrater: { value: crater },
     uCraterColor: { value: new THREE.Color(CRATER_GLOW.color) },
-    uSandWet: { value: new THREE.Color(TERRAIN_COLORS.sandWet) },
     uMaskLand: { value: new THREE.Color(TERRAIN_MASK.land) },
     uMaskWet: { value: new THREE.Color(TERRAIN_MASK.wetSand) },
     uMaskRock: { value: new THREE.Color(TERRAIN_MASK.rock) },
@@ -175,7 +174,6 @@ varying vec3 vMarWorld;
 uniform float uTime;
 uniform float uDebugMask;
 uniform vec3 uHorizon;
-uniform vec3 uSandWet;
 uniform float uNight;
 uniform vec4 uCrater;
 uniform vec3 uCraterColor;
@@ -248,10 +246,23 @@ ${LAKE_COLOR_GLSL}
     float sdf = texture2D(uTerrainSdf, marUv).r;
     float lap = 0.5 + 0.5 * sin(uTime * ${f((2 * Math.PI) / F.lapPeriod)});
     float reach = ${f(F.lapBand - F.lapAdvance)} + ${f(F.lapAdvance)} * lap;
-    float wet = (1.0 - smoothstep(reach - 0.25, reach + 0.1, sdf)) * step(0.0, vMarWorld.y);
-    if (marZone == ${Zone.sandBlack}.0) diffuseColor.rgb *= 1.0 - 0.18 * wet;
-    else if (marZone == ${Zone.sandWet}.0 || marZone == ${Zone.sandDry}.0)
-      diffuseColor.rgb = mix(diffuseColor.rgb, uSandWet * 0.9, wet * ${f(F.lapWetMix)});
+    float wet = (1.0 - smoothstep(reach - ${f(F.lapSoft[0])}, reach + ${f(F.lapSoft[1])}, sdf)) * step(0.0, vMarWorld.y);
+    if (wet > 0.0) {
+      // bilinear share of the sand zones (TASK-713: the nearest texel cut the lap into triangles)
+      vec2 marLg = floor(marG);
+      vec2 marLf = marG - marLg;
+      vec2 marLs = vec2(0.0);
+      for (int k = 0; k < 4; k++) {
+        ivec2 o = ivec2(k - 2 * (k / 2), k / 2);
+        float z = floor(texelFetch(uTerrainZone, marTexel(ivec2(marLg) + o), 0).r * 255.0 + 0.5);
+        float bw = (o.x == 1 ? marLf.x : 1.0 - marLf.x) * (o.y == 1 ? marLf.y : 1.0 - marLf.y);
+        if (z == ${Zone.sandBlack}.0) marLs.y += bw;
+        else if (z == ${Zone.sandWet}.0 || z == ${Zone.sandDry}.0) marLs.x += bw;
+      }
+      marLs = smoothstep(${f(F.lapShare[0])}, ${f(F.lapShare[1])}, marLs) * wet;
+      diffuseColor.rgb *= 1.0 - 0.18 * marLs.y;
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(${F.lapTint.map(f).join(', ')}), marLs.x);
+    }
   }
 #ifdef MAR_CAUSTICS
   {
@@ -601,10 +612,10 @@ function zoneClassGlsl(): string {
  */
 const WALL_PROBES_GLSL = GROUND_WALL.probe
   .map(
-    (d) => `      {
+    (d, k, all) => `      {
         vec2 q = vMarWorld.xz + marIn * ${g(d)};
         float hq = texture2D(uTerrainHeight, marTerrainUv(q)).r;
-        if (hq > marTop) { marTop = hq; marTopXz = q; }
+        if (hq > marTop + ${g(GROUND_WALL.probeRise * (d - (k > 0 ? all[k - 1] : 0)))}) { marTop = hq; marTopXz = q; }
         marFoot = min(marFoot, texture2D(uTerrainHeight, marTerrainUv(vMarWorld.xz - marIn * ${g(d)})).r);
       }`,
   )
@@ -861,7 +872,7 @@ ${WALL_PROBES_GLSL}
       float marDn = marSw.x * (marVNoise(vec2(marAl.x, 3.7)) + 0.5 * marVNoise(vec2(marAl.x * 2.7, 8.3)))
                   + marSw.y * (marVNoise(vec2(marAl.y, 9.1)) + 0.5 * marVNoise(vec2(marAl.y * 2.7, 1.9)));
       float marDrip = mix(0.3, smoothstep(0.55, 1.25, marDn), 1.0 - smoothstep(0.3, 0.8, marGw));
-      float marLipY = ${g(GW.lip)} + ${g(GW.drip)} * marDrip;
+      float marLipY = ${g(GW.lip)} + ${g(GW.drip)} * marDrip * (1.0 - smoothstep(${g(GW.dripSteep[0])}, ${g(GW.dripSteep[1])}, marWN.y));
       float marEw = max(0.05, marYw);
       float marLip = 1.0 - smoothstep(marLipY - marEw, marLipY + marEw, marDl);
       vec3 marLipCol = texture2D(uAlbedo, marTerrainUv(marTopXz + marIn * ${g(GW.lipInset)})).rgb * ${g(GW.lipShade)};
@@ -878,6 +889,9 @@ ${WALL_PROBES_GLSL}
       float marSaltW = max(${g(GW.saltWidth)}, ${g(GW.saltPx)} * marYw);
       float marSalt = smoothstep(-marEw, 0.0, marSd) * (1.0 - smoothstep(marSaltW, marSaltW + marEw, marSd))
                     * smoothstep(${g(GW.saltLum[0])}, ${g(GW.saltLum[1])}, dot(marBand, vec3(0.2126, 0.7152, 0.0722))) * (1.0 - marLip);
+      // TASK-713: pale sandy strata go grey where wet (dark yellow reads olive)
+      marWc = mix(marWc, vec3(dot(marWc, vec3(0.2126, 0.7152, 0.0722))),
+                  ${g(GW.wetGrey)} * marWet * smoothstep(${g(GW.wetGreyHue[0])}, ${g(GW.wetGreyHue[1])}, marWc.g / max(marWc.r, 1e-4)));
       marWc *= mix(vec3(1.0), ${g(1 - GW.wetDark)} * vec3(${g(1 - GW.wetCool)}, ${g(1 - GW.wetCoolG * GW.wetCool)}, 1.0), marWet)
              * (1.0 + ${g(GW.salt)} * marSalt);
       // under the waterline (TASK-636): a further blue lean, warm strata never read olive in the lagoon

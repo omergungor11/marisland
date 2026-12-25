@@ -245,6 +245,11 @@ export const GROUND_WALL = {
   /** Slope probes (u) up / down the fall line for the wall top and foot. */
   probe: [1.2, 2.6, 4.5, 7] as const,
   /**
+   * A probe further in is the wall top only where it rises more than this per u past the last one
+   * (TASK-713): a plateau that climbs 0.01 u over 7 u moved the lip's colour source onto the plaza.
+   */
+  probeRise: 0.2,
+  /**
    * Strata: band height `band` u at sea level, growing × (1 + y / bandGrow) with height (a 5–7 u
    * bluff ≈ 3 bands of 1.6–2.6 u, the 25 u Beacon stack ≈ 7 bands up to 7 u, so ≥ 2 read at T0),
    * thickness wobble (× the local band height / band), ± lightness hash per band, and the fade
@@ -267,6 +272,11 @@ export const GROUND_WALL = {
   lip: 0.3,
   drip: 1.1,
   dripFreq: 0.85,
+  /**
+   * Drips hang on steep faces only: full below normal y dripSteep[0], none above [1] (TASK-713; on
+   * a soft shoulder the 0.3 u lip is used up by the slope and single drips stood out as teeth).
+   */
+  dripSteep: [0.35, 0.6] as const,
   /** The lip is the top's albedo `lipInset` u in from the edge, × `lipShade` (its overhang). */
   lipInset: 2.5,
   lipShade: 0.86,
@@ -312,6 +322,12 @@ export const GROUND_WALL = {
    * strata (Research sand) darken toward blue-grey, not olive.
    */
   wetCoolG: 0.8,
+  /**
+   * Pale sandy tones (band green / red over wetGreyHue[0] → [1]) lose `wetGrey` of their chroma
+   * where wet (TASK-713): dark yellow is olive, however blue the lean; red and brown rock keep theirs.
+   */
+  wetGrey: 0.5,
+  wetGreyHue: [0.6, 0.8] as const,
   wetBelow: 2.5,
   /**
    * Under the waterline (TASK-636): the wet rock leans further blue by up to `underCool` (r share,
@@ -453,6 +469,20 @@ export const GROUND_SHORE = {
   shelfMix: 0.85,
   beachDry: [0.3, 5] as const,
   beachDryMix: 0.6,
+  /**
+   * Shore stand-in (TASK-713): the surface between a water sample and its land neighbour leaves the
+   * water inside the water sample's own half cell, so its seabed colour stood above the waterline
+   * (dark humps on the breakwater, an olive band under every wall). A water sample whose edge to
+   * a neighbour is above water over at least `standIn` of its length (diagonals count
+   * `standInDiag`) takes that ground's zone and colour. By its own depth rock sinks to
+   * `standInWet` × its colour (linear: dark, cool wet rock) over `standInDepth` u and any other
+   * ground to its plain seabed colour over `standInSand` u, so the lagoon stays calm.
+   */
+  standIn: 0.1,
+  standInDiag: 0.5,
+  standInDepth: [0, 1.4] as const,
+  standInSand: [0.6, 1.8] as const,
+  standInWet: [0.2, 0.28, 0.34] as const,
 } as const;
 
 /**
