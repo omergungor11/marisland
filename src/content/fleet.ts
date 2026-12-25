@@ -465,7 +465,7 @@ export const FLEET_MOCK = {
 } as const;
 
 /**
- * Island hand-off gates and request chains (M42, D-149; `ui/fleet-panel.ts`, `ui/fleet-term.ts`):
+ * Island hand-off gates and request chains (M42, D-149; `ui/gate-cards.ts`, `ui/fleet-term.ts`):
  * the gate card on top of the island list / fleet view, the terminal's request line + chain strip,
  * the fleet view's request groups.
  */

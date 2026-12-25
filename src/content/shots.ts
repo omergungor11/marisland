@@ -2672,12 +2672,13 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     sets: ['dev'],
   },
   // ---- TASK-622 (M51): F-courier-sail-b's moment with the HUD, Marketing's ship card open (allowed
-  // chain: Marketing → Design under way, the Coding gate still pending), at 960×540 and 1600×900
+  // chain: Marketing → Design under way, the Coding gate still pending), at 960×540 and 1600×900; the raw
+  // cam of F-courier-pick: the dock's framing margin moves the ladder pose off the ship (TASK-720)
   {
     id: 'F-courier-card',
     title: 'Courier card · Marketing → Design under way',
     seed: 1001,
-    cam: 'ladder:marketing:140',
+    cam: SHIP_B_CAM,
     time: 14,
     simt: 8,
     hud: true,
@@ -2690,7 +2691,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     id: 'F-courier-card-wide',
     title: 'Courier card · 1600×900',
     seed: 1001,
-    cam: 'ladder:marketing:140',
+    cam: SHIP_B_CAM,
     time: 14,
     simt: 8,
     // medium: the low memory budget (86 MB) is set at 960x540 and 1600x900 needs 115 MB of canvas buffers
