@@ -7,7 +7,6 @@ import {
   EffectPass,
   FXAAEffect,
   KernelSize,
-  RenderPass,
   TiltShiftEffect,
   ToneMappingEffect,
   ToneMappingMode,
@@ -22,12 +21,14 @@ import { MarGradeEffect } from './grade-effect.ts';
 import { MarRaysEffect } from './rays-effect.ts';
 import { compileFullscreen } from '../prewarm.ts';
 import { ownTargets, postMaterials } from './post-materials.ts';
+import { createSceneTarget, FromScenePass, ScenePass } from './scene-pass.ts';
 import { bandOffset, zoomBlurAt } from './zoom-blur.ts';
 
 /**
  * pmndrs post chain (ARCHITECTURE §3 "Post", ART_BIBLE §3). Passes:
  *   medium: Render → [TiltShift + Bloom + Grade + ToneMapping NEUTRAL] → [FXAA]
- *   high:   Render(MSAA×4) → [AO] → [TiltShift] → [DOF, enabled at T3 only] → [Rays + Bloom + Grade + ToneMapping]
+ *   high:   Render(own MSAA×4 target, scene-pass.ts) → [AO] → [TiltShift, off beyond POST_ZOOM] →
+ *           [DOF, enabled at T3 only] → [Rays + Bloom + Grade + ToneMapping]
  * AO (TASK-606, D-182): high only, its own pass before the blurs so tilt-shift / DOF soften it with
  * the scene; medium builds no AO object at all (pixel-identical, not a disabled uniform).
  * Rays (TASK-608, D-183): dusk / dawn god rays, high only, merged into the final pass (its half-res
@@ -41,6 +42,8 @@ import { bandOffset, zoomBlurAt } from './zoom-blur.ts';
  */
 export interface PostChain {
   composer: EffectComposer;
+  /** The target the scene is drawn into (a program's key holds its colour space). */
+  sceneTarget: THREE.WebGLRenderTarget;
   render(dt: number): void;
   setSize(w: number, h: number): void;
   /** Zoom tier 0–3: the blur fallback without a pinned focus. Also polled from SHARED.uTier in render(). */
@@ -63,12 +66,18 @@ export function createPostChain(
   msaa: number,
   scope: Scope,
 ): PostChain {
+  const useDof = msaa > 0; // high preset (only preset with MSAA) also owns DOF
+  const multisampled = msaa > 0 ? createSceneTarget(msaa) : null;
   const composer = new EffectComposer(renderer, {
     frameBufferType: THREE.HalfFloatType,
-    multisampling: msaa,
+    depthBuffer: !multisampled,
   });
-  const useDof = msaa > 0; // high preset (only preset with MSAA) also owns DOF
-  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new ScenePass(scene, camera, multisampled));
+  /** Give a depth-aware pass the scene's depth; done before `addPass`, or the composer adds copies. */
+  const withDepth = (pass: EffectPass): EffectPass => {
+    if (multisampled?.depthTexture) pass.setDepthTexture(multisampled.depthTexture);
+    return pass;
+  };
 
   const bloom = new BloomEffect({
     // ADD, not pmndrs' default SCREEN: screen (a + b − ab) darkens HDR pixels > 1, which put a
@@ -102,7 +111,7 @@ export function createPostChain(
       bokehScale: LIGHTING.tiltShift[3].blur / 2,
     });
     dof.target = focus;
-    dofPass = new EffectPass(camera, dof);
+    dofPass = withDepth(new EffectPass(camera, dof));
     dofPass.enabled = false;
     composer.addPass(dofPass);
   }
@@ -110,37 +119,32 @@ export function createPostChain(
   let rays: MarRaysEffect | null = null;
   const grade = new MarGradeEffect();
   const tone = new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL });
-  if (dofPass) {
+  let tiltPass: EffectPass | null = null;
+  if (dofPass && multisampled) {
     // high: AO on the sharp scene, then tilt-shift (must precede DOF) in its own pass
     composer.addPass(
-      new EffectPass(camera, new MarAOEffect(camera)),
+      withDepth(new FromScenePass(camera, multisampled, new MarAOEffect(camera))),
       composer.passes.indexOf(dofPass),
     );
-    composer.addPass(new EffectPass(camera, tilt), composer.passes.indexOf(dofPass));
+    tiltPass = new EffectPass(camera, tilt);
+    composer.addPass(tiltPass, composer.passes.indexOf(dofPass));
     rays = new MarRaysEffect(camera);
-    composer.addPass(new EffectPass(camera, rays, bloom, grade, tone));
+    composer.addPass(withDepth(new EffectPass(camera, rays, bloom, grade, tone)));
   } else {
     // medium: one merged pass; tilt first so bloom is added on top of the band blur
     composer.addPass(new EffectPass(camera, tilt, bloom, grade, tone));
   }
   if (msaa === 0) composer.addPass(new EffectPass(camera, new FXAAEffect()));
-  // TASK-495: only the RenderPass draws geometry, always into `inputBuffer`; the ping-pong
-  // `outputBuffer` (a clone) only takes full-screen effect quads, so its depth renderbuffer was
-  // never read (7.9 MB at 1920×1080).
-  // TASK-691: on high the clone also carried MSAA ×4 and the composer's OutputDepth texture
-  // (118.7 MB at 1920×1080). Every pass reads depth from the composer's stable depth target
-  // (blitted from `inputBuffer` after the RenderPass), and a full-screen quad writes the same value
-  // to every sample, so a single-sample colour-only output resolves to the same pixels (15.8 MB).
+  // TASK-495: only the scene needs a depth buffer; the ping-pong `outputBuffer` takes full-screen
+  // quads, so its depth renderbuffer was never read (7.9 MB at 1920×1080).
   const out = composer.outputBuffer;
-  out.depthTexture?.dispose();
-  out.depthTexture = null;
   out.depthBuffer = false;
-  out.stencilBuffer = false;
-  out.samples = 0;
   out.dispose();
 
   const setTilt = (band: number, blurPx: number): void => {
     tiltActive = band > 0 && blurPx > 0;
+    // its own pass on high: with no blur it copies the frame
+    if (tiltPass) tiltPass.enabled = tiltActive;
     // the effect's vertical coordinate runs −1..1; sharp where |y| < 1 − 2·band
     tilt.focusArea = tiltActive ? 1 - 2 * band + POST.tiltFeather : 10;
     tilt.blurPass.scale = tiltActive ? blurPx / POST.tiltPxPerScale : 0;
@@ -190,6 +194,7 @@ export function createPostChain(
   };
   const chain: PostChain = {
     composer,
+    sceneTarget: multisampled ?? composer.inputBuffer,
     render(dt) {
       // self-driving from the shared uniforms (written by world-view each frame)
       chain.setTier(SHARED.uTier.value);
@@ -226,12 +231,13 @@ export function createPostChain(
     compile() {
       const { buffer, screen } = postMaterials(composer);
       return Promise.all([
-        compileFullscreen(renderer, buffer, composer.inputBuffer),
+        compileFullscreen(renderer, buffer, composer.outputBuffer),
         compileFullscreen(renderer, screen, null),
       ]);
     },
     renderAll() {
       tiltActive = true;
+      if (tiltPass) tiltPass.enabled = true;
       if (dofPass) dofPass.enabled = true;
       if (rays) rays.forced = true;
       try {
