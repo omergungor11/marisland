@@ -7,9 +7,10 @@ on:
 permissions:
   contents: read
 
+# Pinned: ubuntu-latest moved to 26.04, which Playwright 1.56 cannot install Chromium on (CI red since 2026-11-10).
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +36,7 @@ jobs:
 
   # D-132: wall-clock limits on a quiet runner of its own, one worker, calibrated to the runner's speed
   perf:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     # D-134: report-only until TASK-553 wins back generation time (runner reads ~1.3-1.6x the scaled bound)
     continue-on-error: true
@@ -53,7 +54,7 @@ jobs:
   # Representative subset (full set = 61 frames, ~20 min on a laptop): tightest memory (W8, both
   # night frames at 29 programs), calls (W16, W-horseshoe-quay), sky / god rays (W-sky-dusk), W1.
   wow-high:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     continue-on-error: true
     steps:
