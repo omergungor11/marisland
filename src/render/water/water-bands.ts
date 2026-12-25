@@ -33,7 +33,6 @@ export function bandDefines(): string {
     `#define MAR_MID_MAX ${f(WATER_BANDS.midMax)}`,
     `#define MAR_FOAM_MIN ${f(WATER_BANDS.foamLine[0])}`,
     `#define MAR_FOAM_MAX ${f(WATER_BANDS.foamLine[1])}`,
-    `#define MAR_LEEWARD_SCALE ${f(WATER_BANDS.leewardRingScale)}`,
   ].join('\n');
 }
 

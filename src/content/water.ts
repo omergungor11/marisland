@@ -14,6 +14,14 @@ export const WATER_SHADER = {
    *  shelves and across bays blend over ≈ 2× this instead of cutting). */
   ringScaleBlur: 10,
   /**
+   * Open-sea band smoothing (TASK-711). The shore distance is a hard minimum over all coasts, so
+   * where the mid rings of neighbours meet it has a crease and the deep band showed pointed star
+   * and wedge patches. Past the shallow ring (banded distance `from` → `to`) a crease is melted
+   * toward a box blur of the field (radius `blur` u, 3 passes); `knee` u keeps the join smooth.
+   * It only ever lowers the distance, so a ring that meets no other keeps its ART_BIBLE width.
+   */
+  bandSmooth: { blur: 20, from: 15, to: 24, knee: 2 },
+  /**
    * Sheltered harbour water (M31 TASK-534, `harbourCalmMask`): lagoon cells on the coast side of a
    * breakwater arm within `reach` u of it; `foam` = the share taken off the lap and contact line.
    * HQ harbour quay (TASK-664; open crescent bay TASK-675, D-173): only the berth strip along the
@@ -173,7 +181,10 @@ export const WATER_SHADER = {
   /**
    * Reef shoals + sills (TASK-488, `W:D1` / `W:K3`): over seabed a reef raised (`world.reefWeight`,
    * the R8 reef texture), the band colour leans toward WATER.reef by `gain`, full while the seabed
-   * is shallower than `depth[0]` u, gone by `depth[1]` (carved gaps and dug-out reefs fade). Kept
+   * is shallower than `depth[0]` u, gone by `depth[1]`. TASK-711: that product is baked into the
+   * reef texture and rounded (`round`: box blur of `blur` u, 3 passes, then re-edged over `edge`),
+   * because the boat gaps cut a shoal along straight route lines (a turquoise quad in W5). The live
+   * depth only takes the tint off a reef an edit dug out (`dugDepth`, u). Kept
    * off the lagoon ring (fades in over banded shore distance lagoonMax → shallowMax). Crests
    * shallower than `foam.depth` carry a slow foam pulse: `foam.period` s breathing, phase drifting
    * over `foam.phaseScale` u, broken by noise above `foam.threshold`; it folds into a faint
@@ -182,6 +193,8 @@ export const WATER_SHADER = {
   reef: {
     gain: 0.66,
     depth: [3.2, 9] as const,
+    round: { blur: 4, edge: [0.25, 0.65] as const },
+    dugDepth: [9, 24] as const,
     foam: {
       depth: [2.3, 3.3] as const,
       period: 6,

@@ -149,8 +149,8 @@ export function waterDefines(): string {
     `#define MAR_MIST_SDF0 ${f(MORNING_MIST.channelSdf[0])}`,
     // TASK-488 D1 / K3: reef shoals + sills
     `#define MAR_REEF_GAIN ${f(W.reef.gain)}`,
-    `#define MAR_REEF_D0 ${f(W.reef.depth[0])}`,
-    `#define MAR_REEF_D1 ${f(W.reef.depth[1])}`,
+    `#define MAR_REEF_D0 ${f(W.reef.dugDepth[0])}`,
+    `#define MAR_REEF_D1 ${f(W.reef.dugDepth[1])}`,
     `#define MAR_REEF_FD0 ${f(W.reef.foam.depth[0])}`,
     `#define MAR_REEF_FD1 ${f(W.reef.foam.depth[1])}`,
     `#define MAR_REEF_FW ${f((2 * Math.PI) / W.reef.foam.period)}`,
@@ -331,7 +331,8 @@ float marUnderRun(vec2 xz, vec3 V, float d0) {
 void main() {
   vec2 xz = vWorld.xz;
   float t = uTime;
-  // R = shore distance, G = smooth leeward ring scale (world-textures.ts ringScaleField, D3)
+  // R = shore distance, G = band scale: leeward ring width (D3), larger where neighbouring rings
+  // meet (world-textures.ts bandScaleField)
   vec2 sdfRing = texture2D(uSdfTex, marGridUv(xz)).rg;
   float sdf = sdfRing.x;
   float d = -sdf;
@@ -342,8 +343,8 @@ void main() {
 
   // smooth ±MAR_BAND_JITTER u wobble hides the 2 u SDF cell steps on the outer contours
   float bandJit = (marNoise(xz * 0.35 + 7.3) - 0.5) * 2.0 * MAR_BAND_JITTER * smoothstep(4.0, 12.0, d);
-  // leeward rings are wider: a precomputed, blurred scale (continuous across shelf seams, D3)
-  float db = (d + bandJit) / clamp(sdfRing.y, 1.0, MAR_LEEWARD_SCALE);
+  // precomputed and continuous across shelf seams; < 1 only marks calm harbour water
+  float db = (d + bandJit) / max(sdfRing.y, 1.0);
 
   // --- colour bands by shore distance
   float s1 = smoothstep(MAR_LAGOON_MAX - MAR_BAND_SOFT, MAR_LAGOON_MAX + MAR_BAND_SOFT, db);
@@ -369,7 +370,8 @@ void main() {
   float dk = smoothstep(MAR_DARKEN0, MAR_DARKEN1, depth);
   col *= 1.0 - MAR_DARKEN * dk * dk * (1.0 - s3);
   // reef shoals + sills (TASK-488): raised seabed between the islands leans turquoise-green while
-  // it is shallow (carved boat gaps and dug-out reefs fade with the live depth); off the lagoon ring
+  // it is shallow (shape and boat gaps are in the mask, a dug-out reef fades with the live depth);
+  // off the lagoon ring
   float reefW = texture2D(uReefTex, marGridUv(xz)).r * smoothstep(MAR_LAGOON_MAX, MAR_SHALLOW_MAX, db);
   float reefK = reefW * (1.0 - smoothstep(MAR_REEF_D0, MAR_REEF_D1, depth));
   col = mix(col, uReef, reefK * MAR_REEF_GAIN);
