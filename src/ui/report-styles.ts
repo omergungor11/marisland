@@ -50,7 +50,7 @@ export const REPORT_CSS = `
 .mar-rep-table{width:100%;table-layout:fixed;border-collapse:collapse;font:800 12px/1.3 ${nun};font-variant-numeric:tabular-nums;}
 .mar-rep-table th,.mar-rep-table td{padding:3px 3px;text-align:right;vertical-align:top;overflow-wrap:anywhere;border-bottom:1.5px solid #3B3A5A0F;}
 .mar-rep-table th:first-child{text-align:left;}
-.mar-rep-table thead th{font-size:10px;color:${muted(0.4)};}
+.mar-rep-table thead th{font-size:10px;padding-inline:1px;white-space:nowrap;color:${muted(0.4)};}
 .mar-rep-isles th:first-child{width:28%;}
 .mar-rep-isles th:nth-child(2){width:22%;}
 .mar-rep-isles th:last-child{width:19%;}

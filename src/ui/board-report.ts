@@ -200,7 +200,14 @@ export function createReportView(o: BoardContext, projects: () => FleetProject[]
     if (!r.totals.sessions)
       // the chart stays: it is the way to a day that has something
       return `<p class="mar-rep-empty">${esc(R.empty)}</p><div class="mar-rep-grid">${chart(r)}</div>${foot}`;
-    return `${tiles(r)}<div class="mar-rep-grid">${chart(r)}${islandTable(r)}${listCard(r, 'done')}${listCard(r, 'failed')}${listCard(r, 'open')}${longest(r)}${projectCard(r)}</div>${foot}`;
+    const lists = `${listCard(r, 'done')}${listCard(r, 'open')}${listCard(r, 'failed')}`;
+    const rest = `${longest(r)}${projectCard(r)}`;
+    // a day is read for what was done, a week for its shape: the chart leads only there
+    const cards =
+      r.spec.kind === 'day'
+        ? `${lists}${rest}${islandTable(r)}${chart(r)}`
+        : `${chart(r)}${lists}${islandTable(r)}${rest}`;
+    return `${tiles(r)}<div class="mar-rep-grid">${cards}</div>${foot}`;
   };
 
   const render = (): void => {

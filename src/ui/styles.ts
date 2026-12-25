@@ -418,6 +418,7 @@ export const ADMIN_CSS = `
 .mar-admin-tabs{flex:none;align-self:flex-start;display:flex;gap:2px;max-width:100%;padding:3px;background:#3B3A5A14;border-radius:999px;}
 .mar-admin-tabs button{border:0;background:none;border-radius:999px;padding:7px 12px;font:700 13px/1 'Nunito',sans-serif;white-space:nowrap;color:#3B3A5AAA;cursor:pointer;}
 .mar-admin-tabs button[aria-selected="true"]{background:#FFFFFF;color:${UI.ink};box-shadow:0 2px 0 #3B3A5A22;}
+@media (max-width:480px){.mar-admin-tabs button{padding:7px 8px;}}
 .mar-admin-body{position:relative;flex:1;min-height:0;border-top:${line};}
 .mar-admin-projects,.mar-admin-src,.mar-admin-files,.mar-admin-doc{scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;overscroll-behavior:contain;}
 /* Projeler */
