@@ -1,0 +1,908 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Marisland Faz 6 planı</title>
+    <style>
+      @font-face {
+        font-family: Fredoka;
+        font-weight: 600;
+        src: url(../../node_modules/@fontsource/fredoka/files/fredoka-latin-600-normal.woff2);
+      }
+      @font-face {
+        font-family: Fredoka;
+        font-weight: 600;
+        src: url(../../node_modules/@fontsource/fredoka/files/fredoka-latin-ext-600-normal.woff2);
+        unicode-range: U+0100-02FF;
+      }
+      @font-face {
+        font-family: Nunito;
+        font-weight: 700;
+        src: url(../../node_modules/@fontsource/nunito/files/nunito-latin-700-normal.woff2);
+      }
+      @font-face {
+        font-family: Nunito;
+        font-weight: 700;
+        src: url(../../node_modules/@fontsource/nunito/files/nunito-latin-ext-700-normal.woff2);
+        unicode-range: U+0100-02FF;
+      }
+      :root {
+        --ink: #3b3a5a;
+        --mut: #6d6b88;
+        --paper: #fff8ec;
+        --line: #3b3a5a22;
+        --teal: #1f8f96;
+        --hq: #e8705a;
+        --coding: #4f8fe0;
+        --marketing: #df5468;
+        --qa: #2fa877;
+        --design: #9d6bd8;
+        --devops: #e08f25;
+        --research: #2fa9b0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #fff;
+        color: var(--ink);
+        font:
+          500 16px/1.55 Nunito,
+          system-ui,
+          sans-serif;
+      }
+      h1,
+      h2,
+      h3,
+      .f {
+        font-family: Fredoka, system-ui, sans-serif;
+        font-weight: 600;
+        line-height: 1.2;
+      }
+      h1 {
+        font-size: 34px;
+        margin: 0 0 6px;
+      }
+      h2 {
+        font-size: 25px;
+        margin: 0 0 8px;
+      }
+      h3 {
+        font-size: 18px;
+        margin: 0 0 4px;
+      }
+      p {
+        margin: 0 0 12px;
+        max-width: 72ch;
+      }
+      header,
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+      header {
+        padding-top: 32px;
+      }
+      nav {
+        position: sticky;
+        top: 0;
+        background: #fffffff2;
+        border-bottom: 1px solid var(--line);
+        z-index: 9;
+        margin-top: 16px;
+      }
+      nav div {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 0 18px;
+        display: flex;
+        overflow-x: auto;
+      }
+      nav button {
+        border: 0;
+        background: none;
+        padding: 14px 12px;
+        font:
+          700 15px Nunito,
+          system-ui;
+        color: var(--mut);
+        cursor: pointer;
+        border-bottom: 3px solid transparent;
+        white-space: nowrap;
+      }
+      nav button[aria-selected='true'] {
+        color: var(--ink);
+        border-color: var(--teal);
+      }
+      nav button:focus-visible {
+        outline: 3px solid var(--teal);
+        outline-offset: -3px;
+      }
+      section {
+        display: none;
+        padding: 28px 0 64px;
+      }
+      section.on {
+        display: block;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin: 8px 0 24px;
+        font-size: 15px;
+      }
+      th {
+        text-align: left;
+        color: var(--mut);
+        font-size: 13px;
+        padding: 8px 14px 8px 0;
+        border-bottom: 2px solid var(--line);
+      }
+      td {
+        padding: 10px 14px 10px 0;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      td.n,
+      th.n {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .bad {
+        color: #b3263a;
+        font-weight: 700;
+      }
+      .shots {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 28px 24px;
+      }
+      figure {
+        margin: 0;
+      }
+      figure img {
+        width: 100%;
+        height: 290px;
+        object-fit: cover;
+        border-radius: 8px;
+        display: block;
+      }
+      figcaption {
+        padding-top: 8px;
+        font-size: 15px;
+      }
+      figcaption b {
+        display: block;
+        font-size: 16px;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px 36px;
+      }
+      .opt {
+        margin: 0 0 48px;
+      }
+      .opt p {
+        margin-bottom: 12px;
+      }
+      .rec {
+        font: 700 13px Nunito;
+        background: #d9f1f1;
+        color: #0d5d62;
+        border-radius: 5px;
+        padding: 3px 8px;
+        margin-left: 8px;
+        vertical-align: middle;
+      }
+      /* taslaklar */
+      .mock {
+        container-type: inline-size;
+        aspect-ratio: 16/9;
+        position: relative;
+        border-radius: 10px;
+        overflow: hidden;
+        background: #2b62a8 url(phase6/w1.jpg) center/cover;
+        box-shadow: 0 0 0 1px var(--line);
+      }
+      .mock * {
+        line-height: 1.3;
+      }
+      .m {
+        position: absolute;
+        inset: 0;
+        font-size: 1.25cqw;
+      }
+      .card {
+        background: var(--paper);
+        border-radius: 1cqw;
+      }
+      .dot {
+        display: inline-block;
+        width: 0.8em;
+        height: 0.8em;
+        border-radius: 50%;
+        background: var(--c);
+        flex: none;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 0.6em;
+      }
+      .sp {
+        flex: 1;
+      }
+      .btn {
+        background: #2f9e54;
+        color: #fff;
+        border-radius: 99px;
+        padding: 0.3em 0.9em;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .btn.no {
+        background: #3b3a5a18;
+        color: var(--ink);
+      }
+      .mu {
+        color: var(--mut);
+      }
+      .am {
+        background: #ffe9b8;
+      }
+      @media (max-width: 760px) {
+        .shots,
+        .two {
+          grid-template-columns: 1fr;
+        }
+        figure img {
+          height: auto;
+        }
+        table {
+          display: block;
+          overflow-x: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Faz 6: akıcı, güzel, gerçekten kullanılan</h1>
+      <p>
+        25 Aralık 2026. Onaylandı: panel yönü B, dört özellik, Mac 60 fps. Metin sürümü:
+        <code>mar-plans/PHASE6.md</code>
+      </p>
+    </header>
+    <nav>
+      <div role="tablist">
+        <button role="tab" data-t="ozet" aria-selected="true">Özet</button>
+        <button role="tab" data-t="perf">Performans</button>
+        <button role="tab" data-t="gorsel">Görüntü</button>
+        <button role="tab" data-t="panel">Panel yönleri</button>
+        <button role="tab" data-t="ozellik">Yeni özellikler</button>
+        <button role="tab" data-t="dalga">Dalgalar ve agent'lar</button>
+      </div>
+    </nav>
+    <main>
+      <section id="s-ozet" class="on">
+        <h2>Nerede kaldık</h2>
+        <p>
+          17 Kasım'da 20 task birleşti, main temiz ve yayında. Geriye gece işinin fable incelemesi
+          ve birkaç küçük görsel kusur kalmıştı. İnceleme şimdi koşuyor.
+        </p>
+        <h2>Plan öncesi baktım, bunlar çıktı</h2>
+        <table>
+          <tr>
+            <th>Bulgu</th>
+            <th>Ne demek</th>
+            <th>Ne yapacağız</th>
+          </tr>
+          <tr>
+            <td><b>Ortalama hızlı, ama takılıyor</b></td>
+            <td>
+              Medium'da tipik kare 10 ms, en kötü %5'i 67 ms. Bilgisayar o sırada başka işlerle
+              doluydu, sayı kaba.
+            </td>
+            <td>Sakin makinede ölç, nedeni bul, düzelt</td>
+          </tr>
+          <tr>
+            <td><b>Testler takılmayı göremiyor</b></td>
+            <td>Bütçeler çizim sayısını sayıyor, kare süresini değil.</td>
+            <td>Gerçek ekran kartında koşan <code>pnpm bench</code></td>
+          </tr>
+          <tr>
+            <td><b>Otomatik kontrol 10 Kasım'dan beri kırmızı</b></td>
+            <td>GitHub'ın makinesi güncellenmiş, tarayıcı kurulamıyordu.</td>
+            <td>Düzeltme gönderildi, tarayıcı kurulumu artık geçiyor</td>
+          </tr>
+          <tr>
+            <td><b>Filo paneli boş duruyor</b></td>
+            <td>
+              Toplam 6 session var, sonuncusu 9 Kasım. İşini terminalde yapıyorsun, panel bunu
+              görmüyor.
+            </td>
+            <td>Terminaldeki işi adalara bağla</td>
+          </tr>
+        </table>
+        <h2>Dört iş kolu</h2>
+        <table>
+          <tr>
+            <th>Kol</th>
+            <th>Bittiğinde ne göreceksin</th>
+          </tr>
+          <tr>
+            <td><b>M54 Performans</b></td>
+            <td>Takılmayan kamera, donmayan "yeni ada", her sürümde ölçülen kare süresi</td>
+          </tr>
+          <tr>
+            <td><b>M55 Görüntü</b></td>
+            <td>Görüntü sekmesindeki kusurların önce / sonra kareleri</td>
+          </tr>
+          <tr>
+            <td><b>M56 Panel v2</b></td>
+            <td>Seçtiğin yönde yenilenmiş admin ve agent paneli</td>
+          </tr>
+          <tr>
+            <td><b>M57 Yeni özellik</b></td>
+            <td>Seçtiklerin; önerim terminal köprüsü</td>
+          </tr>
+        </table>
+      </section>
+
+      <section id="s-perf">
+        <h2>Bugünkü ölçüm</h2>
+        <p>
+          Apple M5, 1920×1080, 10 saniyelik sabit kamera yolu. Bilgisayarın yükü yaklaşık 50 idi
+          (derleme ve oyun açıktı), bu yüzden bunlar başlangıç çizgisi değil, yön gösterir.
+        </p>
+        <table>
+          <tr>
+            <th>Kalite</th>
+            <th class="n">Tipik kare (p50)</th>
+            <th class="n">En kötü %5 (p95)</th>
+            <th class="n">JS belleği</th>
+            <th class="n">Bellek bütçesi</th>
+          </tr>
+          <tr>
+            <td>low</td>
+            <td class="n">4,9 ms</td>
+            <td class="n">15,3 ms</td>
+            <td class="n bad">206 MB</td>
+            <td class="n">120 MB</td>
+          </tr>
+          <tr>
+            <td>medium</td>
+            <td class="n">10,0 ms</td>
+            <td class="n bad">66,8 ms</td>
+            <td class="n bad">195 MB</td>
+            <td class="n">180 MB</td>
+          </tr>
+          <tr>
+            <td>high</td>
+            <td class="n">14,7 ms</td>
+            <td class="n bad">34,3 ms</td>
+            <td class="n">190 MB</td>
+            <td class="n">250 MB</td>
+          </tr>
+        </table>
+        <p>
+          60 fps için bir kare en çok 16,7 ms sürebilir. Hedef: p95 bu sınırın altında, 50 ms'yi
+          geçen kare yok.
+        </p>
+        <h2>Adımlar</h2>
+        <table>
+          <tr>
+            <th>Task</th>
+            <th>İş</th>
+            <th>Elle tutulur çıktı</th>
+          </tr>
+          <tr>
+            <td>704</td>
+            <td>
+              Gerçek ekran kartında <code>pnpm bench</code>; makine meşgulse sonucu "güvenilmez"
+              işaretler
+            </td>
+            <td>Üç kalite için tablo, bütçede kare süresi satırı</td>
+          </tr>
+          <tr>
+            <td>705</td>
+            <td>Takılma avı</td>
+            <td>Nedenlerin ms'li listesi, p95 önce / sonra</td>
+          </tr>
+          <tr>
+            <td>706</td>
+            <td>Dünya üretimini arka plana al (Web Worker)</td>
+            <td>Yeni ada açılırken donma süresi önce / sonra</td>
+          </tr>
+          <tr>
+            <td>707</td>
+            <td>Ekran kartında en pahalı iki aşamayı ucuzlat</td>
+            <td>Aşama başına ms tablosu</td>
+          </tr>
+          <tr>
+            <td>708</td>
+            <td>3,3 MB'lık tek dosyayı böl</td>
+            <td>İlk açılışta inen boyut önce / sonra</td>
+          </tr>
+          <tr>
+            <td>709</td>
+            <td>JS belleğini bütçeye indir</td>
+            <td>Neyin yer tuttuğunun dökümü</td>
+          </tr>
+          <tr>
+            <td>700, 560</td>
+            <td>Üçgen payı aç, CI hız testini kalibre et</td>
+            <td>Gerçek gerilemede kırmızı olan bir test</td>
+          </tr>
+        </table>
+      </section>
+
+      <section id="s-gorsel">
+        <h2>Ekranda gördüğüm kusurlar</h2>
+        <p>Hepsi bugünkü main'in medium kareleri (seed 1001).</p>
+        <div class="shots">
+          <figure>
+            <img src="phase6/sea-t0.jpg" alt="Kuş bakışı deniz" />
+            <figcaption>
+              <b>711 Denizde sivri lekeler</b>Sığlık halkalarının arasında köşeli koyu parçalar
+              kalıyor.
+            </figcaption>
+          </figure>
+          <figure>
+            <img src="phase6/sea-patch.jpg" alt="Denizde düz kenarlı yama" />
+            <figcaption><b>711 Düz kenarlı yama</b>Resif yaması dört köşeli görünüyor.</figcaption>
+          </figure>
+          <figure>
+            <img src="phase6/bricks.jpg" alt="Tuğla zemin" />
+            <figcaption>
+              <b>712 Zemin prop'lardan baskın</b>Tuğlalar çok büyük, yamaçta uzuyor; çim kenarı
+              bıçak gibi.
+            </figcaption>
+          </figure>
+          <figure>
+            <img src="phase6/breakwater.jpg" alt="Mendirek" />
+            <figcaption>
+              <b>713 Kıyı artıkları</b>Mendirekte koyu tümsekler, iskele dibinde kum üçgenleri.
+            </figcaption>
+          </figure>
+          <figure>
+            <img src="phase6/mountain.jpg" alt="DevOps dağı" />
+            <figcaption>
+              <b>714 Boş ve bulanık dağ</b>DevOps yamacında okunacak bir şey yok, çimde kamuflaj
+              lekesi var.
+            </figcaption>
+          </figure>
+          <figure>
+            <img src="phase6/hills.jpg" alt="HQ tepeleri" />
+            <figcaption><b>714 Boş tepeler</b>HQ'nun arkası düz yeşil kalıyor.</figcaption>
+          </figure>
+          <figure>
+            <img src="phase6/night.jpg" alt="Gece takımadası" />
+            <figcaption>
+              <b>715 Gece tek ton</b>Uzak karede adalar lacivertin içinde kayboluyor.
+            </figcaption>
+          </figure>
+          <figure>
+            <img src="phase6/qa.jpg" alt="QA adası" />
+            <figcaption>
+              <b>716 QA tek renk</b>Her şey yeşil, zemin soluk, asfalt lekeleri bulanık.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="s-panel">
+        <h2>Üç yön</h2>
+        <p>
+          Taslaklardaki veriler örnektir. Üçünde de Hafıza, Bilgi ve Raporlar kalır; fark, günlük
+          kullanımda ekranın neye ayrıldığı.
+        </p>
+
+        <div class="opt">
+          <h3>A. Kontrol Odası</h3>
+          <p>
+            Tam ekran çalışma alanı. Çok session varken en yoğun bilgi burada; karşılığında dünya
+            kapanır.
+          </p>
+          <div class="mock">
+            <div class="m card" style="border-radius: 0; display: flex">
+              <div
+                style="
+                  width: 15%;
+                  background: var(--ink);
+                  color: #fff;
+                  padding: 1.4em 1em;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 1em;
+                "
+              >
+                <span class="f" style="font-size: 1.5em">Marisland</span><b>Session'lar</b
+                ><span style="opacity: 0.75">Seni bekliyor (2)</span
+                ><span style="opacity: 0.75">Projeler</span><span style="opacity: 0.75">Hafıza</span
+                ><span style="opacity: 0.75">Bilgi</span><span style="opacity: 0.75">Raporlar</span
+                ><span class="sp"></span><span style="opacity: 0.75">Dünyaya dön</span>
+              </div>
+              <div style="flex: 1; padding: 1.4em">
+                <div class="row">
+                  <span class="f" style="font-size: 1.6em">Session'lar</span><span class="sp"></span
+                  ><span class="mu">Ara: başlık, proje, agent</span>
+                </div>
+                <table style="font-size: 1em; margin: 1em 0 0">
+                  <tr>
+                    <th style="font-size: 0.85em">Ada</th>
+                    <th style="font-size: 0.85em">İş</th>
+                    <th style="font-size: 0.85em">Agent</th>
+                    <th style="font-size: 0.85em">Durum</th>
+                    <th class="n" style="font-size: 0.85em">Süre</th>
+                  </tr>
+                  <tr class="am">
+                    <td>
+                      <span class="row"
+                        ><i class="dot" style="--c: var(--marketing)"></i>Marketing</span
+                      >
+                    </td>
+                    <td>Lansman gönderileri</td>
+                    <td>copywriter</td>
+                    <td>Onay bekliyor</td>
+                    <td class="n">12 dk</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="row"><i class="dot" style="--c: var(--coding)"></i>Coding</span>
+                    </td>
+                    <td>Takılma avı</td>
+                    <td>engine</td>
+                    <td>Çalışıyor</td>
+                    <td class="n">41 dk</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="row"><i class="dot" style="--c: var(--design)"></i>Design</span>
+                    </td>
+                    <td>Zemin dokusu ölçeği</td>
+                    <td>shader</td>
+                    <td>Çalışıyor</td>
+                    <td class="n">18 dk</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="row"><i class="dot" style="--c: var(--qa)"></i>QA</span>
+                    </td>
+                    <td>Panel denetimi</td>
+                    <td>qa</td>
+                    <td>Bitti</td>
+                    <td class="n">26 dk</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="row"><i class="dot" style="--c: var(--devops)"></i>DevOps</span>
+                    </td>
+                    <td>CI kalibrasyonu</td>
+                    <td>devops</td>
+                    <td>Bitti</td>
+                    <td class="n">9 dk</td>
+                  </tr>
+                </table>
+              </div>
+              <div style="width: 28%; border-left: 1px solid var(--line); padding: 1.4em">
+                <div class="f" style="font-size: 1.3em">Lansman gönderileri</div>
+                <div class="mu">Marketing, Design'a devretmek istiyor</div>
+                <p style="margin: 1em 0">
+                  Beş gönderi için kare görsel önerisi. Her biri tek mesaj taşısın.
+                </p>
+                <div class="row">
+                  <span class="btn">İzin ver</span><span class="btn no">Reddet</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="opt">
+          <h3>B. Harita Masası<span class="rec">önerim</span></h3>
+          <p>
+            Dünya ekranda kalır. Altta her adanın bir şeridi var; çubuğun boyu işin süresi. Çubuğa
+            ya da bota tıklayınca sağdaki tek panel açılır. Uzun doküman okurken panel genişler.
+          </p>
+          <div class="mock">
+            <div class="m">
+              <div
+                class="card"
+                style="
+                  position: absolute;
+                  right: 1.2em;
+                  top: 1.2em;
+                  width: 27%;
+                  bottom: 33%;
+                  padding: 1.2em;
+                "
+              >
+                <div
+                  class="row am"
+                  style="border-radius: 0.6em; padding: 0.5em 0.7em; margin-bottom: 1em"
+                >
+                  <b>2 iş seni bekliyor</b><span class="sp"></span><span>Sıradaki</span>
+                </div>
+                <div class="row">
+                  <i class="dot" style="--c: var(--marketing)"></i
+                  ><span class="f" style="font-size: 1.25em">Lansman gönderileri</span>
+                </div>
+                <div class="mu">copywriter, 12 dakikadır</div>
+                <p style="margin: 0.9em 0">
+                  Design'a devretmek istiyor: beş gönderi için kare görsel önerisi.
+                </p>
+                <div class="row">
+                  <span class="btn">İzin ver</span><span class="btn no">Reddet</span>
+                </div>
+                <div
+                  style="margin-top: 1.2em; border-top: 1px solid var(--line); padding-top: 0.8em"
+                  class="mu"
+                >
+                  Mesaj yaz
+                </div>
+              </div>
+              <div
+                class="card"
+                style="
+                  position: absolute;
+                  left: 1.2em;
+                  right: 1.2em;
+                  bottom: 1.2em;
+                  height: 28.5%;
+                  padding: 0.8em 1.2em;
+                  display: grid;
+                  grid-template-columns: 9em 1fr;
+                  row-gap: 0.2em;
+                  align-items: center;
+                "
+                id="lanes"
+              ></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="opt">
+          <h3>C. İş Panosu</h3>
+          <p>
+            Durum sütunları. Onay verip geçmek için en hızlısı; bir işin ne kadar sürdüğünü ve dünü
+            göstermekte zayıf.
+          </p>
+          <div class="mock">
+            <div
+              class="m"
+              style="
+                background: #fff8ece8;
+                padding: 1.4em;
+                display: grid;
+                grid-template-columns: repeat(3, 1fr);
+                gap: 1.2em;
+                align-content: start;
+              "
+            >
+              <div>
+                <div class="f" style="font-size: 1.35em; margin-bottom: 0.6em">Seni bekliyor</div>
+                <div class="card am" style="padding: 1em; margin-bottom: 0.8em">
+                  <div class="row">
+                    <i class="dot" style="--c: var(--marketing)"></i><b>Lansman gönderileri</b>
+                  </div>
+                  <p style="margin: 0.4em 0 0.8em">Design'a devir istiyor</p>
+                  <div class="row">
+                    <span class="btn">İzin ver</span><span class="btn no">Reddet</span>
+                  </div>
+                </div>
+                <div class="card am" style="padding: 1em">
+                  <div class="row">
+                    <i class="dot" style="--c: var(--hq)"></i><b>Yeni skill önerisi</b>
+                  </div>
+                  <p style="margin: 0.4em 0 0.8em">QA adası için kontrol listesi</p>
+                  <div class="row"><span class="btn">İncele</span></div>
+                </div>
+              </div>
+              <div>
+                <div class="f" style="font-size: 1.35em; margin-bottom: 0.6em">Çalışıyor</div>
+                <div class="card" style="background: #fff; padding: 1em; margin-bottom: 0.8em">
+                  <div class="row">
+                    <i class="dot" style="--c: var(--coding)"></i><b>Takılma avı</b>
+                  </div>
+                  <div class="mu">engine, trace okuyor</div>
+                </div>
+                <div class="card" style="background: #fff; padding: 1em">
+                  <div class="row">
+                    <i class="dot" style="--c: var(--design)"></i><b>Zemin dokusu ölçeği</b>
+                  </div>
+                  <div class="mu">shader, kare çekiyor</div>
+                </div>
+              </div>
+              <div>
+                <div class="f" style="font-size: 1.35em; margin-bottom: 0.6em">Bitti</div>
+                <div class="card" style="background: #fff; padding: 1em; margin-bottom: 0.8em">
+                  <div class="row">
+                    <i class="dot" style="--c: var(--qa)"></i><b>Panel denetimi</b>
+                  </div>
+                  <div class="mu">3 bulgu</div>
+                </div>
+                <div class="card" style="background: #fff; padding: 1em">
+                  <div class="row">
+                    <i class="dot" style="--c: var(--devops)"></i><b>CI kalibrasyonu</b>
+                  </div>
+                  <div class="mu">Testler geçti</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="s-ozellik">
+        <h2>Yeni özellik adayları</h2>
+        <table>
+          <tr>
+            <th>Özellik</th>
+            <th>Ne kazandırır</th>
+            <th>Dikkat</th>
+          </tr>
+          <tr>
+            <td><b>Terminal köprüsü</b><span class="rec">önerim</span></td>
+            <td>
+              Terminalde açtığın her Claude Code session'ı ve subagent'ı adada bot olur. Paneli
+              doldurmak için ayrı iş başlatman gerekmez.
+            </td>
+            <td>
+              Yalnız okur, bilgisayarından çıkmaz. Kayıtlarda hesap bilgisi de bulunduğu için panele
+              sadece seçili alanlar geçer.
+            </td>
+          </tr>
+          <tr>
+            <td><b>Raporlar</b></td>
+            <td>
+              Ada ve filo için günlük / haftalık özet, süre, maliyet. Köprü varsa gerçek veriyle
+              dolar.
+            </td>
+            <td>Özet metni yazdırmak az miktarda kota harcar.</td>
+          </tr>
+          <tr>
+            <td><b>Zamanlanmış görevler</b></td>
+            <td>"Her sabah CI'a bak" gibi işleri ada kendisi başlatır.</td>
+            <td>Sen yokken kota harcar; günlük tavan şart.</td>
+          </tr>
+          <tr>
+            <td><b>Agent ve skill stüdyosu</b></td>
+            <td>Adalara kendi agent'larını panelden tanımlarsın; bugün hepsi boş.</td>
+            <td>Yazma yetkisi verir, HQ onayından geçer.</td>
+          </tr>
+          <tr>
+            <td><b>Günün tekrarı</b></td>
+            <td>Bir günün işini adalarda hızlandırılmış izlersin. Tanıtım videosu için de iyi.</td>
+            <td>Köprü olmadan gösterecek veri az.</td>
+          </tr>
+        </table>
+      </section>
+
+      <section id="s-dalga">
+        <h2>Sıra</h2>
+        <p>
+          Performans önde, çünkü grafik işi yük ekler. Aynı anda en çok üç agent; ikisi aynı dosyaya
+          dokunmaz. Birleştirme ve ekrana bakma işi bende.
+        </p>
+        <table>
+          <tr>
+            <th>Dalga</th>
+            <th>Paralel işler</th>
+            <th>Agent ve model</th>
+          </tr>
+          <tr>
+            <td><b>0, koşuyor</b></td>
+            <td>CI düzeltmesi, gece işinin incelemesi, eksik kalan high ve zemin kareleri</td>
+            <td>inceleme fable, gerisi ana oturum</td>
+          </tr>
+          <tr>
+            <td><b>1</b></td>
+            <td>Bench, deniz lekeleri, panel iskeleti</td>
+            <td>devops sonnet, shader opus, engine opus</td>
+          </tr>
+          <tr>
+            <td><b>2</b></td>
+            <td>Takılma avı, kıyı artıkları, terminal köprüsünün sunucu tarafı</td>
+            <td>engine opus, worldgen opus, devops sonnet</td>
+          </tr>
+          <tr>
+            <td><b>3</b></td>
+            <td>Arka planda dünya üretimi, zemin dokusu, session ayrıntısı ve bekleyenler</td>
+            <td>engine opus, shader opus, engine opus</td>
+          </tr>
+          <tr>
+            <td><b>4</b></td>
+            <td>Pahalı aşamalar, boş yamaçlar, terminal botları</td>
+            <td>shader opus, worldgen opus, life sonnet</td>
+          </tr>
+          <tr>
+            <td><b>5</b></td>
+            <td>Dosya bölme, JS belleği, gece ve QA renkleri, sayaçlar</td>
+            <td>devops sonnet, engine opus, shader opus, props sonnet</td>
+          </tr>
+          <tr>
+            <td><b>6</b></td>
+            <td>Son denetim, son ölçüm, doküman</td>
+            <td>qa sonnet, docs haiku</td>
+          </tr>
+        </table>
+        <h2>Her dalganın kapısı</h2>
+        <p>
+          Tip kontrolü, lint ve testler yeşil; wow ve wow-high kareleri bütçede; bench gerilememiş;
+          kareleri açıp bakmışım. Sonra push. Bütçe artışı ya da kota harcayan bir şey çıkarsa durup
+          sorarım.
+        </p>
+        <h2>Bekleyen eski kararlar için önerim</h2>
+        <table>
+          <tr>
+            <th>Konu</th>
+            <th>Öneri</th>
+          </tr>
+          <tr>
+            <td>Design adasındaki yeni kaya kemeri</td>
+            <td>Kalsın</td>
+          </tr>
+          <tr>
+            <td>Boşta duran kurye gemisi agent sayılsın mı</td>
+            <td>Sayılmasın</td>
+          </tr>
+          <tr>
+            <td>Research merdiveninde servi sırası</td>
+            <td>Her dönemeçte birkaç fenerin yerine servi çifti</td>
+          </tr>
+          <tr>
+            <td>Research adasında yerleşik bot yok</td>
+            <td>Bir bot eklensin</td>
+          </tr>
+          <tr>
+            <td>Düzenleme panelinin düşük kalite bellek sınırı</td>
+            <td>Kare 960×540'ta çekilsin, sınır değişmesin</td>
+          </tr>
+        </table>
+      </section>
+    </main>
+    <script>
+      const tabs = [...document.querySelectorAll('nav button')];
+      const show = (t) => {
+        tabs.forEach((b) => b.setAttribute('aria-selected', b.dataset.t === t));
+        document
+          .querySelectorAll('section')
+          .forEach((s) => s.classList.toggle('on', s.id === 's-' + t));
+        scrollTo(0, 0);
+      };
+      tabs.forEach(
+        (b) =>
+          (b.onclick = () => {
+            history.replaceState(0, '', '#' + b.dataset.t);
+            show(b.dataset.t);
+          }),
+      );
+      if (tabs.some((b) => '#' + b.dataset.t === location.hash)) show(location.hash.slice(1));
+      const L = [
+        ['HQ', 'hq', [[5, 14, 'Haftalık derleme']]],
+        [
+          'Coding',
+          'coding',
+          [
+            [8, 16, ''],
+            [46, 52, 'Takılma avı'],
+          ],
+        ],
+        ['Marketing', 'marketing', [[70, 28, 'Onay bekliyor', 1]]],
+        ['QA', 'qa', [[30, 30, 'Panel denetimi']]],
+        ['Design', 'design', [[62, 36, 'Zemin dokusu']]],
+        ['DevOps', 'devops', [[20, 12, 'CI']]],
+        ['Research', 'research', []],
+      ];
+      document.getElementById('lanes').innerHTML = L.map(
+        ([n, c, b]) =>
+          `<span class="row"><i class="dot" style="--c:var(--${c})"></i>${n}</span><span style="position:relative;height:1.45em;background:#3B3A5A0d;border-radius:.3em">${b.map(([x, w, t, a]) => `<span style="position:absolute;left:${x}%;width:${w}%;top:0;bottom:0;border-radius:.3em;padding:0 .5em;font-size:.9em;line-height:1.6;overflow:hidden;white-space:nowrap;${a ? 'background:#FFD277;color:#3B3A5A' : `background:color-mix(in srgb,var(--${c}) 28%,#fff)`}">${t}</span>`).join('')}</span>`,
+      ).join('');
+    </script>
+  </body>
+</html>

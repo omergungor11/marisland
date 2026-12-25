@@ -2,6 +2,18 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-203: Phase 6 = smoothness first, then visuals, panel v2 "Harita Masası" and four fleet features — 2026-12-25
+
+**Context.** The budgets count calls, triangles and memory, so nothing measured a hitch: a first real-GPU run (M5, 1080p, machine load ~50, so rough) read
+medium p50 10 ms / p95 66.8 ms. CI had been red since 2026-11-10 (`ubuntu-latest` moved to 26.04, no Playwright 1.56 build). The fleet panel held six sessions,
+the last from 2026-11-09, because the user works in the terminal.
+
+**Decision (user).** Plan `mar-plans/PHASE6.md`. Panel direction B (world stays on screen, island timeline dock, one inspector). Features: terminal bridge,
+reports, scheduled tasks, agent / skill studio. Target: medium and high at 60 fps on the Mac. At most 3 live agents. CI runners pinned to `ubuntu-24.04`.
+
+**Older open points, settled (user).** The Design arch stays (D-194). Idle couriers are not agents (D-196). Star Stair gets cypress pairs in place of some
+lanterns (D-201 b, in TASK-714). Research gets one resident bot (TASK-573, in TASK-731). E-panel is shot at 960×540, low memory budget unchanged (TASK-561).
+
 ## D-202: `F-bot-pair` framed from above; the gate card's "devamı" sits under the prompt (TASK-698) — 2026-11-17
 
 **Decision.** Pair cam raised to pitch ≈ 30° (`-133.2,16.5,160 → -133.2,8.2,146.6`) so the cairn falls below the bot row; `BOT_LINEUP.modes.pair.gapX` 3.4 → 4.4,

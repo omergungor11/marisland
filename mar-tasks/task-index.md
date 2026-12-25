@@ -653,3 +653,35 @@ Plan `mar-plans/FLEET.md`, details `phases/phase-4.md`, contract `src/fleet/prot
 | TASK-608 | Sky + clouds v2: 3 cloud archetypes two-tone + rim (medium +≤ 2 calls), sun disc + halo, moon phases, star density, dusk god rays (high) | shader | M | COMPLETED (D-183; stratus + wisp InstancedMeshes on the cloud material, MAR_CLOUD_V2 two-tone + backlit / moon rim on medium + high; cloud meshes skipped at T2+ (−3 calls); high MAR_SKY_HQ on the one sky program: corona, halo, glint, seeded moon phases, stars by altitude; own half-res depth-march god rays merged into the high final pass; medium +2 calls T0/T1, 0 programs, wow --assert 61/61; high W8 27 programs / 478 MB unchanged, rays frames 21; new shots W-sky-dusk / W-sky-moon) | TASK-606 |
 | TASK-609 | M49 QA | qa | S | COMPLETED (wave 5 re-audit `mar-docs/qa/wave5-reaudit-2026-11-17.md`: PASS after TASK-687 / 689 / 691; sea oval in W-sky-dusk → TASK-699) | TASK-607, TASK-608 |
 | TASK-610 | Docs: ART_BIBLE §5 / §7 / §11 rows, ARCHITECTURE §8 table, FLEET.md bot identity, MEMORY handoff | docs | XS | COMPLETED (ART_BIBLE §3–§11 + §7.1 filo, ARCHITECTURE §8 notları, FLEET.md bot kimliği) | per milestone |
+
+## Phase 6: Smooth, better looking, actually used
+
+Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
+
+| ID | Task | Agent | Complexity | Status | Dependencies |
+|----|------|-------|-----------|--------|-------------|
+| TASK-701 | CI runners pinned to `ubuntu-24.04` | orchestrator | XS | REVIEW | – |
+| TASK-702 | Fable review of `b219c95..fba313b` | fable | S | IN_PROGRESS | – |
+| TASK-703 | `wow-high` + `ground` on combined main (quiet machine) | orchestrator | S | PENDING | – |
+| TASK-704 | `pnpm bench`: real-GPU frame times, load guard, limits | devops | M | IN_PROGRESS | – |
+| TASK-705 | Hitch hunt and fixes | engine | L | PENDING | TASK-704 |
+| TASK-706 | World generation in a Web Worker | engine | L | PENDING | TASK-705 |
+| TASK-707 | GPU cost per pass, two cheaper | shader | M | PENDING | TASK-704 |
+| TASK-708 | Bundle split | devops | M | PENDING | TASK-720 |
+| TASK-709 | JS heap to budget | engine | M | PENDING | TASK-705 |
+| TASK-711 | Sea floor patches | shader | S | PENDING | – |
+| TASK-712 | Ground pattern scale and contact shading | shader | M | PENDING | TASK-711 |
+| TASK-713 | Coast remnants | worldgen | M | PENDING | – |
+| TASK-714 | Empty slopes, Star Stair cypress pairs | worldgen + props | M | PENDING | TASK-713 |
+| TASK-715 | Night readability | shader | S | PENDING | TASK-712 |
+| TASK-716 | QA island palette, soil, tar edges | props | S | PENDING | TASK-712 |
+| TASK-720 | Panel v2 shell: timeline dock + inspector | engine | L | IN_PROGRESS | – |
+| TASK-721 | Session view in the inspector | engine | M | PENDING | TASK-720 |
+| TASK-722 | "Seni bekliyor" inbox | engine | S | PENDING | TASK-721 |
+| TASK-723 | Cost / time counters, KB follow-ups | devops + engine | M | PENDING | TASK-721 |
+| TASK-724 | Panel QA | qa | S | PENDING | TASK-722, TASK-723 |
+| TASK-730 | Terminal bridge, server side | devops | M | PENDING | TASK-720 |
+| TASK-731 | Terminal bots, Research resident bot | life | M | PENDING | TASK-730 |
+| TASK-732 | Reports | engine + devops | M | PENDING | TASK-730 |
+| TASK-733 | Scheduled tasks | devops + engine | M | PENDING | TASK-722 |
+| TASK-734 | Agent and skill studio | engine + devops | L | PENDING | TASK-722 |
