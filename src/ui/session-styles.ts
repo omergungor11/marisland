@@ -41,6 +41,7 @@ export const SESSION_CSS = `
 .mar-ses-mono b{font-weight:800;}
 .mar-ses-now .mar-ses-wait{margin-top:2px;font:700 12px/1.3 ${nun};color:${quiet};}
 .mar-ses-now[data-w="needs"] .mar-ses-wait{color:${amberInk};}
+.mar-ses-now .mar-ses-decide{height:28px;margin-top:7px;padding:0 14px;border-radius:999px;background:${UI.ink};color:#FFF;font:800 12.5px/1 ${nun};}
 .mar-ses-badge{display:inline-flex;align-items:center;gap:5px;margin-top:6px;padding:3px 9px 3px 6px;border-radius:999px;background:${UI.surface};font:800 11.5px/1.2 ${nun};}
 .mar-ses-facts{display:flex;flex-wrap:wrap;gap:2px 14px;padding:0 2px!important;font:700 12px/1.3 ${nun};color:${quiet};font-variant-numeric:tabular-nums;}
 .mar-ses-facts b{font-weight:800;color:${UI.ink};}

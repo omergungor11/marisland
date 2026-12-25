@@ -147,7 +147,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     );
     return parts.join('<i>·</i>');
   };
-  const nowHtml = (s: FleetSession, v: NowView): string => {
+  const nowHtml = (s: FleetSession, v: NowView, gate?: string): string => {
     const g = stateGlyph(v.state);
     const body = v.tool || v.text;
     const mono = v.tool ? ' mar-ses-mono' : '';
@@ -155,7 +155,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       body
         ? `<p class="mar-ses-what${mono}">${v.tool ? `<b>${esc(v.tool)}</b> ` : ''}${esc(v.text)}</p>`
         : ''
-    }${v.wait ? `<p class="mar-ses-wait">${esc(v.wait)}</p>` : ''}${isTerminal(s) ? `<span class="mar-ses-badge">${terminalMark(11)} ${X.badge}</span>` : ''}`;
+    }${v.wait ? `<p class="mar-ses-wait">${esc(v.wait)}</p>` : ''}${gate ? `<button class="mar-ses-decide" type="button" data-k="decide" data-gate="${esc(gate)}">${V.decide}</button>` : ''}${isTerminal(s) ? `<span class="mar-ses-badge">${terminalMark(11)} ${X.badge}</span>` : ''}`;
   };
   const chainHtml = (links: ChainLinks): string => {
     const chips = links.children.map(({ session: s, gate: g }) => {
@@ -188,7 +188,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     const live = v.state !== 'done' && v.state !== 'error' && v.state !== 'stopped';
     nowEl.hidden = false;
     nowEl.dataset.w = v.needs ? 'needs' : live ? 'live' : v.state;
-    setHtml(nowEl, nowHtml(s, v));
+    setHtml(nowEl, nowHtml(s, v, links.children.find((c) => c.gate)?.gate?.id));
     const term = isTerminal(s);
     const f = [
       `${V.facts.time} <b>${esc(sessionDuration(s, now))}</b>`,

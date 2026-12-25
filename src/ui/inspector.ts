@@ -1,17 +1,18 @@
 import { DESK, type InspectorMode } from '../content/desk.ts';
 import { ADMIN, FLEET_PANEL as P } from '../content/fleet.ts';
+import { INBOX } from '../content/inbox.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import type { KbApi } from '../fleet/kb.ts';
 import { isLive } from '../fleet/protocol.ts';
-import { pendingGates } from '../fleet/rows.ts';
-import { nextGate } from '../fleet/timeline.ts';
+import { waitingItems, waitingSummary, type InboxItem } from '../fleet/inbox.ts';
+import { formatDuration } from '../fleet/rows.ts';
 import type { ThemeId } from '../world/types.ts';
 import { createBoard } from './board.ts';
 import type { DeskLayout } from './desk-layout.ts';
 import { createFleetList } from './fleet-list.ts';
 import { createFleetTerm } from './fleet-term.ts';
-import { createGateCards } from './gate-cards.ts';
+import { createInbox } from './inbox.ts';
 import { escHtml as esc } from './md.ts';
 
 const C = DESK.copy;
@@ -22,10 +23,11 @@ const C = DESK.copy;
  *
  *   list   — sessions of the fleet or of one island (`fleet-list.ts`)
  *   term   — one session, or the prompt box of a new one (`fleet-term.ts`)
+ *   inbox  — everything that waits for the user, answered one by one (`inbox.ts`, TASK-722)
  *   board  — wide: Projeler, Session'lar, Hafıza, Bilgi, Raporlar (`board.ts`)
  *
- * Above every view: the title row and, while gates are pending, the amber "N iş seni bekliyor" strip
- * whose "Sıradaki" walks through them. The gate cards sit between strip and list / session.
+ * Above every other view: the title row and, while something waits, the amber "N iş seni bekliyor"
+ * strip that opens the inbox. Answers are given there only, so an approval has one guarded place.
  *
  * Views opened from outside (dock, bot, ship, HUD) start a new trail; a view opened from inside
  * keeps the one before it. Back and Esc go one step back, then close.
@@ -34,10 +36,13 @@ export type InspectorView =
   | { kind: 'list'; island: ThemeId | null }
   | { kind: 'session'; id: string }
   | { kind: 'draft'; island: ThemeId }
+  | { kind: 'inbox' }
   | { kind: 'board' };
 
 const sameView = (a: InspectorView | undefined, b: InspectorView): boolean =>
-  !!a && a.kind === b.kind && a.kind === 'session' && b.kind === 'session' && a.id === b.id;
+  a?.kind === 'session' && b.kind === 'session'
+    ? a.id === b.id
+    : a?.kind === 'inbox' && b.kind === 'inbox';
 
 export interface Inspector {
   el: HTMLElement;
@@ -48,8 +53,6 @@ export interface Inspector {
   open(view: InspectorView, byKey?: boolean): void;
   /** `<tab>[:<arg>]` of the wide mode (`admin=`), opened. */
   showBoard(spec: string): void;
-  /** The next pending gate's session with that gate on top. */
-  nextWaiting(byKey?: boolean): void;
   close(): void;
   setQuery(q: string): void;
   /** First live session of the list ('' none); renders the list first. */
@@ -103,7 +106,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       <button class="mar-insp-btn mar-insp-mode" type="button"></button>
       <button class="mar-insp-btn mar-insp-x" type="button" title="${C.close}" aria-label="${C.close}">${CLOSE}</button>
     </header>
-    <button class="mar-insp-wait" type="button" title="${C.nextHint}" hidden><b></b><span>${C.next}${NEXT}</span></button>`;
+    <button class="mar-insp-wait" type="button" hidden><b></b><span>${C.answer}${NEXT}</span></button>`;
   root.appendChild(el);
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
   const backBtn = q<HTMLButtonElement>('.mar-insp-back');
@@ -129,9 +132,9 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     islandName: o.islandName,
     onChange: o.onChange,
   };
-  const gates = createGateCards({
-    onFocusLost: () => takeFocus(),
+  const inbox = createInbox({
     ...shared,
+    onFocusLost: () => takeFocus(),
     onSession: (id) => go({ kind: 'session', id }, 'push'),
   });
   const list = createFleetList({
@@ -157,8 +160,8 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     onSession: (id) => go({ kind: 'session', id }, 'push'),
     onStarted: (id) => go({ kind: 'session', id }, 'replace'),
     onGate: (id) => {
-      gates.open(id);
-      o.onChange();
+      inbox.openGate(id);
+      go({ kind: 'inbox' }, 'push');
     },
   });
   const board = createBoard({
@@ -172,7 +175,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     openSession: (id) => go({ kind: 'session', id }, 'push'),
     active: () => view?.kind === 'board',
   });
-  el.append(gates.el, list.el, term.el, board.el);
+  el.append(inbox.el, list.el, term.el, board.el);
 
   const put = (e: HTMLElement, text: string): void => {
     if (e.textContent !== text) e.textContent = text;
@@ -180,7 +183,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
   const islandOf = (v: InspectorView): ThemeId | null =>
     v.kind === 'session'
       ? (store.sessions.get(v.id)?.island ?? null)
-      : v.kind === 'board'
+      : v.kind === 'board' || v.kind === 'inbox'
         ? null
         : v.island;
 
@@ -188,14 +191,16 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
   const nameOf = (v: InspectorView): string =>
     v.kind === 'board'
       ? ADMIN.title
-      : v.kind === 'session'
-        ? (store.sessions.get(v.id)?.title ?? '')
-        : v.kind === 'list' && !v.island
-          ? P.fleetTitle
-          : THEMES[v.island as ThemeId].displayName;
+      : v.kind === 'inbox'
+        ? INBOX.title
+        : v.kind === 'session'
+          ? (store.sessions.get(v.id)?.title ?? '')
+          : v.kind === 'list' && !v.island
+            ? P.fleetTitle
+            : THEMES[v.island as ThemeId].displayName;
 
   /** Title row of the view. */
-  const renderNav = (v: InspectorView): void => {
+  const renderNav = (v: InspectorView, items: readonly InboxItem[], now: number): void => {
     const t = islandOf(v);
     const wide = v.kind === 'board';
     disc.hidden = !t;
@@ -208,12 +213,17 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     else el.style.removeProperty('--acc');
     let live = 0;
     for (const s of store.sessions.values()) if (isLive(s) && (!t || s.island === t)) live++;
-    put(titleEl, wide ? ADMIN.title : t ? THEMES[t].displayName : P.fleetTitle);
+    const box = v.kind === 'inbox';
+    put(titleEl, wide ? ADMIN.title : box ? INBOX.title : t ? THEMES[t].displayName : P.fleetTitle);
     put(
       subEl,
       wide
         ? ''
-        : `${t ? o.islandName(t) : P.fleetIslands(Object.keys(THEMES).length)} · ${P.liveCount(live)}`,
+        : box
+          ? items.length
+            ? INBOX.sub(items.length, formatDuration(now - items[0].since))
+            : INBOX.subEmpty
+          : `${t ? o.islandName(t) : P.fleetIslands(Object.keys(THEMES).length)} · ${P.liveCount(live)}`,
     );
     const prev = trail.at(-1);
     backBtn.hidden = !prev;
@@ -243,15 +253,11 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     list.el.hidden = v.kind !== 'list';
     term.el.hidden = v.kind !== 'session' && v.kind !== 'draft';
     board.el.hidden = !wide;
-    gates.el.hidden = wide || v.kind === 'draft';
-    if (v.kind === 'list') {
-      list.setIsland(v.island);
-      gates.setScope(v.island ? { kind: 'island', island: v.island } : { kind: 'fleet' });
-    }
-    if (v.kind === 'session') {
-      gates.setScope({ kind: 'session', id: v.id });
-      term.show(v.id);
-    } else if (v.kind === 'draft') term.draft(v.island);
+    inbox.el.hidden = v.kind !== 'inbox';
+    if (v.kind === 'inbox') inbox.enter();
+    if (v.kind === 'list') list.setIsland(v.island);
+    if (v.kind === 'session') term.show(v.id);
+    else if (v.kind === 'draft') term.draft(v.island);
     else term.close();
   };
   function go(v: InspectorView, how: 'reset' | 'push' | 'replace'): void {
@@ -290,17 +296,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     else go({ kind: 'board' }, 'push');
   };
   const onClose = (): void => api.close();
-  const onWait = (): void => {
-    next(view?.kind === 'session' ? 'replace' : 'push');
-  };
-  function next(how: 'reset' | 'push' | 'replace'): boolean {
-    const g = nextGate(pendingGates(store), view?.kind === 'session' ? gates.current : null);
-    if (!g) return false;
-    gates.open(g.id);
-    if (store.sessions.has(g.fromSessionId)) go({ kind: 'session', id: g.fromSessionId }, how);
-    else go({ kind: 'list', island: g.fromIsland }, how);
-    return true;
-  }
+  const onWait = (): void => go({ kind: 'inbox' }, 'push');
   const isField = (t: HTMLElement | null): boolean =>
     t?.tagName === 'INPUT' ||
     t?.tagName === 'TEXTAREA' ||
@@ -350,10 +346,6 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       board.show(spec);
       go({ kind: 'board' }, 'reset');
     },
-    nextWaiting(byKey = false) {
-      if (byKey) opener = document.activeElement as HTMLElement | null;
-      if (next('reset') && byKey) takeFocus();
-    },
     close() {
       if (!view) return;
       const had = el.contains(document.activeElement);
@@ -385,13 +377,14 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     },
     render(now) {
       if (!view) return;
-      const n = pendingGates(store).length;
-      waitBtn.hidden = n === 0;
-      put(waitText, C.waiting(n));
-      renderNav(view);
+      const items = waitingItems(store);
+      waitBtn.hidden = items.length === 0 || view.kind === 'inbox';
+      put(waitText, C.waiting(items.length));
+      waitBtn.title = waitingSummary(items);
+      renderNav(view, items, now);
       if (view.kind === 'board') return board.refresh();
-      if (view.kind !== 'draft') gates.render(now);
-      if (view.kind === 'list') list.render(now);
+      if (view.kind === 'inbox') inbox.render(now);
+      else if (view.kind === 'list') list.render(now);
       else term.render(now);
     },
     settled: () => board.settled(),
@@ -402,7 +395,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       closeBtn.removeEventListener('click', onClose);
       waitBtn.removeEventListener('click', onWait);
       window.removeEventListener('keydown', onEsc, true);
-      gates.dispose();
+      inbox.dispose();
       list.dispose();
       term.dispose();
       board.dispose();

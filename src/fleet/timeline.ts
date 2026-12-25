@@ -323,12 +323,3 @@ export function barNeighbour(
   }
   return id;
 }
-
-/** The pending gate after `current` (oldest first, wraps): the "Sıradaki" button. */
-export function nextGate<G extends { id: string }>(
-  pending: readonly G[],
-  current: string | null,
-): G | null {
-  if (!pending.length) return null;
-  return pending[(pending.findIndex((g) => g.id === current) + 1) % pending.length];
-}

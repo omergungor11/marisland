@@ -118,6 +118,8 @@ export const SESSION_VIEW = {
   parentHint: (title: string): string => `Ana session’ı aç: ${title}`,
   subParent: 'ana session’ı aç',
   children: 'Devir',
+  /** Button of the amber card: this session's hand-off in the inbox. */
+  decide: 'Karar ver',
   request: (title: string, n: number): string => `İstek: ${title} · ${n} session`,
   gates: (names: string): string => `Devir onayı: ${names}`,
   waitsFor: (names: string): string => `${names} çalışıyor`,

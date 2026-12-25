@@ -4,6 +4,7 @@ import { TERMINAL_VIEW, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import type { FleetSession } from '../fleet/protocol.ts';
+import { waitingItems, waitingSummary } from '../fleet/inbox.ts';
 import {
   pendingGates,
   resultBar,
@@ -132,7 +133,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
   el.innerHTML = `
     <header class="mar-tl-head">
       <button class="mar-tl-fleet" type="button" title="${C.openFleet}"><b>${C.fleet}</b><span></span></button>
-      <button class="mar-tl-wait" type="button" title="${C.nextHint}" hidden></button>
+      <button class="mar-tl-wait" type="button" hidden></button>
       <span class="mar-tl-off" hidden>${C.offline}</span>
       <span class="mar-tl-sp"></span>
       <button class="mar-tl-older" type="button" title="${C.olderHint}" hidden></button>
@@ -411,8 +412,10 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
         older += l.older;
       }
       put(liveEl, P.liveCount(live));
-      waitBtn.hidden = pending.length === 0;
-      put(waitBtn, C.waiting(pending.length));
+      const items = waitingItems(store);
+      waitBtn.hidden = items.length === 0;
+      put(waitBtn, C.waiting(items.length));
+      waitBtn.title = waitingSummary(items);
       offEl.hidden = store.connected;
       olderBtn.hidden = older === 0;
       put(olderBtn, C.older(older));

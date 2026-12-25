@@ -109,8 +109,8 @@ export const DESK = {
     fleet: 'Filo',
     openFleet: 'Filo listesini aç',
     waiting: (n: number): string => `${n} iş seni bekliyor`,
-    next: 'Sıradaki',
-    nextHint: 'Bekleyen işi aç',
+    /** The amber strip's right end: opens the inbox. */
+    answer: 'Cevapla',
     older: (n: number): string => `${n} eski`,
     olderHint: 'Bu aralıktan eski session’ları listede aç',
     offline: 'Bridge koptu, son bilinen durum',

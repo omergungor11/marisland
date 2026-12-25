@@ -1,3 +1,5 @@
+import type { ApproveGuard, ShownCard } from '../fleet/approve.ts';
+
 /** Set text only when it changed (selection, hover and layout stay as they are). */
 export const put = (e: HTMLElement, text: string): void => {
   if (e.textContent !== text) e.textContent = text;
@@ -17,4 +19,10 @@ export function setHtml(e: HTMLElement, html: string): void {
   if (k === undefined) return;
   for (const b of e.querySelectorAll<HTMLElement>('[data-k]'))
     if (b.dataset.k === k) return b.focus({ preventScroll: true });
+}
+
+/** Tell the guard what is on screen; its clock starts once the browser has painted it (two frames). */
+export function watchCard(guard: ApproveGuard, card: ShownCard | null): void {
+  const k = guard.shown(card);
+  if (k) requestAnimationFrame(() => requestAnimationFrame(() => guard.seen(k, performance.now())));
 }

@@ -6,7 +6,6 @@ import {
   barNeighbour,
   barState,
   layoutLanes,
-  nextGate,
   nowX,
   ticks,
   timeX,
@@ -161,13 +160,5 @@ describe('fleet timeline (TASK-720)', () => {
     expect(barNeighbour(l, b.id, 'ArrowRight')).toBe(b.id);
     expect(barNeighbour(l, b.id, 'ArrowDown')).toBe(c.id); // skips the empty lane
     expect(barNeighbour(l, b.id, 'Home')).toBe(a.id);
-  });
-
-  it('"Sıradaki" walks the pending gates and wraps', () => {
-    const g = [{ id: 'a' }, { id: 'b' }];
-    expect(nextGate(g, null)?.id).toBe('a');
-    expect(nextGate(g, 'a')?.id).toBe('b');
-    expect(nextGate(g, 'b')?.id).toBe('a');
-    expect(nextGate([], 'a')).toBeNull();
   });
 });

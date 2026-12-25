@@ -411,7 +411,7 @@ export const FLEET_MOCK = {
       status: 'waiting',
       tool: 'AskUserQuestion',
       agoS: 3300,
-      movedS: 420,
+      movedS: 90,
       turns: 18,
     },
     {
@@ -541,23 +541,17 @@ export const FLEET_MOCK = {
 } as const;
 
 /**
- * Island hand-off gates and request chains (M42, D-149; `ui/gate-cards.ts`, `ui/fleet-term.ts`):
- * the gate card on top of the island list / fleet view, the fleet view's request groups.
+ * Island hand-off gates and request chains (M42, D-149): words and colours of a hand-off in the
+ * inbox (`content/inbox.ts`, `ui/inbox.ts`) and on the courier card, the fleet view's request groups.
  */
 export const FLEET_GATE = {
   /** Card head: "Marketing → Design". */
   arrow: '→',
   allow: 'İzin ver',
   deny: 'Reddet',
-  /** Label over the prompt of a pending card. */
-  pending: 'devir onayı bekliyor',
-  /** Prompt clamp (lines) on the card. */
-  promptLines: 3,
   /** Prompt toggle under the clamp (TASK-580): the full request, then back to the clamp. */
   more: 'devamı',
   less: 'daha az',
-  /** The gates block takes at most this share of the inspector's height (it scrolls inside). */
-  maxShare: 0.45,
   /**
    * An answered card collapses to one muted line ("izin verildi · 2 dk"). The line stays while the
    * parent session is live (capped at `liveCapS` since the answer); once the parent ended it lasts
@@ -568,8 +562,6 @@ export const FLEET_GATE = {
   collapseS: 300,
   liveCapS: 24 * 3600,
   answered: { allowed: 'izin verildi', denied: 'reddedildi' } as const,
-  /** Fleet header badge ("2 kapı") while any gate is pending. */
-  count: (n: number): string => `${n} kapı`,
   /** Fleet view group label over the sessions of a multi-session request. */
   group: (title: string): string => `İstek · ${title}`,
   /** Fleet view: indent (px) per hand-off depth. */

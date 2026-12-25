@@ -1,6 +1,7 @@
 import { LOADER_CSS } from './loader.ts';
 import { CURTAIN_CSS } from './curtain.ts';
 import { DESK_CSS } from './desk-styles.ts';
+import { INBOX_CSS } from './inbox-styles.ts';
 import { SESSION_CSS } from './session-styles.ts';
 import { UI } from '../content/palette.ts';
 import { HUD } from '../content/ui.ts';
@@ -31,6 +32,7 @@ ${EDIT_PANEL_CSS}
 ${FLEET_PANEL_CSS}
 ${ADMIN_CSS}
 ${SESSION_CSS}
+${INBOX_CSS}
 ${DESK_CSS}
 ${CURTAIN_CSS}
 `;
@@ -301,7 +303,7 @@ export const EDIT_PANEL_CSS = `
 
 /**
  * Views of the inspector and the fleet's small cards: session list (`fleet-list.ts`), session view
- * (`session-styles.ts`), gate cards (`gate-cards.ts`), courier card, bot tip. `--acc` is the island
+ * (`session-styles.ts`), inbox (`inbox-styles.ts`), courier card, bot tip. `--acc` is the island
  * accent. The cards themselves and the timeline: `desk-styles.ts`.
  */
 const F = FLEET_PANEL;
@@ -347,49 +349,10 @@ export const FLEET_PANEL_CSS = `
 .mar-fblock .mar-fleet-live{padding:4px 8px;font-size:11px;}
 .mar-hud-instant .mar-fhalo{animation:none!important;}
 @media (prefers-reduced-motion:reduce){.mar-fdot .mar-fhalo{animation:none;}}
-/* M42 hand-off gates (gate-cards.ts); HUD-scoped (.mar-hud button rule, D-146) */
-.mar-fgates{flex:0 0 auto;max-height:${FLEET_GATE.maxShare * 100}%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;display:flex;flex-direction:column;gap:6px;margin-bottom:6px;}
-.mar-fgates>*{flex:none;}
-.mar-fgates:empty,.mar-fgates[hidden]{display:none;}
-.mar-fgroup{display:flex;flex-direction:column;gap:6px;}
-.mar-fgroup-on{background:${FLEET_GATE.colors.cardBg};border-radius:14px;box-shadow:inset 4px 0 0 ${FLEET_GATE.colors.bar};padding:8px 8px 8px 12px;}
-.mar-fgroup-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font:600 15px/1.15 'Fredoka',sans-serif;color:${UI.ink};}
-.mar-fgroup-head span:last-child{flex:1 0 100%;font:700 12px/1.25 'Nunito',sans-serif;color:${mixHex(UI.ink, UI.muted, 0.45)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.mar-fgate{display:flex;flex-direction:column;gap:5px;background:${FLEET_GATE.colors.cardBg};border-radius:14px;box-shadow:inset 4px 0 0 ${FLEET_GATE.colors.bar};padding:9px 10px 10px 14px;}
-.mar-fgroup-on .mar-fgate{background:${UI.surface};box-shadow:0 1px 0 #3B3A5A14;padding:8px 9px 9px 10px;}
-.mar-fgate-route{display:flex;align-items:center;gap:6px;font:600 16px/1.1 'Fredoka',sans-serif;color:${UI.ink};}
+/* island disc and route arrow of a hand-off: inbox and courier card */
 .mar-fgate-disc{width:22px;height:22px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;color:#fff;box-shadow:inset 0 -2px 0 #3B3A5A1F;}
 .mar-fgate-disc svg{display:block;width:13px;height:13px;}
 .mar-fgate-arrow{font-style:normal;font-weight:700;color:${FLEET_GATE.colors.bar};padding:0 1px;}
-.mar-fgate-label{font:800 10.5px/1 'Nunito',sans-serif;letter-spacing:.4px;text-transform:uppercase;color:#A87412;}
-.mar-fgate-prompt{margin:0;font:700 12.5px/1.35 'Nunito',sans-serif;color:${UI.ink};display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${FLEET_GATE.promptLines};overflow:hidden;overflow-wrap:anywhere;}
-.mar-fgate-acts{display:flex;gap:6px;margin-top:2px;}
-.mar-fgates .mar-fgate-allow,.mar-fgates .mar-fgate-deny{flex:1;height:32px;border:0;border-radius:999px;font:800 13px/1 'Nunito',sans-serif;cursor:pointer;}
-.mar-fgates .mar-fgate-allow{background:${FLEET_GATE.colors.allowBg};color:${FLEET_GATE.colors.allowInk};box-shadow:0 3px 0 #2A6B3C;}
-.mar-fgates .mar-fgate-deny{flex:0 0 auto;padding:0 16px;background:${FLEET_GATE.colors.denyBg};color:${UI.ink};}
-.mar-fgates button:disabled{opacity:.5;cursor:default;}
-.mar-fgroup-on .mar-fgate-route{gap:5px;font-size:15px;}
-@media (hover:hover){.mar-fgates .mar-fgate-allow:hover:not(:disabled){filter:brightness(1.08);}.mar-fgates .mar-fgate-deny:hover:not(:disabled){background:#3B3A5A22;}}
-.mar-fgate-done{font:700 12px/1.3 'Nunito',sans-serif;color:${mixHex(UI.ink, UI.muted, 0.5)};padding:2px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.mar-fgates button.mar-fgate-done{font:700 11.5px/1.3 'Nunito',sans-serif;border:0;background:none;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:#3B3A5A40;}
-.mar-fgate-route b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-/* another pending gate: one row, the prompt as a snippet, buttons inline; a click opens it */
-.mar-fgate.mar-fgate-row{flex-direction:row;align-items:center;gap:6px;padding:5px 7px 5px 12px;}
-.mar-fgate-row .mar-fgate-route{flex:1;min-width:0;border:0;background:none;padding:4px 0;text-align:left;cursor:pointer;gap:5px;font-size:15px;}
-.mar-fgate-row .mar-fgate-route b{flex:none;}
-.mar-fgate-snip{flex:1 1 0;min-width:0;font:700 12px/1.2 'Nunito',sans-serif;color:${mixHex(UI.ink, UI.muted, 0.45)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.mar-fgate-snip::before{content:'· ';}
-.mar-fgate-row .mar-fgate-acts{margin:0;gap:5px;flex:none;}
-.mar-fgates .mar-fgate-row .mar-fgate-allow,.mar-fgates .mar-fgate-row .mar-fgate-deny{flex:none;height:26px;padding:0 10px;font-size:12px;}
-.mar-fgates .mar-fgate-row .mar-fgate-allow{box-shadow:0 2px 0 #2A6B3C;}
-/* "devamı" under the clamped prompt (TASK-698: it used to sit over the last line and cut the final words); "daha az" under the whole one */
-.mar-fgate{--gbg:${FLEET_GATE.colors.cardBg};}
-.mar-fgroup-on .mar-fgate{--gbg:${UI.surface};}
-.mar-fgate-pwrap{position:relative;}
-.mar-fgates .mar-fgate-more{display:block;margin-left:auto;border:0;padding:2px 0 0;background:none;font:800 12px/1.35 'Nunito',sans-serif;color:#A87412;cursor:pointer;}
-.mar-fgates .mar-fgate-full{display:block;-webkit-line-clamp:unset;}
-.mar-fgates .mar-fgate-more[hidden]{display:none;}
-@media (hover:hover){.mar-fgates .mar-fgate-more:hover{text-decoration:underline;}}
 /* M42 fleet view: request group label, hand-off children indented with a connector */
 .mar-freq{padding:6px 8px 1px 28px;font:800 11px/1.2 'Nunito',sans-serif;letter-spacing:.2px;color:${mixHex(UI.ink, UI.muted, 0.45)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mar-fleet-rows li[data-depth]{position:relative;padding-left:calc(var(--depth) * ${FLEET_GATE.indentPx}px);}
@@ -428,6 +391,8 @@ export const FLEET_PANEL_CSS = `
 .mar-fcard-acts .mar-fcard-allow{flex:1 1 0;height:32px;font-size:13px;background:${FLEET_GATE.colors.allowBg};color:${FLEET_GATE.colors.allowInk};box-shadow:0 3px 0 #2A6B3C;}
 .mar-fcard-acts .mar-fcard-deny{flex:0 0 auto;height:32px;padding:0 16px;font-size:13px;}
 .mar-fcard-acts button:disabled{opacity:.5;cursor:default;}
+.mar-fcard-held{margin:0;font:800 12px/1.35 'Nunito',sans-serif;color:#8E2F1F;}
+.mar-fcard-held:empty{display:none;}
 @media (hover:hover){.mar-fcard-acts button:hover:not(:disabled){filter:brightness(.96);}.mar-fcard-acts .mar-fcard-allow:hover:not(:disabled){filter:brightness(1.08);}.mar-fcard .mar-fcard-tog:hover{text-decoration:underline;}}
 .mar-fcard-tip .mar-ftip-title{font:800 12.5px/1.3 'Nunito',sans-serif;white-space:nowrap;}
 `;
