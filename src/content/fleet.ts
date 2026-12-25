@@ -695,6 +695,50 @@ export const ADMIN = {
     },
     captureTzMin: 180,
   },
+  /** Cost / time strip on the Session'lar tab (TASK-634). */
+  stats: {
+    /** A live run past this is flagged "uzun"; a terminal main thread past `longOpenMs` since it opened. */
+    longRunMs: 30 * 60_000,
+    longOpenMs: 4 * 3_600_000,
+    /** Viewport height from which the per-island table starts open. */
+    tableOpenMinHeight: 900,
+    title: 'Sayaçlar',
+    fleet: 'Filo',
+    filtered: 'Süzülen',
+    periods: [
+      ['today', 'Bugün'],
+      ['week', 'Son 7 gün'],
+    ] as const,
+    cols: {
+      cost: 'Maliyet',
+      work: 'Çalışma',
+      turns: 'Tur',
+      sessions: 'Session',
+      longest: 'En uzun',
+    },
+    islands: 'Adalar',
+    islandsPeriod: 'Ada satırlarının dönemi',
+    /** Under a minute; above an hour the strip counts in hours ("6,5 sa"), never in days. */
+    short: '<1 dk',
+    minutes: (m: number): string => `${m} dk`,
+    hours: (h: number): string =>
+      `${(h < 100 ? Math.round(h * 10) / 10 : Math.round(h)).toString().replace('.', ',')} sa`,
+    none: '—',
+    atLeast: '≥ ',
+    costUnknownHint: 'Bilinen maliyet yok',
+    childHint: (n: number): string => `${n} tanesi alt session`,
+    long: 'uzun',
+    longHint: (dur: string): string => `${dur} süredir çalışıyor`,
+    longChip: (n: number): string => `${n} session uzun sürüyor`,
+    noteTerminal: (n: number): string =>
+      `Terminal (${n}): maliyet yok, tur alt sınır, süre boş beklemeyi de sayar; yalnız son saatler listelenir.`,
+    noteUnknown: (n: number): string => `${n} session’ın maliyeti henüz belli değil.`,
+    noteEstimated: (n: number): string =>
+      `${n} session’da koşu kaydı yok: süre açılıştan son harekete.`,
+    noteRule:
+      'Yerel gün. Maliyet ve tur koşunun bittiği güne yazılır. Paralel süreler toplanır. Dönem süzgeci tabloyu değiştirmez.',
+    noteIslands: 'Ada satırlarının toplamı filodan büyük olabilir.',
+  },
   /** The mock bridge's 400 texts for `POST /api/projects`. */
   mockErrors: {
     name: 'ad gerekli',

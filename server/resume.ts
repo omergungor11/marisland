@@ -1,5 +1,5 @@
 /** Pure helpers of the M41 resume / tail path (no fs, no process): argv, tail source, accumulation. */
-import type { FleetRequest, FleetSession } from '../src/fleet/protocol.ts';
+import type { FleetRequest, FleetRun, FleetSession } from '../src/fleet/protocol.ts';
 import type { ResultInfo } from './stream.ts';
 
 /** Flags shared by the first run and every resumed run; only the session flag differs. */
@@ -61,6 +61,45 @@ export function requestWithTitle(
 ): FleetRequest | undefined {
   const req = requests.find((x) => x.id === s.requestId);
   return req && req.rootSessionId === s.id && req.title !== title ? { ...req, title } : undefined;
+}
+
+/**
+ * TASK-634: the runs after a new one started at `at`. A record from before `runs` existed gets its
+ * past as one run first (its totals so far), so nothing of it is lost.
+ */
+export function openRun(s: FleetSession, at: number): FleetRun[] {
+  const past: FleetRun[] =
+    s.runs ??
+    (s.turns > 0 || s.costUsd !== undefined || s.endedAt !== undefined
+      ? [
+          {
+            from: s.startedAt,
+            to: s.endedAt ?? s.updatedAt,
+            turns: s.turns,
+            ...(s.costUsd !== undefined ? { costUsd: s.costUsd } : {}),
+          },
+        ]
+      : []);
+  return [...past, { from: at }];
+}
+
+/** Ends the open run at `at` with what its `result` said; unchanged when none is open. */
+export function closeRun(
+  runs: readonly FleetRun[] | undefined,
+  at: number,
+  r?: Pick<ResultInfo, 'turns' | 'costUsd'>,
+): FleetRun[] | undefined {
+  const last = runs?.[runs.length - 1];
+  if (!runs || !last || last.to !== undefined) return runs as FleetRun[] | undefined;
+  return [
+    ...runs.slice(0, -1),
+    {
+      ...last,
+      to: at,
+      ...(r ? { turns: r.turns } : {}),
+      ...(r?.costUsd !== undefined ? { costUsd: r.costUsd } : {}),
+    },
+  ];
 }
 
 /**

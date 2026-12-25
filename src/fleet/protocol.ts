@@ -18,6 +18,16 @@ export type FleetIsland = ThemeId;
 
 export type SessionStatus = 'queued' | 'running' | 'waiting' | 'done' | 'error' | 'stopped';
 
+/** TASK-634: one `claude` run of a bridge session (the first prompt, then every resume). */
+export interface FleetRun {
+  from: number;
+  /** Unset while the run goes on. */
+  to?: number;
+  /** From the run's `result`; unset when it never wrote one (stopped, died, still running). */
+  costUsd?: number;
+  turns?: number;
+}
+
 export interface FleetSession {
   /** Claude Code session id (also the `fleet/runs/<id>.jsonl` name). */
   id: string;
@@ -34,6 +44,11 @@ export interface FleetSession {
   /** Assistant turns so far (from the `result` event at the end). */
   turns: number;
   costUsd?: number;
+  /**
+   * TASK-634: the session's runs, oldest first; the time between them (idle, waiting at a gate) is
+   * not work. Unset on terminal sessions and on records older than this field.
+   */
+  runs?: FleetRun[];
   /** Parent session when this one was spawned by an island hand-off (M42). */
   parentId?: string;
   /** Request (user ask) this session belongs to. */

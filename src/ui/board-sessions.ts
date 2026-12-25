@@ -6,6 +6,7 @@ import {
   gatedSessions,
   requestTitle,
   resultBar,
+  formatDuration,
   sessionDuration,
   syncKeyed,
   terminalMark,
@@ -24,11 +25,15 @@ import {
   type SessionList,
   type SessionNames,
 } from '../fleet/sessions.ts';
+import { longRunning } from '../fleet/stats.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import type { BoardContext } from './board-context.ts';
+import { createStatsStrip } from './board-stats.ts';
 import { escHtml as esc } from './md.ts';
 
 const SS = ADMIN.sessions;
+const ST = ADMIN.stats;
+const LONG = { runMs: ST.longRunMs, openMs: ST.longOpenMs };
 
 /**
  * Session'lar tab (TASK-630): every session of the store. A filter bar built once (status group
@@ -115,6 +120,8 @@ export function createSessionsTab(
   };
   const countText = (list: SessionList): string =>
     SS.tabCount(list.rows.length, list.total, filtersActive(filters) || sessQuery.trim() !== '');
+  const stats = createStatsStrip(o);
+  el.insertBefore(stats.el, sessList);
   let gated = new Set<string>();
   const rowHtml = (s: FleetSession, now: number, tz: number): string => {
     const w = workState(s, gated.has(s.id) ? 1 : 0);
@@ -127,7 +134,12 @@ export function createSessionsTab(
       FLEET_TERM.turns(s.turns),
       ...(s.costUsd !== undefined ? [FLEET_TERM.cost(s.costUsd)] : []),
     ].join(' · ');
-    return `<span class="mar-asrow-l1"><i class="mar-fdot" data-s="${s.status}" style="color:${g.color}" title="${WORK_STATE.label[w]}">${g.svg}</i><i class="mar-asrow-disc"></i>${depth ? `<span class="mar-asrow-kid">${esc(SS.childMark.repeat(Math.min(depth, 3)))}</span>` : ''}<span class="mar-asrow-agent">${term ? `${terminalMark(11)} ` : ''}${esc(whoOf(s))}</span><b class="mar-asrow-title">${esc(s.title)}</b><span class="mar-asrow-time">${esc(relTime(s.startedAt, now, tz))}</span></span><span class="mar-asrow-l2">${s.project ? `<span class="mar-atag mar-asrow-proj">${esc(projectName(s.project))}</span>` : ''}${req && req !== s.title ? `<span class="mar-asrow-req">${esc(req)}</span>` : ''}<span class="mar-asrow-nums">${esc(nums)}</span>${s.lastLine ? `<span class="mar-asrow-last">${esc(term ? TERMINAL_VIEW.lastTool(s.lastLine) : resultBar(s.lastLine))}</span>` : ''}</span>`;
+    const ran = longRunning(s, now, LONG);
+    const long =
+      ran === null
+        ? ''
+        : `<span class="mar-atag mar-asrow-long" title="${esc(ST.longHint(formatDuration(ran)))}">${esc(ST.long)}</span>`;
+    return `<span class="mar-asrow-l1"><i class="mar-fdot" data-s="${s.status}" style="color:${g.color}" title="${WORK_STATE.label[w]}">${g.svg}</i><i class="mar-asrow-disc"></i>${depth ? `<span class="mar-asrow-kid">${esc(SS.childMark.repeat(Math.min(depth, 3)))}</span>` : ''}<span class="mar-asrow-agent">${term ? `${terminalMark(11)} ` : ''}${esc(whoOf(s))}</span><b class="mar-asrow-title">${esc(s.title)}</b>${long}<span class="mar-asrow-time">${esc(relTime(s.startedAt, now, tz))}</span></span><span class="mar-asrow-l2">${s.project ? `<span class="mar-atag mar-asrow-proj">${esc(projectName(s.project))}</span>` : ''}${req && req !== s.title ? `<span class="mar-asrow-req">${esc(req)}</span>` : ''}<span class="mar-asrow-nums">${esc(nums)}</span>${s.lastLine ? `<span class="mar-asrow-last">${esc(term ? TERMINAL_VIEW.lastTool(s.lastLine) : resultBar(s.lastLine))}</span>` : ''}</span>`;
   };
   const syncBar = (list: SessionList): void => {
     for (const b of sessBar.querySelectorAll<HTMLElement>('[data-status]')) {
@@ -169,6 +181,18 @@ export function createSessionsTab(
     syncBar(list);
     const now = o.now();
     const tz = o.tzMin(now);
+    // the counters follow every filter but the period: they show today and the week themselves
+    const scope = filterSessions(
+      store.sessions.values(),
+      { ...filters, period: 'all' },
+      sessQuery,
+      {
+        names,
+        now,
+        tzMin: tz,
+      },
+    ).rows;
+    stats.render(scope, filtersActive({ ...filters, period: 'all' }) || sessQuery.trim() !== '');
     gated = gatedSessions(store);
     const page = pageOf(list.rows, pages);
     rowOrder = syncKeyed(
@@ -260,6 +284,7 @@ export function createSessionsTab(
       resetPage();
     },
     dispose() {
+      stats.dispose();
       el.removeEventListener('click', onSessClick);
       projSel.removeEventListener('change', onProject);
       el.remove();

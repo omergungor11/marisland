@@ -2,6 +2,7 @@
 import { ADMIN } from '../content/fleet.ts';
 import { matchesQuery } from './rows.ts';
 import { isLive, type FleetIsland, type FleetSession } from './protocol.ts';
+import { dayStart } from './stats.ts';
 
 const S = ADMIN.sessions;
 const DAY = 86_400_000;
@@ -46,12 +47,6 @@ export function statusGroup(s: Pick<FleetSession, 'status'>): Exclude<StatusGrou
   if (isLive(s)) return 'live';
   return s.status === 'done' ? 'done' : 'fail';
 }
-
-/** Start of the local day holding `t` (local = UTC + `tzMin`). */
-const dayStart = (t: number, tzMin: number): number => {
-  const off = tzMin * 60_000;
-  return Math.floor((t + off) / DAY) * DAY - off;
-};
 
 /** Text the search sees besides the session's own fields (names resolved by the caller). */
 export interface SessionNames {

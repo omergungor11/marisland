@@ -59,6 +59,8 @@ import {
   TAIL_MAX,
   accumulate,
   claudeArgs,
+  closeRun,
+  openRun,
   requestWithTitle,
   tailSource,
   userRecord,
@@ -251,6 +253,7 @@ function handleStdoutLine(run: Run, raw: string): void {
     run.gotResult = true;
     run.finalText = r.result.text || run.lastText;
     Object.assign(patch, accumulate({ turns: run.baseTurns, costUsd: run.baseCost }, r.result));
+    patch.runs = closeRun(run.session.runs, now, r.result);
     if (!run.stopRequested && !r.result.ok) {
       patch.status = 'error';
       patch.endedAt = now;
@@ -346,6 +349,7 @@ async function nudgeSession(run: Run): Promise<void> {
     baseCost: s.costUsd ?? 0,
   });
   const at = Date.now();
+  publishSession(run, { runs: openRun(run.session, at) });
   appendRaw(run, userRecord(NUDGE_PROMPT, at));
   pushLine(run, { kind: 'user', text: NUDGE_PROMPT }, at);
   attachProc(
@@ -552,6 +556,7 @@ async function startSession(cmd: Extract<FleetCommand, { type: 'start' }>): Prom
     startedAt: now,
     updatedAt: now,
     turns: 0,
+    runs: [{ from: now }],
     requestId,
     cwd: sp.cwd,
     ...(project ? { project: project.id } : {}),
@@ -716,8 +721,9 @@ async function sendSession(
   const at = Date.now();
   appendRaw(run, userRecord(prompt, at));
   pushLine(run, { kind: 'user', text: clip(prompt) }, at);
+  const runsNow = openRun(run.session, at); // before `endedAt` goes: it ends the old run
   const { endedAt: _e, reason: _r, ...rest } = run.session;
-  run.session = rest;
+  run.session = { ...rest, runs: runsNow };
   publishSession(run, { status: 'running' });
   const req = index.requests.find((x) => x.id === cur.requestId);
   if (req && req.rootSessionId === sessionId && req.status !== 'open')
@@ -729,6 +735,9 @@ async function sendSession(
 function endRun(run: Run, code: number | null, detail?: string): void {
   if (run.buf.trim()) handleStdoutLine(run, run.buf);
   run.buf = '';
+  // a run without a `result` ends with its process
+  const closed = closeRun(run.session.runs, Date.now());
+  if (closed !== run.session.runs) publishSession(run, { runs: closed });
   if (!isLive(run.session)) {
     // result already settled it
     if (!run.stopRequested) return;

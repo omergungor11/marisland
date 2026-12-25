@@ -482,6 +482,24 @@ export const ADMIN_CSS = `
 @media (hover:hover){.mar-asdisc:hover{opacity:.8;}}
 .mar-asess-proj{height:24px;max-width:150px;border:0;border-radius:999px;background:#3B3A5A0A;padding:0 8px;font:800 11.5px/1 'Nunito',sans-serif;color:${muted(0.25)};cursor:pointer;outline:none;}
 .mar-asess-proj.mar-asess-proj-on{background:${UI.ink};color:#FFFFFF;}
+/* counters strip (TASK-634) */
+.mar-astats{flex:0 1 auto;min-height:74px;max-height:62%;overflow-y:auto;padding:6px 12px;border-bottom:${line};scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;overscroll-behavior:contain;}
+.mar-astats-head{display:flex;flex-wrap:wrap;align-items:center;gap:3px;}
+.mar-astats-per{display:flex;gap:3px;}
+.mar-astats-per[hidden],.mar-astats-long[hidden]{display:none;}
+.mar-astats .mar-astats-long{margin-left:auto;background:#FFD277;color:${UI.ink};}
+.mar-astats table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:3px;font:800 12px/1.35 'Nunito',sans-serif;font-variant-numeric:tabular-nums;}
+.mar-astats th,.mar-astats td{padding:1px 4px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.mar-astats th:first-child{width:22%;text-align:left;}
+.mar-astats thead th{font-size:10.5px;color:${muted(0.45)};}
+.mar-astats th .mar-asrow-disc{display:inline-block;width:8px;height:8px;margin-right:5px;}
+.mar-astats .mar-alink{font-size:12px;cursor:pointer;}
+.mar-astats-note{margin:4px 0 0;font:700 10.5px/1.35 'Nunito',sans-serif;color:${muted(0.4)};}
+.mar-admin-narrow .mar-astats{padding:5px 8px;}
+.mar-admin-narrow .mar-astats table{font-size:11px;}
+.mar-admin-narrow .mar-astats th,.mar-admin-narrow .mar-astats td{padding:1px 2px;}
+.mar-admin-narrow .mar-astats thead th{font-size:9.5px;}
+.mar-asrow-long{flex:none;padding:2px 7px;background:#FFD277;color:${UI.ink};}
 .mar-asess-list{flex:1;min-height:0;overflow-y:auto;padding:6px 6px 14px;display:flex;flex-direction:column;gap:1px;scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;overscroll-behavior:contain;}
 .mar-asrow{flex:none;display:flex;flex-direction:column;gap:3px;width:100%;border:0;background:none;text-align:left;border-radius:12px;padding:6px 10px 7px;cursor:pointer;color:${UI.ink};box-shadow:inset 3px 0 0 var(--acc);}
 @media (hover:hover){.mar-asrow:hover{background:#3B3A5A0A;}}
