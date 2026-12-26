@@ -280,10 +280,13 @@ describe('a route over the bridge (TASK-741)', () => {
     expect(j.totals.costUsd).toBeCloseTo(1.2);
     expect(jobLine(j)).toBe('Metin hazır');
     // open until the route is over, not until its first session is
-    const status = page.events.flatMap((e) =>
-      e.type === 'request' && e.request.id === run().id ? [e.request.status] : [],
+    const last = page.events.findIndex(
+      (e) => e.type === 'session' && e.session.id === run().steps[1].sessionId,
     );
-    expect(status).toEqual(['open', 'done']);
+    const over = page.events.findIndex(
+      (e) => e.type === 'request' && e.request.id === run().id && e.request.status === 'done',
+    );
+    expect(over).toBeGreaterThan(last);
     expect(log).not.toMatch(/kahve|Örnek|kampanya/i);
   }, 90_000);
 
