@@ -37,7 +37,7 @@ export type StepMark = 'done' | 'now' | 'planned';
 export interface RoutePlan {
   run: RouteRun;
   steps: { island: ThemeId; n: number; mark: StepMark; twin: number }[];
-  /** Leg into step `i + 1`. */
+  /** Leg into step `i + 1`; done once that step has started. */
   legs: { from: ThemeId; to: ThemeId; done: boolean }[];
   /** Changes with anything drawn. */
   sig: string;
@@ -52,12 +52,13 @@ export function routePlan(run: RouteRun): RoutePlan {
     const mark: StepMark = run.steps[i]?.state === 'done' ? 'done' : i === now ? 'now' : 'planned';
     return { island: s.island, n: i + 1, mark, twin };
   });
+  // the way behind: the report has set out for every step that has started
   const legs = steps.slice(1).map((s, i) => ({
     from: steps[i].island,
     to: s.island,
-    done: s.mark === 'done',
+    done: run.steps[i + 1]?.state !== 'planned',
   }));
-  const sig = `${run.id} ${steps.map((s) => `${s.island}:${s.mark}`).join(' ')}`;
+  const sig = `${run.id} ${steps.map((s, i) => `${s.island}:${s.mark}:${legs[i - 1]?.done ?? ''}`).join(' ')}`;
   return { run, steps, legs, sig };
 }
 

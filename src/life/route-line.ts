@@ -227,18 +227,21 @@ export class RouteLine extends AgentKind {
     for (const m of this.marks) {
       const r = this.sizeAt(m.x, m.z);
       const yaw = rotYFor(m.dx, m.dz);
-      if (m.done)
-        this.put(
-          m.x,
-          m.z,
-          yaw,
-          r * ROUTE_MAP.dash.half,
-          r * ROUTE_MAP.dash.width,
-          0,
-          COLORS.done,
-          r * P,
-        );
-      else this.put(m.x, m.z, yaw, r * ROUTE_MAP.dot, r * ROUTE_MAP.dot, 0, COLORS.rest, r * P);
+      // a dot, or a dash along the way, each with its edge underneath
+      const hx = r * (m.done ? ROUTE_MAP.dash.half : ROUTE_MAP.dot);
+      const hz = r * (m.done ? ROUTE_MAP.dash.width : ROUTE_MAP.dot);
+      const e = r * ROUTE_MAP.edge;
+      this.put(m.x, m.z, yaw, hx + e, hz + e, 0, COLORS.rim, r * P);
+      this.put(
+        m.x,
+        m.z,
+        yaw,
+        hx,
+        hz,
+        r * ROUTE_MAP.layer,
+        m.done ? COLORS.done : COLORS.rest,
+        r * P,
+      );
     }
     for (const s of plan.steps) this.disc(s.island, s.n, s.mark, s.twin);
   }
@@ -259,11 +262,12 @@ export class RouteLine extends AgentKind {
     const up = ROUTE_MAP.upright;
     const yaw = rotYFor(rtx, rtz);
     const L = ROUTE_MAP.layer * r;
+    const base = ROUTE_MAP.discLift;
     const [rim, fill, ink] = DISC[mark];
-    this.put(x, z, yaw, r, r * up, L, rim, r);
-    this.put(x, z, yaw, r * 0.82, r * up * 0.82, L * 2, fill, r);
+    this.put(x, z, yaw, r, r * up, base + L, rim, r);
+    this.put(x, z, yaw, r * 0.82, r * up * 0.82, base + L * 2, fill, r);
     const w = ROUTE_MAP.stroke * r;
-    const half = r * 0.62;
+    const half = r * 0.66;
     for (const [x0, y0, x1, y1] of ROUTE_DIGITS[n % ROUTE_DIGITS.length]) {
       const ax = x + rtx * x0 * half + fx * y0 * half * up;
       const az = z + rtz * x0 * half + fz * y0 * half * up;
@@ -276,7 +280,7 @@ export class RouteLine extends AgentKind {
         rotYFor((bx - ax) / l, (bz - az) / l),
         l / 2 + w,
         w,
-        L * 3,
+        base + L * 3,
         ink,
         r,
       );

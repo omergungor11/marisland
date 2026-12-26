@@ -45,6 +45,13 @@ describe('routeOnMap', () => {
 });
 
 describe('routePlan', () => {
+  it('the leg into a step that has started is behind', () => {
+    const r = byStatus('running');
+    expect(routePlan(r).legs.map((l) => l.done)).toEqual([false]);
+    const second = { ...r, steps: [{ state: 'done' as const }, { state: 'running' as const }] };
+    expect(routePlan(second).legs.map((l) => l.done)).toEqual([true]);
+  });
+
   it('numbers the steps, marks what is done and tells twins apart', () => {
     const r = byStatus('paused');
     const plan = routePlan({

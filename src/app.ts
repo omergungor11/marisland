@@ -1485,6 +1485,8 @@ export async function boot(): Promise<void> {
     if (params.panel === 'admin' && params.admin) bootDesk?.inspector.showBoard(params.admin);
     // capture: the edit panel's thumbnails (the wide mode's KB loads) must be done before the screenshot
     if (params.panel && hud) await Promise.all([hud.settled(), bootDesk?.inspector.settled()]);
+    // TASK-749: the panel opened after the last settle frame; the route on the map follows it
+    if (params.freeze && params.panel === 'admin' && (routeLine as RouteLine | null)) loop.step(0);
     // TASK-650: `?pick=` (capture only) clicks through the real pick path; (assigned inside buildWorld: widen)
     const pickIa = interaction as Interaction | null;
     if (params.pick && pickIa) {
