@@ -70,6 +70,8 @@ async function connect(origin?: string): Promise<Peer> {
   return peer;
 }
 async function boot(env: Record<string, string> = {}): Promise<void> {
+  // a test that failed before its end left one
+  await down();
   log = '';
   bridge = spawn(process.execPath, ['--import', 'tsx', 'server/bridge.ts'], {
     cwd: repo,

@@ -19,6 +19,8 @@ type Checked<T> = { ok: T; why?: undefined } | { ok?: undefined; why: string };
 /**
  * Text that looks like a password or a key: known prefixes, private keys, `parola: …`, credentials in
  * an address, long random strings. It would rather refuse too much: the user can say it differently.
+ * Narrower than the one for titles (`server/transcript.ts`), which also drops addresses, dates, phone
+ * numbers and paths: a brand's page has those.
  */
 const KEYS: readonly RegExp[] = [
   /-----BEGIN [A-Z ]*PRIVATE KEY/,
@@ -30,6 +32,8 @@ const KEYS: readonly RegExp[] = [
   /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:[^\s/@]+@/i,
   // with a Turkish ending or one more word: "panel parolası: …", "şifre olarak = …"
   /(?:passw(?:or)?d|\bpwd|parola|[şs][iİ]fre|secret|token|api[\s_-]?(?:key|anahtar)|access[\s_-]?key)[\p{L}\p{N}\s_"'*`]{0,16}[:=]\s*["'`*]*[^\s"'`*]{4,}/iu,
+  /(?:passw(?:or)?d|parola|[şs][iİ]fre)[\p{L}]*\s+\S*\d\S*/iu,
+  /\bbearer\s+\S{8,}/i,
   /\b[0-9a-f]{32,}\b/i,
   /\b(?=[A-Za-z0-9+/]*[a-z])(?=[A-Za-z0-9+/]*[A-Z])(?=(?:[A-Za-z+/]*[0-9]){3})[A-Za-z0-9+/]{28,}/,
 ];

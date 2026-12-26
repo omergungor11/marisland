@@ -69,6 +69,8 @@ describe('BRAND.md (TASK-738)', () => {
     ['API_KEY=deneme1'],
     ['Panelin parolası: abcd1234'],
     ['ŞİFRE = kahve123'],
+    ['wifi şifresi kahve2026'],
+    ['Authorization Bearer ' + 'abcdefgh1'],
     ['API anahtarımız: abcd1234'],
     ['"password": "abcd"'],
     ['0123456789abcdef'.repeat(2)],

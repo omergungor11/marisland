@@ -12,10 +12,13 @@ import { BRAND } from '../src/content/brand.ts';
 import { SECTION_IDS, factLine } from '../src/fleet/brand-file.ts';
 import type { BrandSectionId, FleetBrand, FleetProject } from '../src/fleet/protocol.ts';
 import { HIDDEN } from '../src/fleet/studio-file.ts';
+import { SECRET_FILES } from './chat-spawn.ts';
 import { opensPrivate, realPath, within } from './private.ts';
 
 const W = BRAND.why;
 const R = BRAND.run;
+/** Never read, wherever they are. */
+const SECRETS = [...SECRET_FILES, '.npmrc', '.netrc'];
 
 /** A project the run may read, with every link in its path resolved. */
 export interface LearnDir {
@@ -97,7 +100,7 @@ export function learnArgs(home: string, dirs: readonly LearnDir[]): string[] {
     permissions: {
       // cwd and the --add-dir ones are the working directories
       blockReadsOutsideWorkingDirectories: true,
-      deny: [`Read(/${home}/*.json)`, ...R.secretFiles.map((f) => `Read(//**/${f})`)],
+      deny: [`Read(/${home}/*.json)`, ...SECRETS.map((f) => `Read(//**/${f})`)],
     },
   };
   return [
