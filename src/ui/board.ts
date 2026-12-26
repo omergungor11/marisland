@@ -27,6 +27,8 @@ export interface Board {
   show(spec: string): void;
   /** Esc inside the card: true when a tab stepped back itself (the open job). */
   back(): boolean;
+  /** TASK-749: the open conversation's id, '' when another tab is open, null: no conversation. */
+  mapFocus(): string | null;
   render(): void;
   /** The store changed (the KB tabs only refresh the session count: a redraw would lose the scroll). */
   refresh(): void;
@@ -259,6 +261,8 @@ export function createBoard(o: BoardContext): Board {
       }
     },
     render,
+    // TASK-749: the conversation whose route the map shows; '' on another tab
+    mapFocus: () => (tab === 'sohbet' ? chat.current() || null : ''),
     back: () =>
       tab === 'sohbet' ? chat.back() : tab === 'sessionlar' && sessView === 'liste' && jobs.back(),
     refresh() {

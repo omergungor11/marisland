@@ -45,6 +45,8 @@ export interface FleetUiDeps {
   world(): CameraWorld;
   bots(): FleetBots | null;
   couriers(): Couriers | null;
+  /** TASK-749: the conversation of the route line on the map. */
+  routeChat(): string | null;
 }
 
 export interface FleetUi {
@@ -111,8 +113,16 @@ export function createFleetUi(d: FleetUiDeps): FleetUi {
   // M41: a bound bot opens its session, any other department bot a new-session box
   scope.defer(
     events.on('picked', ({ kind, id }) => {
-      if (kind === 'agent:couriers') return cc.show(THEME_IDS[id]);
+      // TASK-749: a ship that carries a route's report, and the line, open the conversation
+      const chat =
+        kind === 'agent:couriers'
+          ? (d.couriers()?.plans[id]?.route?.chat ?? null)
+          : kind === 'agent:route'
+            ? d.routeChat()
+            : null;
+      if (kind === 'agent:couriers' && !chat) return cc.show(THEME_IDS[id]);
       cc.hide();
+      if (chat) return dk.inspector.showBoard(`sohbet:${chat}`);
       const bots = d.bots();
       if (kind !== 'agent:workers' || !bots) return;
       const s = bots.sessionOf(id);

@@ -53,6 +53,8 @@ export interface Inspector {
   open(view: InspectorView, byKey?: boolean): void;
   /** `<tab>[:<arg>]` of the wide mode (`admin=`), opened. */
   showBoard(spec: string): void;
+  /** TASK-749: `Board.mapFocus` while the wide mode is on screen, else null. */
+  mapFocus(): string | null;
   close(): void;
   setQuery(q: string): void;
   /** First live session of the list ('' none); renders the list first. */
@@ -352,6 +354,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       board.show(spec);
       go({ kind: 'board' }, 'reset');
     },
+    mapFocus: () => (view?.kind === 'board' ? board.mapFocus() : null),
     close() {
       if (!view) return;
       const had = el.contains(document.activeElement);

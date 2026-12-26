@@ -12,9 +12,16 @@
  *   child ended       `returning` with a scroll (`fail` for an error), then `idle` while the scroll
  *                     is unloaded; the next gate sails after that
  *   denied            the crate lifts off, idle
+ *
+ * An approved route (TASK-749, D-227) has no gates between its steps: when step i starts, the ship of
+ * step i-1's island carries the report there the same way (the step's session is the "child"). A route
+ * paused or interrupted before step i leaves that crate on deck.
+ * One ship per island, so **a gate wins**: from the moment it exists until its voyage is over the ship
+ * is the gate's. A route voyage only uses the time the gates leave; one that a new gate takes the ship
+ * from under is sailed again afterwards, and its crate waits on deck meanwhile.
  */
 import { COURIER } from '../content/fleet-ships.ts';
-import { isLive, type FleetGate, type FleetSession } from '../fleet/protocol.ts';
+import { isLive, type FleetGate, type FleetSession, type RouteRun } from '../fleet/protocol.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 
 export type CourierPhase = 'idle' | 'loading' | 'outbound' | 'delivered' | 'returning';
@@ -38,11 +45,23 @@ export interface CourierPlan {
   hopAt?: number;
   /** Denied crate being lifted off (its TO island). */
   lift?: ThemeId;
+  /** The leg is a route's, not a gate's: the run, its conversation and where the report goes. */
+  route?: CourierRoute;
+}
+
+export interface CourierRoute {
+  run: string;
+  chat: string;
+  to: ThemeId;
+  /** The run waits for the user, the crate with it. */
+  held?: true;
 }
 
 export interface CourierOpts {
   /** Voyage seconds between two islands (route length based); default the clamp minimum. */
   voyageS?: (from: ThemeId, to: ThemeId) => number;
+  /** Approved routes (`ChatState.routes`). */
+  routes?: Iterable<RouteRun>;
 }
 
 const S = 1000;
@@ -55,11 +74,59 @@ export function courierState(
 ): CourierPlan[] {
   const dur = opts.voyageS ?? ((): number => COURIER.voyageS[0]);
   const all = [...gates].filter((g) => g.createdAt <= now);
-  return THEME_IDS.map((island) => plan(island, all, sessions, now, dur));
+  const runs = [...(opts.routes ?? [])].filter((r) => r.at <= now);
+  return THEME_IDS.map((island) =>
+    plan(island, all, legsOf(island, runs, sessions, now), sessions, now, dur),
+  );
+}
+
+/** A route's report on its way from `island`: `child` is the next step's session, unset while held. */
+interface Leg {
+  key: string;
+  route: CourierRoute;
+  /** When it wants to leave (held: when the report was ready). */
+  at: number;
+  child?: FleetSession;
+}
+
+function legsOf(
+  island: ThemeId,
+  runs: readonly RouteRun[],
+  sessions: ReadonlyMap<string, FleetSession>,
+  now: number,
+): Leg[] {
+  const out: Leg[] = [];
+  for (const run of runs) {
+    const steps = run.route.steps;
+    for (let i = 1; i < steps.length; i++) {
+      const from = steps[i - 1].island;
+      const to = steps[i].island;
+      if (from !== island || from === to) continue;
+      const step = run.steps[i];
+      const route = { run: run.id, chat: run.chat, to };
+      const key = `${run.id}:${i}`;
+      const child = step?.sessionId ? sessions.get(step.sessionId) : undefined;
+      if (child) {
+        if (child.startedAt <= now) out.push({ key, route, at: child.startedAt, child });
+      } else if (
+        !step?.sessionId &&
+        (run.status === 'paused' || run.status === 'interrupted') &&
+        run.steps[i - 1]?.state === 'done'
+      ) {
+        const prev = sessions.get(run.steps[i - 1].sessionId ?? '');
+        const at = Math.min(now, prev?.endedAt ?? run.updatedAt);
+        out.push({ key, route: { ...route, held: true }, at });
+      }
+    }
+  }
+  return out.sort((a, b) => a.at - b.at || (a.key < b.key ? -1 : 1));
 }
 
 interface Seg {
-  g: FleetGate;
+  /** Where to; the gate or the route it sails for. */
+  to: ThemeId;
+  g?: FleetGate;
+  route?: CourierRoute;
   depart: number;
   arrive: number;
   unloadEnd: number;
@@ -72,6 +139,7 @@ interface Seg {
 function plan(
   island: ThemeId,
   all: FleetGate[],
+  legs: readonly Leg[],
   sessions: ReadonlyMap<string, FleetSession>,
   now: number,
   dur: (from: ThemeId, to: ThemeId) => number,
@@ -84,6 +152,31 @@ function plan(
   const eff = (g: FleetGate): 'pending' | 'allowed' | 'denied' =>
     answered(g) > now ? 'pending' : g.status;
 
+  const voyage = (
+    to: ThemeId,
+    depart: number,
+    child: FleetSession | undefined,
+  ): Omit<Seg, 'g' | 'route'> => {
+    const arrive = depart + dur(island, to) * S;
+    const unloadEnd = arrive + COURIER.dwell.unload * S;
+    const ended =
+      child && !isLive(child) && child.endedAt !== undefined && child.endedAt <= now
+        ? child.endedAt
+        : undefined;
+    const returnStart = ended !== undefined ? Math.max(ended, unloadEnd) : Infinity;
+    const returnEnd = returnStart + dur(to, island) * S;
+    return {
+      to,
+      depart,
+      arrive,
+      unloadEnd,
+      returnStart,
+      returnEnd,
+      homeEnd: returnEnd + COURIER.dwell.unload * S,
+      scroll: child?.status === 'error' ? 'fail' : 'ok',
+    };
+  };
+
   const served = mine
     .filter((g) => eff(g) === 'allowed')
     .sort((a, b) => answered(a) - answered(b) || a.createdAt - b.createdAt);
@@ -91,28 +184,42 @@ function plan(
   let free = -Infinity;
   for (const g of served) {
     const depart = Math.max(answered(g), free);
-    const arrive = depart + dur(island, g.toIsland) * S;
-    const unloadEnd = arrive + COURIER.dwell.unload * S;
-    const child = g.childId ? sessions.get(g.childId) : undefined;
-    const ended =
-      child && !isLive(child) && child.endedAt !== undefined && child.endedAt <= now
-        ? child.endedAt
-        : undefined;
-    const returnStart = ended !== undefined ? Math.max(ended, unloadEnd) : Infinity;
-    const returnEnd = returnStart + dur(g.toIsland, island) * S;
-    const homeEnd = returnEnd + COURIER.dwell.unload * S;
-    segs.push({
-      g,
-      depart,
-      arrive,
-      unloadEnd,
-      returnStart,
-      returnEnd,
-      homeEnd,
-      scroll: child?.status === 'error' ? 'fail' : 'ok',
-    });
-    free = homeEnd;
+    const seg = { g, ...voyage(g.toIsland, depart, sessions.get(g.childId ?? '')) };
+    segs.push(seg);
+    free = seg.homeEnd;
   }
+
+  // route voyages go into what the gates leave: a gate has the ship from the moment it exists
+  const taken: [number, number][] = mine
+    .map((g): [number, number] => [
+      g.createdAt,
+      eff(g) === 'pending'
+        ? Infinity
+        : eff(g) === 'denied'
+          ? answered(g) + COURIER.crateHop.seconds * S
+          : (segs.find((s) => s.g === g)?.homeEnd ?? Infinity),
+    ])
+    .sort((a, b) => a[0] - b[0]);
+  /** Route crates on deck: held by the user, or waiting for the ship. */
+  const waiting: Leg[] = [];
+  let routeFree = -Infinity;
+  for (const leg of legs) {
+    if (!leg.child) {
+      waiting.push(leg);
+      continue;
+    }
+    let depart = Math.max(leg.at, routeFree);
+    let v = voyage(leg.route.to, depart, leg.child);
+    for (const [from, until] of taken) {
+      if (from >= v.homeEnd || until <= depart) continue;
+      depart = until;
+      v = voyage(leg.route.to, depart, leg.child);
+    }
+    routeFree = v.homeEnd;
+    if (depart > now) waiting.push(leg);
+    if (depart < Infinity) segs.push({ route: leg.route, ...v });
+  }
+  segs.sort((a, b) => a.depart - b.depart);
 
   // crates on deck: pending gates, allowed ones not yet delivered (queued or sailing)
   const deck = mine
@@ -122,19 +229,24 @@ function plan(
         (eff(g) === 'allowed' && now < (segs.find((s) => s.g === g)?.arrive ?? Infinity)),
     )
     .map((g) => ({ to: g.toIsland, at: g.createdAt, id: g.id }));
-  const crates = deck.map((d) => d.to);
-  const base = { island, crates };
+  const aboard = segs.filter((s) => s.route && now >= s.depart && now < s.arrive);
+  const crates = [
+    ...deck.map((d) => d.to),
+    ...aboard.map((s) => s.to),
+    ...waiting.map((l) => l.route.to),
+  ];
 
   for (const s of segs) {
-    const { g } = s;
+    const base = { island, crates, ...(s.route ? { route: s.route } : {}) };
+    const gateId = s.g?.id ?? null;
     if (now < s.depart) break;
     if (now < s.arrive)
       return {
         ...base,
         phase: 'outbound',
         from: island,
-        to: g.toIsland,
-        gateId: g.id,
+        to: s.to,
+        gateId,
         t0: s.depart,
         t1: s.arrive,
         hopAt: s.depart,
@@ -144,8 +256,8 @@ function plan(
         ...base,
         phase: 'delivered',
         from: island,
-        to: g.toIsland,
-        gateId: g.id,
+        to: s.to,
+        gateId,
         t0: s.arrive,
         t1: s.returnStart,
         hopAt: s.arrive,
@@ -154,9 +266,9 @@ function plan(
       return {
         ...base,
         phase: 'returning',
-        from: g.toIsland,
+        from: s.to,
         to: island,
-        gateId: g.id,
+        gateId,
         t0: s.returnStart,
         t1: s.returnEnd,
         scroll: s.scroll,
@@ -166,9 +278,9 @@ function plan(
       return {
         ...base,
         phase: 'idle',
-        from: g.toIsland,
+        from: s.to,
         to: island,
-        gateId: g.id,
+        gateId,
         t0: s.returnEnd,
         t1: s.homeEnd,
         scroll: s.scroll,
@@ -179,6 +291,7 @@ function plan(
   // at home
   const lastSeg =
     segs.length > 0 && now >= segs[segs.length - 1].homeEnd ? segs[segs.length - 1] : null;
+  const base = { island, crates };
   if (deck.length > 0) {
     const first = deck[0];
     const pop = Math.max(...deck.map((d) => d.at));
@@ -194,6 +307,21 @@ function plan(
       hopAt: pop,
     };
   }
+  if (waiting.length > 0) {
+    const first = waiting[0];
+    const pop = Math.max(...waiting.map((l) => l.at));
+    return {
+      ...base,
+      route: first.route,
+      phase: 'loading',
+      from: island,
+      to: first.route.to,
+      gateId: null,
+      t0: Math.max(pop, lastSeg?.homeEnd ?? -Infinity),
+      t1: Infinity,
+      hopAt: pop,
+    };
+  }
   const denied = mine
     .filter((g) => eff(g) === 'denied')
     .sort((a, b) => answered(a) - answered(b))
@@ -203,7 +331,7 @@ function plan(
     phase: 'idle',
     from: island,
     to: island,
-    gateId: lastSeg?.g.id ?? denied?.id ?? null,
+    gateId: lastSeg?.g?.id ?? denied?.id ?? null,
     t0: lastSeg?.homeEnd ?? (denied ? answered(denied) : -Infinity),
     t1: Infinity,
   };

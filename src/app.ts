@@ -66,7 +66,7 @@ import { runEditSelftest, testBrush } from './render/rebuild-testing.ts';
 import { staticEditBinding } from './ui/edit-panel.ts';
 import { EDIT_PANEL } from './content/edit-ui.ts';
 import { createFleetClient, fleetModeOf } from './fleet/client.ts';
-import { FLEET_PORT, FLEET_WS_PATH } from './fleet/protocol.ts';
+import { FLEET_PORT, FLEET_WS_PATH, type RouteRun } from './fleet/protocol.ts';
 import { waitingItems } from './fleet/inbox.ts';
 import { ChunkError, lazyModule } from './core/lazy.ts';
 import { showNotice } from './ui/notice.ts';
@@ -79,6 +79,8 @@ import { createFleetBeacons } from './life/fleet-beacons.ts';
 import { createBotFx } from './life/bot-fx.ts';
 import { createBotLineup } from './life/bot-lineup.ts';
 import { Couriers } from './life/couriers.ts';
+import { RouteLine } from './life/route-line.ts';
+import type { MapFocus } from './life/route-map.ts';
 import { bindFleetToBots, type FleetBots } from './life/fleet-bots.ts';
 import { FLEET } from './content/fleet.ts';
 
@@ -464,6 +466,9 @@ export async function boot(): Promise<void> {
     let botTip: (hit: PickHit | null, x: number, y: number) => void = () => {};
     /** M51 courier ships of the live world (TASK-622 card / picking); null without a fleet feed. */
     let courierKind: Couriers | null = null;
+    /** TASK-749: what the panel and the HUD say about the route on the map (set once they exist). */
+    let mapView: { focus(): MapFocus; hidden(): boolean } | null = null;
+    let routeLine: RouteLine | null = null;
     /** The live world's editor (TASK-212); null in capture / the gallery. */
     let editMode: EditMode | null = null;
     let editSession: EditSession | null = null;
@@ -554,20 +559,38 @@ export async function boot(): Promise<void> {
           worldScope.defer(() => loop.remove(fbb));
         }
         // M51 courier ships: one per island, driven by the gates (frozen: capture clock + sim time)
-        const cour = new Couriers(
-          { seed, scope: worldScope, group: wv.life.group, cameraPos: camera.position },
-          wv.life.ctx,
-          wv.world,
-          {
-            gates: () => fleet.gates.values(),
-            sessions: () => fleet.sessions,
-            clockMs: (t) => (params.freeze ? FLEET.captureNow + t * 1000 : Date.now()),
-          },
-        );
+        const lifeOpts = {
+          seed,
+          scope: worldScope,
+          group: wv.life.group,
+          cameraPos: camera.position,
+        };
+        const clockMs = (t: number): number =>
+          params.freeze ? FLEET.captureNow + t * 1000 : Date.now();
+        const routes = (): readonly RouteRun[] => fleet.chat?.routes ?? [];
+        const cour = new Couriers(lifeOpts, wv.life.ctx, wv.world, {
+          gates: () => fleet.gates.values(),
+          sessions: () => fleet.sessions,
+          clockMs,
+          routes,
+        });
         wv.life.add(cour);
         wv.life.kinds.couriers = cour;
         courierKind = cour;
         worldScope.defer(() => (courierKind = null));
+        // TASK-749: the way ahead of the route on the map
+        const line = new RouteLine(lifeOpts, wv.life.ctx, {
+          routes,
+          focus: () => mapView?.focus() ?? null,
+          hidden: () => mapView?.hidden() ?? false,
+          clockMs,
+          path: (from, to) => cour.path(from, to),
+          berths: cour.berths,
+        });
+        wv.life.add(line);
+        wv.life.kinds.route = line;
+        routeLine = line;
+        worldScope.defer(() => (routeLine = null));
       }
       {
         // TASK-592: bot particles (done sparkles, swap poof) and the `?bots=lineup` QA grid
@@ -932,6 +955,10 @@ export async function boot(): Promise<void> {
     let syncFleet = (): void => {};
     /** Load and mount it (a failure is reported; the next call tries again). Null: no fleet. */
     let openFleetUi: (() => Promise<void>) | null = null;
+    mapView = {
+      focus: () => desk?.inspector.mapFocus() ?? null,
+      hidden: () => !!hud && (hud.photoMode || hud.editing),
+    };
     /** The Admin button was pressed before the panel was there. */
     let wantBoard = false;
     if (params.hud && !params.gallery) {
@@ -1061,6 +1088,7 @@ export async function boot(): Promise<void> {
             world: () => testScene.cameraWorld,
             bots: () => fleetBots,
             couriers: () => courierKind,
+            routeChat: () => routeLine?.chat ?? null,
           });
           desk = ui.desk;
           syncFleet = ui.sync;

@@ -50,6 +50,8 @@ export interface ChatTab {
   render(): void;
   /** Deep link (`admin=sohbet:…`): a conversation id, `@new`, `@off` (captures), '' the newest. */
   show(arg: string): void;
+  /** TASK-749: the conversation shown, '' on the start page. */
+  current(): string;
   /** Esc: true when a step back was taken (a question closed, or the list on a narrow card). */
   back(): boolean;
   dispose(): void;
@@ -847,6 +849,7 @@ export function createChatTab(
         place = true;
       } else pane = 'list';
     },
+    current: () => (cur === NEW ? '' : cur),
     back() {
       if (confirmDel) {
         confirmDel = false;
