@@ -724,6 +724,9 @@ export function createChatTab(
     const had = document.activeElement as HTMLElement | null;
     const inside = !!had && el.contains(had);
     draw();
+    // a press put the focus on a card's title: after the conversation has moved, it is in view
+    const on = document.activeElement;
+    if (on !== had && on?.matches('.mar-route h4')) on.scrollIntoView({ block: 'nearest' });
     // the focused button went away with what it was for: the title, never another button
     if (inside && (!had.isConnected || had.closest('[hidden]'))) {
       if (!el.contains(document.activeElement) || document.activeElement === had) focus(title);

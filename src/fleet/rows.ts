@@ -17,6 +17,21 @@ import {
 } from './protocol.ts';
 import { windowTotals } from './stats.ts';
 
+/** Which tab a key moves to from the `at`th of `n`; null: not a tab key. */
+export function tabStep(key: string, at: number, n: number): number | null {
+  const to =
+    key === 'ArrowRight'
+      ? at + 1
+      : key === 'ArrowLeft'
+        ? at - 1
+        : key === 'Home'
+          ? 0
+          : key === 'End'
+            ? -1
+            : null;
+  return to === null ? null : (to + n) % n;
+}
+
 /** A refusal as the bridge words it ("ad gerekli") set as a sentence. */
 export const sentence = (text: string): string =>
   text && text[0]!.toLocaleUpperCase('tr') + text.slice(1) + (/[.!?…]$/.test(text) ? '' : '.');
