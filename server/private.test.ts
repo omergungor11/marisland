@@ -202,6 +202,20 @@ describe('the private home', () => {
     expect(existsSync(join(root, 'x'))).toBe(false);
   });
 
+  it('sweeps away what a killed bridge left half written, and only that', () => {
+    const { home } = repo();
+    home.write('chats/a.json', '{}');
+    home.write('brands/x/BRAND.md', 'bir');
+    for (const f of ['chats/b.json.4711.tmp', 'brands/x/BRAND.md.12.tmp', 'not.tmp'])
+      writeFileSync(join(home.dir, f), 'yarım');
+    home.sweep();
+    expect([...home.state().keys()].sort()).toEqual([
+      'brands/x/BRAND.md',
+      'chats/a.json',
+      'not.tmp',
+    ]);
+  });
+
   it('no directory of an island may contain it or lie in it', () => {
     const { root, home } = repo();
     mkdirSync(join(root, 'src'));
