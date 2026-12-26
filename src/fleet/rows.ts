@@ -15,6 +15,7 @@ import {
   type FleetSession,
   type SessionStatus,
 } from './protocol.ts';
+import { windowTotals } from './stats.ts';
 
 /** "az önce", "3 dk", "2 sa 10 dk", "2 sa", "1 g". */
 export function formatDuration(ms: number): string {
@@ -30,6 +31,13 @@ export function formatDuration(ms: number): string {
 /** How long the session has run: to `endedAt` once it ended, else to `now`. */
 export const sessionDuration = (s: FleetSession, now: number): string =>
   formatDuration((s.endedAt ?? now) - s.startedAt);
+
+/** The same beside a job's work time: said when a minute or more of it was not work. */
+export function sessionSpan(s: FleetSession, now: number): string {
+  const worked = windowTotals([s], { from: 0, to: now + 1 }, now).workMs;
+  const text = sessionDuration(s, now);
+  return (s.endedAt ?? now) - s.startedAt - worked >= 60_000 ? D.withWait(text) : text;
+}
 
 export interface PanelRows {
   rows: FleetSession[];

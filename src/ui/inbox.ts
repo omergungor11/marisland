@@ -16,7 +16,7 @@ import {
 import {
   formatDuration,
   requestTitle,
-  sessionDuration,
+  sessionSpan,
   syncKeyed,
   terminalMark,
   trackAnswers,
@@ -111,7 +111,7 @@ export function createInbox(o: InboxOptions): Inbox {
     const facts = s
       ? [
           ...(it.kind === 'gate' ? [s.agent] : []),
-          sessionDuration(s, now),
+          sessionSpan(s, now),
           T.turns(s.turns),
           ...(s.costUsd !== undefined ? [T.cost(s.costUsd)] : []),
         ].join(' · ')

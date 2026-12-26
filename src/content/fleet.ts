@@ -205,6 +205,9 @@ export const FLEET_DURATION = {
   min: 'dk',
   hour: 'sa',
   day: 'g',
+  /** The work of a job, apart from a session's span, which may hold hours of waiting. */
+  worked: (t: string): string => `${t} çalışma`,
+  withWait: (t: string): string => `${t} (bekleme dahil)`,
 } as const;
 
 /** Deterministic `?fleet=mock` feed (label 'fleet-mock', seeded by `seed`). */

@@ -8,7 +8,7 @@ import type { FleetStore } from '../fleet/client.ts';
 import { boxKey, boxState, createDrafts, type Drafts } from '../fleet/composer.ts';
 import { askTail, filesWritten, shortPath, type LogBlock } from '../fleet/log.ts';
 import type { FleetSession } from '../fleet/protocol.ts';
-import { sessionDuration, terminalMark } from '../fleet/rows.ts';
+import { sessionDuration, sessionSpan, terminalMark } from '../fleet/rows.ts';
 import { relTime } from '../fleet/sessions.ts';
 import {
   chainLinks,
@@ -203,7 +203,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     setHtml(nowEl, nowHtml(s, v, links.children.find((c) => c.gate)?.gate?.id));
     const term = isTerminal(s);
     const f = [
-      `${V.facts.time} <b>${esc(sessionDuration(s, now))}</b>`,
+      `${V.facts.time} <b>${esc(sessionSpan(s, now))}</b>`,
       `${V.facts.turns} <b>${s.turns}</b>`,
     ];
     if (s.costUsd !== undefined) f.push(`${V.facts.cost} <b>${esc(T.cost(s.costUsd))}</b>`);

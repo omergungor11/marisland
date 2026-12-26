@@ -1,4 +1,4 @@
-import { ADMIN, FLEET_TERM } from '../content/fleet.ts';
+import { ADMIN, FLEET_DURATION, FLEET_TERM } from '../content/fleet.ts';
 import { SCHEDULE } from '../content/schedule.ts';
 import { JOBS as J, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
@@ -35,13 +35,7 @@ import {
 import type { FleetProject, FleetSession } from '../fleet/protocol.ts';
 import { costText, turnsText, workText } from '../fleet/report.ts';
 import { clipWords, tidyPaths } from '../fleet/report-text.ts';
-import {
-  formatDuration,
-  glyphSvg,
-  sessionDuration,
-  syncKeyed,
-  terminalMark,
-} from '../fleet/rows.ts';
+import { formatDuration, glyphSvg, sessionSpan, syncKeyed, terminalMark } from '../fleet/rows.ts';
 import { pageOf, relTime } from '../fleet/sessions.ts';
 import { longRunning } from '../fleet/stats.ts';
 import { usableAgents } from '../fleet/studio-view.ts';
@@ -315,17 +309,18 @@ export function createJobsTab(
     ].join('');
     return list ? `<span class="mar-jtags">${list}</span>` : '';
   };
+  const worked = (job: Job): string => FLEET_DURATION.worked(workText(job.totals.workMs));
   const meta = (job: Job, now: number, tz: number): string => {
     if (job.column === 'waiting') return sinceText(job.waits[0].since, now);
     const count = job.steps.length > 1 ? J.steps(stepsDone(job), job.steps.length) : '';
     if (job.column === 'running')
-      return [job.idle ? relTime(job.updatedAt, now, tz) : workText(job.totals.workMs), count]
+      return [job.idle ? relTime(job.updatedAt, now, tz) : worked(job), count]
         .filter(Boolean)
         .join(' · ');
     const files = job.files.length + job.moreFiles;
     return [
       relTime(job.endedAt ?? job.updatedAt, now, tz),
-      workText(job.totals.workMs),
+      worked(job),
       job.totals.costUsd === null ? '' : costText(job.totals),
       files ? J.files(files) : '',
     ]
@@ -487,7 +482,7 @@ export function createJobsTab(
   // ---- one job -----------------------------------------------------------------------------------
   const stepFacts = (s: FleetSession, now: number): string =>
     [
-      sessionDuration(s, now),
+      sessionSpan(s, now),
       ...(isTerminal(s) ? [] : [FLEET_TERM.turns(s.turns)]),
       ...(s.costUsd !== undefined ? [FLEET_TERM.cost(s.costUsd)] : []),
     ].join(' · ');
@@ -545,7 +540,7 @@ export function createJobsTab(
     if (jobTitle.textContent !== job.title) jobTitle.textContent = job.title;
     const facts = [
       relTime(job.startedAt, now, tz),
-      workText(job.totals.workMs),
+      worked(job),
       job.totals.costUsd === null ? '' : costText(job.totals),
       job.totals.sessions && !job.terminal ? J.turns(turnsText(job.totals)) : '',
     ]
