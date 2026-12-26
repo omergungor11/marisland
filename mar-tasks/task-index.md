@@ -667,7 +667,7 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 | TASK-705 | Hitch hunt and fixes (D-208) | engine | L | COMPLETED | TASK-704 |
 | TASK-706 | World generation in a Web Worker | engine | L | COMPLETED (D-214) | TASK-705 |
 | TASK-707 | GPU cost per pass, two cheaper | shader | M | COMPLETED (D-211) | TASK-704 |
-| TASK-708 | Bundle split | devops | M | PENDING | TASK-720 |
+| TASK-708 | Bundle split | devops | M | IN_PROGRESS | TASK-720 |
 | TASK-709 | JS heap to budget | engine | M | PENDING | TASK-705 |
 | TASK-711 | Sea floor patches (D-204) | shader | S | COMPLETED | – |
 | TASK-712 | Ground pattern scale and contact shading; paving edge at the water; steep dune (absorbs TASK-697) (D-210) | shader | M | COMPLETED | TASK-713 |
@@ -686,4 +686,4 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 | TASK-731 | Terminal bots, Research resident bot | life | M | COMPLETED (D-212) | TASK-730 |
 | TASK-732 | Reports | engine + devops | M | COMPLETED (D-215) | TASK-730 |
 | TASK-733 | Scheduled tasks | devops + engine | M | COMPLETED (D-216) | TASK-722 |
-| TASK-734 | Agent and skill studio | engine + devops | L | IN_PROGRESS | TASK-722 |
+| TASK-734 | Agent and skill studio | engine + devops | L | COMPLETED (D-217) | TASK-722 |

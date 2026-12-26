@@ -2,6 +2,23 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-217: The bridge writes agent and skill files, from an allowlist, on approval (TASK-734) — 2026-12-26
+
+**Decision.** Such a file is executable policy. The panel sends fields; `src/fleet/studio-file.ts` (pure) renders and checks them. An agent has name, description, tools,
+model and body, a skill name, description and body; `hooks`, `permissionMode`, `mcpServers`, `allowed-tools` and inline shell cannot be written. A file counts as ours
+only if rendering what was read gives the same bytes; everything else is read-only and turns `fleet:lint` red. Off by default (`studio.enabled`, `FLEET_STUDIO`).
+
+**Approval.** The user is HQ. The bridge makes a preview (exact file, difference, tools); only an `apply` naming that preview on the same browser connection
+writes it, within 10 minutes, once, and only while no session runs. Everything is checked again before the write.
+
+**Sessions** cannot define themselves: deny rules and `disableSkillShellExecution` in every island's settings (enforced by `fleet:lint`), and any change to a `.claude`
+directory during a run ends it as `error`. `settings.local.json` is checked by name, since the user's global git config hides it from `git status`.
+
+**Consequence.** `tools` in an agent file grants a tool as a whole, and islands allow only scoped `Bash(...)`, so studio agents have no Bash.
+
+**Open.** Code run through an allowed command (`pnpm test`) can still write files; it is reported afterwards, not prevented. Real `claude --agent` with `-p` and
+`--resume` has not been run (quota). The islands' old `Write(...)` deny rules match nothing according to the docs; `Edit(...)` covers them (TASK-724).
+
 ## D-216: Scheduled tasks fail towards "did not run" (TASK-733) — 2026-12-26
 
 **Decision.** The bridge starts a session by itself only if every condition holds: feature on (off by default, `fleet.config.json → schedule` or `FLEET_SCHEDULE`),
