@@ -4,6 +4,7 @@ import { STUDIO as S, STUDIO_TEMPLATES } from '../content/studio.ts';
 import { THEMES } from '../content/themes.ts';
 import type {
   StudioCommand,
+  StudioDiffLine,
   StudioInput,
   StudioItem,
   StudioKind,
@@ -34,6 +35,16 @@ export interface StudioView {
 }
 
 const KINDS = ['agent', 'skill'] as const;
+
+/** A difference as a scrolling box; the brand view (TASK-738) shows its previews with it too. */
+export const diffHtml = (d: readonly StudioDiffLine[]): string =>
+  `<pre class="mar-stu-file mar-stu-diff" tabindex="0" role="group" aria-label="${esc(S.preview.diff)}">${d
+    .map(([k, text]) =>
+      k === ' '
+        ? `<span>  ${esc(text)}</span>`
+        : `<span data-d="${k}"><i>${k === '+' ? S.preview.added : S.preview.removed}</i>${k} ${esc(text)}</span>`,
+    )
+    .join('')}</pre>`;
 
 export function createStudioView(o: BoardContext): StudioView {
   const { store } = o;
@@ -253,14 +264,6 @@ export function createStudioView(o: BoardContext): StudioView {
   };
 
   // ---- preview --------------------------------------------------------------------------------
-  const diffHtml = (d: NonNullable<StudioPreview['diff']>): string =>
-    `<pre class="mar-stu-file mar-stu-diff" tabindex="0" role="group" aria-label="${esc(S.preview.diff)}">${d
-      .map(([k, text]) =>
-        k === ' '
-          ? `<span>  ${esc(text)}</span>`
-          : `<span data-d="${k}"><i>${k === '+' ? S.preview.added : S.preview.removed}</i>${k} ${esc(text)}</span>`,
-      )
-      .join('')}</pre>`;
   const openPreview = (v: StudioPreview): void => {
     shown = { view: v, at: performance.now() };
     const P = S.preview;

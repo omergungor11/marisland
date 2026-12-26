@@ -9,9 +9,12 @@ import {
 } from '../fleet/protocol.ts';
 import { statusGlyph, syncKeyed } from '../fleet/rows.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
+import { BRAND } from '../content/brand.ts';
 import { STUDIO } from '../content/studio.ts';
 import { agentOptions } from './agent-pick.ts';
+import { createBrandView } from './board-brand.ts';
 import type { BoardContext } from './board-context.ts';
+import { setHtml } from './dom.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
@@ -19,7 +22,8 @@ import { escHtml as esc } from './md.ts';
  * chips: live first with the running glyph, finished ones muted ✓ / ✗; a chip opens the session),
  * "Bu projede başlat" (island chips + prompt → `start` with `project`), and a dashed "+ proje" card
  * (POST /api/projects; the bridge's `project` event adds it). A card also names the project's brand
- * (TASK-737): pick one, none, or type a new one.
+ * (TASK-737): pick one, none, or type a new one. Above the cards the brands: one opens its knowledge
+ * in place of the cards (TASK-738).
  */
 export interface ProjectsTab {
   el: HTMLElement;
@@ -30,6 +34,8 @@ export interface ProjectsTab {
   confirmRemove(id: string): void;
   /** Open the start form of a project (`admin=projeler:<id>,<island>`). */
   openStart(id: string, island: string): void;
+  /** Open a brand's knowledge (`admin=projeler:@marka,<BrandView.show>`). */
+  showBrand(arg: string): void;
   dispose(): void;
 }
 
@@ -54,9 +60,11 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
   const { store } = o;
   const el = document.createElement('div');
   el.className = 'mar-admin-projects';
-  el.innerHTML = '<p class="mar-admin-note" hidden></p><div class="mar-admin-cards"></div>';
+  el.innerHTML =
+    '<p class="mar-admin-note" hidden></p><div class="mar-brands" hidden></div><div class="mar-admin-cards"></div>';
   const noteEl = el.children[0] as HTMLElement;
-  const cardsEl = el.children[1] as HTMLElement;
+  const brandsEl = el.children[1] as HTMLElement;
+  const cardsEl = el.children[2] as HTMLElement;
 
   const cards = new Map<string, Card>();
   let cardOrder: string[] = [];
@@ -232,6 +240,41 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
     });
     cardsEl.appendChild(addCard);
   };
+  // TASK-738: the knowledge of one brand, in place of the cards
+  const knowledge = createBrandView(
+    o,
+    () => brands() ?? [],
+    (id) => {
+      renderProjects();
+      if (!o.capture)
+        brandsEl.querySelector<HTMLElement>(`[data-brand="${CSS.escape(id)}"]`)?.focus();
+    },
+  );
+  el.append(knowledge.el);
+  const renderBrands = (): void => {
+    const all = store.knowledge ? (brands() ?? []) : [];
+    knowledge.render();
+    const inside = knowledge.brand !== '';
+    knowledge.el.hidden = !inside;
+    cardsEl.hidden = inside;
+    brandsEl.hidden = inside || !all.length;
+    if (inside) noteEl.hidden = true;
+    setHtml(
+      brandsEl,
+      `<span>${esc(BRAND.open)}</span>${all
+        .map(
+          (b) =>
+            `<button class="mar-asf" type="button" data-brand="${esc(b.id)}" data-k="${esc(b.id)}" aria-label="${esc(BRAND.openHint(b.name))}">${esc(b.name)}</button>`,
+        )
+        .join('')}`,
+    );
+  };
+  const onBrands = (e: MouseEvent): void => {
+    const id = (e.target as Element).closest<HTMLElement>('[data-brand]')?.dataset.brand;
+    if (!id) return;
+    knowledge.open(id);
+    renderProjects();
+  };
   const renderProjects = (): void => {
     const ps = projects();
     cardOrder = syncKeyed(
@@ -253,6 +296,7 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
     noteEl.textContent = note;
     noteEl.hidden = !note;
     noteEl.classList.toggle('mar-admin-note-off', offline || refused !== '');
+    renderBrands();
   };
 
   const onCards = (e: MouseEvent): void => {
@@ -464,6 +508,7 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
     }
   };
 
+  brandsEl.addEventListener('click', onBrands);
   cardsEl.addEventListener('click', onCards);
   cardsEl.addEventListener('keydown', onPromptKey);
   cardsEl.addEventListener('change', onChange);
@@ -481,7 +526,13 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
       startIsland.set(id, t);
       c.form.innerHTML = startForm(id);
     },
+    showBrand(arg) {
+      knowledge.show(arg);
+      renderProjects();
+    },
     dispose() {
+      knowledge.dispose();
+      brandsEl.removeEventListener('click', onBrands);
       cardsEl.removeEventListener('click', onCards);
       cardsEl.removeEventListener('keydown', onPromptKey);
       cardsEl.removeEventListener('change', onChange);
