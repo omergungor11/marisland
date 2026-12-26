@@ -53,6 +53,13 @@ From the official docs (2026-12-26, CLI 2.1.358). Nothing here was tried with a 
 
 ## Wave 2
 
+What TASK-737 left for both (`server/private.ts`, D-223):
+- `PrivateHome.save` writes only the top-level list files. Files under `brands/<id>/` need a sibling that writes the same way (one-step replace, 0600) and
+  records the bridge's own stamp; without it every running session is ended for a change the bridge made.
+- Never start these runs through `islandSpawn`: it denies the whole home. Give a brand agent `brands/<id>/` only, never the home itself.
+- Raw chat streams do not go to `fleet/runs/`: HQ can read that directory.
+- Reasons, logs and errors that reach other sessions or the terminal name no brand, project or path.
+
 ### TASK-738: brand knowledge (engine)
 - `BRAND.md` per brand in the private directory: who, for whom, tone, colours, do and don't, decisions, history. Size limit; a fixed set of
   headings, so code can read and change one section. A one-page card per brand is derived from it by code, for the general agent.

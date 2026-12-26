@@ -2,6 +2,26 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-223: What is private lives in `fleet-private/`, and islands are kept out of it (TASK-737) — 2026-12-26
+
+**Decision.** Registered projects and brands (later chats and brand knowledge) are files in `fleet-private/`, ignored by git. Only the bridge writes there, by
+replacing a file in one step; a file that cannot be read is never written over. `fleet/projects.json` left git: the first start of the new bridge moves an existing
+one, and because the merge itself deletes that file, it also reads its last text from the git history. A project belongs to at most one brand. A removed brand keeps
+its directory, and its id is never given to a new brand.
+
+**Keeping islands out.** Deny rules by relative and absolute path, no working directory may contain or lie in the home, and content stamps before and after a run end a
+session as an error when somebody else changed a file. **Not closed:** code run by an allowed command can read there unseen, deny rules on Grep are best effort, and a
+session on the Marisland project itself has the home inside its working directory. TASK-748 looks at these. No rule was tried with a real run.
+
+**Mock data.** Two of the mock's projects carried real names; they are invented now. The old text stays in the git history.
+
+## D-222: The jobs board (TASK-744) — 2026-12-26
+
+**Decision.** A job is one request with its sessions and hand-offs. Three columns: waiting for the user (decided by `inbox.ts` only), running, done; one list on a
+narrow panel. The final report's summary, changed files and next step are stored with the session, so a result is read without the log. Errors stand first in "Bitti"
+for 24 hours, then by date like the rest. Approvals are still given only in the inbox (D-209); the board links there. The statistics table is gone from this tab,
+Raporlar has the totals; turns and session count per island are shown nowhere now.
+
 ## D-221: Phase 7 = brand chat, a router with one approval, research first, jobs instead of sessions (user 2026-12-26)
 
 **Decision (user).** Plan `mar-plans/PHASE7.md`. (1) One agent per brand that knows that brand, plus a general one that knows them all. (2) The router proposes a
