@@ -5,7 +5,7 @@
  */
 export const ROUTE_MAP = {
   /** Radius of a number disc, u per u of camera distance, clamped: about 9 px on a 720 px frame. */
-  marker: { perDist: 0.0105, min: 1.1, max: 14, currentGrow: 1.25 },
+  marker: { perDist: 0.0105, min: 1.1, max: 22, currentGrow: 1.25 },
   /** Shares of the disc radius at the mark's own distance. */
   dot: 0.34,
   dash: { half: 0.8, width: 0.18 },
@@ -31,6 +31,8 @@ export const ROUTE_MAP = {
   stroke: 0.1,
   /** Night colour gain (the marks are lit like the sea; this keeps them readable, nothing glows). */
   nightGain: 2.6,
+  /** On top of it for the disc of the step at work: amber goes brown in blue light. */
+  nightNow: 1.7,
   /** Pick radius of a mark as a share of the disc radius. */
   pick: 0.7,
   capacity: 1500,

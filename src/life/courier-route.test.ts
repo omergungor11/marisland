@@ -35,6 +35,24 @@ describe('courier voyage routes', () => {
     expect(kinds.length).toBe(42);
   });
 
+  it('keeps off the star fort and the sea stacks', () => {
+    for (const seed of [1001, 7]) {
+      const w = generateWorld(seed);
+      const solids = [...w.marina, ...w.seamarks].filter((f) => COURIER.route.solid[f.defId]);
+      expect(solids.length).toBeGreaterThan(1);
+      for (const a of THEME_IDS)
+        for (const b of THEME_IDS) {
+          const r = voyageRoute(w, a, b);
+          for (const f of r ? solids : [])
+            for (const p of r?.pts ?? [])
+              expect(
+                Math.hypot(p.x - f.x, p.y - f.z),
+                `${seed} ${a}>${b} ${f.defId}`,
+              ).toBeGreaterThan(COURIER.route.solid[f.defId] - 1.5);
+        }
+    }
+  });
+
   it('is deterministic', () => {
     const a = voyageRoute(world, 'marketing', 'qa');
     const b = voyageRoute(generateWorld(1001), 'marketing', 'qa');

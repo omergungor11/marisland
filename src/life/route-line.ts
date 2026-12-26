@@ -92,6 +92,7 @@ export class RouteLine extends AgentKind {
   private key = '';
   private n = 0;
   private gain = 1;
+  private dark = 0;
   private t = 0;
   private readonly radius: Float32Array;
 
@@ -222,7 +223,8 @@ export class RouteLine extends AgentKind {
 
   private draw(): void {
     const plan = this.shown as RoutePlan;
-    this.gain = 1 + (ROUTE_MAP.nightGain - 1) * this.night();
+    this.dark = this.night();
+    this.gain = 1 + (ROUTE_MAP.nightGain - 1) * this.dark;
     const P = ROUTE_MAP.pick;
     for (const m of this.marks) {
       const r = this.sizeAt(m.x, m.z);
@@ -265,7 +267,10 @@ export class RouteLine extends AgentKind {
     const base = ROUTE_MAP.discLift;
     const [rim, fill, ink] = DISC[mark];
     this.put(x, z, yaw, r, r * up, base + L, rim, r);
+    const gain = this.gain;
+    if (mark === 'now') this.gain *= 1 + (ROUTE_MAP.nightNow - 1) * this.dark;
     this.put(x, z, yaw, r * 0.82, r * up * 0.82, base + L * 2, fill, r);
+    this.gain = gain;
     const w = ROUTE_MAP.stroke * r;
     const half = r * 0.66;
     for (const [x0, y0, x1, y1] of ROUTE_DIGITS[n % ROUTE_DIGITS.length]) {

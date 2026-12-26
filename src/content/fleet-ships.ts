@@ -285,6 +285,8 @@ export const COURIER = {
     gridCell: 3,
     gridMargin: 90,
     pathDepth: 2.5,
+    /** What stands in the water and is not in the height field, by prop: radius the ship keeps off, u. */
+    solid: { starFort: 10, seaStack: 4 } as Readonly<Record<string, number>>,
   },
   /** Crates per deck (rest stack on the slots) and the spare crate / scroll instances for hops. */
   maxCrates: 3,

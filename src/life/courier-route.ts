@@ -16,7 +16,10 @@ import { COURIER } from '../content/fleet-ships.ts';
 import { arcLengths, smoothPolyline, type Vec2 } from '../core/math/catmull-rom.ts';
 import { heightAt, type ThemeId, type WorldData } from '../world/types.ts';
 
-export type CourierWorld = Pick<WorldData, 'islands' | 'docks' | 'boatRoutes' | 'height'>;
+export type CourierWorld = Pick<
+  WorldData,
+  'islands' | 'docks' | 'boatRoutes' | 'height' | 'marina' | 'seamarks'
+>;
 
 export interface Berth {
   x: number;
@@ -68,10 +71,21 @@ export function berthOf(world: CourierWorld, theme: ThemeId): Berth | null {
   };
 }
 
-const wet = (world: CourierWorld, x: number, z: number): boolean =>
-  heightAt(world.height, x, z) <= -COURIER.route.depth;
+/** Inside a fort or a sea stack: they float on the water, the height field does not know them. */
+const solid = (world: CourierWorld, x: number, z: number): boolean => {
+  const at = (f: { defId: string; x: number; z: number }): boolean =>
+    Math.hypot(f.x - x, f.z - z) < (COURIER.route.solid[f.defId] ?? 0);
+  return world.marina.some(at) || world.seamarks.some(at);
+};
 
-/** Samples of the polyline that stand on land (the first / last `slack` u exempt). */
+const wet = (
+  world: CourierWorld,
+  x: number,
+  z: number,
+  depth: number = COURIER.route.depth,
+): boolean => heightAt(world.height, x, z) <= -depth && !solid(world, x, z);
+
+/** Samples of the polyline that stand on land or in something solid (the first / last `slack` u exempt). */
 export function landSamples(
   world: CourierWorld,
   pts: readonly Vec2[],
@@ -192,8 +206,7 @@ function seaPath(world: CourierWorld, a: Berth, b: Berth): VoyageRoute | null {
   const open = new Uint8Array(w * h);
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++)
-      open[j * w + i] =
-        heightAt(world.height, minX + i * cell, minZ + j * cell) <= -R.pathDepth ? 1 : 0;
+      open[j * w + i] = wet(world, minX + i * cell, minZ + j * cell, R.pathDepth) ? 1 : 0;
   const cellOf = (p: Vec2): number => {
     // nearest open cell to a lead point
     const ci = Math.round((p.x - minX) / cell);
