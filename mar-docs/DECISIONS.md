@@ -2,6 +2,21 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-235: What the security review changed, and what it left open (TASK-748) — 2026-12-27
+
+**Closed.** The dev server handed out `fleet-private/` and the session logs to any page on this machine; `vite.config.ts` denies them. A bridge that goes down starts nothing any more and ends its
+`claude` processes; `runs/pids.json` lets the next bridge end those of a killed one (pid and start time must both match). A second bridge that finds the port taken writes nothing. A prompt
+cannot be read as a flag, the title run has no tools, a hand-off loses characters the gate cannot show, the web guard reads percent codes that are not UTF-8, and a session that changes an
+`island.json` or `.mcp.json` ends as an error. That last one also hits an `island.json` edited by hand while a session runs.
+
+**Open, needs the user.** The bridge trusts every local program and every localhost page (`origin.ts`). So code that an island may run could approve its own gate. The remedy is a secret per
+bridge start that the panel presents; it only helps if an island cannot read it.
+
+**Open, needs a real run first.** Deny rules bind Claude's tools and not the programs those start, so `fleet-private/` can be read by an allowed command (sandbox with denyRead). Island sessions
+load the user's global settings and MCP servers (`--strict-mcp-config`, `--setting-sources project`).
+
+**Accepted.** `Grep` over a directory in a web run may return uncommitted text; `leaks()` does not read every encoding.
+
 ## D-234: The morning summary is off, and says no in every unclear case (TASK-751) — 2026-12-26
 
 **Decision.** It is the only thing in the panel that spends quota without a press on that day, so it is a task of the existing scheduler (same tick, log and daily cap) and not a second timer.

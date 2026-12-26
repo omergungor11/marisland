@@ -54,7 +54,17 @@ export interface ChatSpawn {
 }
 
 /** Files of a project that hold secrets. A project may well have them; the chat never needs them. */
-export const SECRET_FILES = ['.env', '.env.*', '*.pem', '*.key', '*.p12', 'id_rsa*', 'id_ed25519*'];
+export const SECRET_FILES = [
+  '.env',
+  '.env.*',
+  '*.pem',
+  '*.key',
+  '*.p12',
+  'id_rsa*',
+  'id_ed25519*',
+  '.npmrc',
+  '.netrc',
+];
 
 const overlap = (a: string, b: string): boolean => within(a, b) || within(b, a);
 

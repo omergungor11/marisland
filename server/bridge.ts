@@ -173,7 +173,6 @@ const writeIndex = (): void => {
   writeFileSync(tmp, serializeIndex(index));
   renameSync(tmp, indexPath(RUNS));
 };
-writeIndex();
 // sessions recorded before M41 have no lastSeq: derive it once from the jsonl
 for (const s of index.sessions) {
   const f = runPath(RUNS, s.id);
@@ -1590,7 +1589,8 @@ wss.on('connection', (ws, req) => {
 
 server.listen(cfg.port, HOST, () => {
   console.info(`fleet bridge: http://localhost:${cfg.port}  ws ${FLEET_WS_PATH}`);
-  // only now: a second bridge that could not take the port must not start anything
+  // only now: a second bridge that could not take the port must not start or write anything
+  writeIndex();
   home.sweep();
   // before anything can go on with their sessions
   const lost = children.reap();
@@ -1601,6 +1601,9 @@ server.listen(cfg.port, HOST, () => {
     scheduler.start();
     console.info(`fleet schedule: on, at most ${schedCfg.maxPerDay} automatic starts a day`);
   }
+  const haiku = process.env.ANTHROPIC_DEFAULT_HAIKU_MODEL;
+  if (haiku && !haiku.includes('haiku'))
+    console.warn(`fleet: titles and the morning summary run on ${haiku}, which may cost more`);
   if (!terminal) return;
   const t0 = performance.now();
   terminal.start();

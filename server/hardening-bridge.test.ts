@@ -46,9 +46,8 @@ async function until(what: () => boolean, ms = 20_000): Promise<void> {
   }
 }
 const quiet = (ms = 900): Promise<void> => new Promise((r) => setTimeout(r, ms));
-async function boot(): Promise<void> {
-  log = '';
-  bridge = spawn(process.execPath, ['--import', 'tsx', 'server/bridge.ts'], {
+const launch = (): ChildProcess =>
+  spawn(process.execPath, ['--import', 'tsx', 'server/bridge.ts'], {
     cwd: repo,
     env: {
       PATH: [join(dir, 'bin'), ...SYSTEM].join(':'),
@@ -61,6 +60,9 @@ async function boot(): Promise<void> {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+async function boot(): Promise<void> {
+  log = '';
+  bridge = launch();
   bridge.stdout!.on('data', (d: Buffer) => (log += d.toString()));
   bridge.stderr!.on('data', (d: Buffer) => (log += d.toString()));
   await until(() => log.includes('fleet bridge:'));
@@ -185,6 +187,22 @@ describe('a bridge that goes down', () => {
     expect(alive(other.pid!)).toBe(true);
     other.kill();
   }, 60_000);
+});
+
+describe('a second bridge', () => {
+  it('that finds the port taken changes nothing on disk', async () => {
+    const calls = fake.calls().length;
+    const s = await start('Broşür', { hangs: true });
+    await until(() => fake.calls().length > calls && now(s).status === 'running');
+    const file = join(dir, 'runs/index.json');
+    await until(() => readFileSync(file, 'utf8').includes('"running"'));
+    const before = readFileSync(file, 'utf8');
+    const second = launch();
+    await new Promise((ok) => second.once('close', ok));
+    expect(readFileSync(file, 'utf8')).toBe(before);
+    send({ type: 'stop', sessionId: s.id });
+    await until(() => now(s).status === 'stopped');
+  }, 40_000);
 });
 
 describe('a damaged index.json', () => {
