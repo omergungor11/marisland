@@ -34,8 +34,10 @@ export const CHAT_MOCK_IDS = {
   done: id(6),
   paused: id(7),
   live: id(8),
+  /** Interrupted between two steps (TASK-745). */
+  held: id(9),
   /** A brand's agent proposes facts (TASK-747): one is added already. */
-  facts: id(9),
+  facts: id(0),
 } as const;
 
 type Sample = Omit<ChatTurn, 'id' | 'at' | 'endedAt'> & { agoMin: number; tookS?: number };
@@ -254,7 +256,7 @@ interface Approved {
   prompt: string;
   reply: string;
   route: Omit<ChatRoute, 'brand' | 'key' | 'capUsd'>;
-  run: Pick<RouteRun, 'id' | 'status' | 'steps' | 'costUsd' | 'why'>;
+  run: Pick<RouteRun, 'id' | 'status' | 'steps' | 'costUsd' | 'why' | 'costOpen'>;
 }
 
 const approved: Approved[] = [
@@ -352,6 +354,29 @@ const approved: Approved[] = [
       status: 'running',
       steps: [{ state: 'running', sessionId: 'mock-research-0' }, { state: 'planned' }],
       costUsd: 0.24,
+    },
+  },
+  {
+    chat: CHAT_MOCK_IDS.held,
+    brand: 'deneme-berber',
+    agoMin: 240,
+    prompt: 'Vitrin fotoğraflarını gözden geçirip yeni bir düzen önerelim.',
+    reply: 'Önce kareler denetlensin, sonra düzen önerilsin.',
+    route: {
+      title: 'Deneme Berber vitrin düzeni',
+      steps: [
+        { island: 'qa', task: 'Vitrin karelerini karşılaştır.', gives: 'Sorunlu kareler.' },
+        { island: 'design', task: 'Yeni bir vitrin düzeni öner.', gives: 'Bir taslak.' },
+      ],
+      research: { state: 'skipped', why: 'small' },
+      estimate: { samples: 2, ms: 8 * MIN, costUsd: 0.5 },
+    },
+    run: {
+      id: 'req-qa-cast3',
+      status: 'interrupted',
+      steps: [{ state: 'done', sessionId: 'mock-qa-cast3' }, { state: 'planned' }],
+      costUsd: 0.12,
+      costOpen: true,
     },
   },
 ];

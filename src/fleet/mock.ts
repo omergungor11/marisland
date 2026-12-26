@@ -8,7 +8,7 @@
  * (no wall clock).
  */
 import { FLEET_MOCK as M, FLEET_MOCK_PROJECTS as MP } from '../content/fleet.ts';
-import { MOCK_REPORTS } from '../content/session-view.ts';
+import { MOCK_PROMPTS, MOCK_REPORTS, MOCK_WEB } from '../content/session-view.ts';
 import { parseReport } from './report-text.ts';
 import { PORTRAIT_CAST } from '../content/fleet-portrait.ts';
 import { THEMES } from '../content/themes.ts';
@@ -433,6 +433,9 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
       ...(project ? { project } : {}),
       ...(summary ? { summary } : {}),
       ...(report ? { report } : {}),
+      ...(drawn.id === MOCK_WEB.session
+        ? { web: { opened: [...MOCK_WEB.opened] }, report: MOCK_REPORTS.research }
+        : {}),
     };
     const h = mockHistory(o.seed, s);
     lines.set(s.id, h);
@@ -448,7 +451,12 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
   for (const s of cast.sessions) {
     const h = mockHistory(o.seed, s);
     lines.set(s.id, h);
-    state.set(s.id, h.length ? { ...s, lastSeq: h.length - 1 } : s);
+    const prompt = MOCK_PROMPTS[s.id];
+    state.set(s.id, {
+      ...s,
+      ...(prompt ? { prompt } : {}),
+      ...(h.length ? { lastSeq: h.length - 1 } : {}),
+    });
   }
   for (const s of mockTerminal(o.now)) state.set(s.id, s);
   // TASK-733: two of them were started by a mock schedule
@@ -596,6 +604,8 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
       island: c.island,
       agent: c.agent ?? 'default',
       title,
+      // as the bridge: only what the user typed
+      ...(c.parentId || c.schedule ? {} : { prompt: c.prompt }),
       status: 'running',
       startedAt: at,
       updatedAt: at,
@@ -702,6 +712,14 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
             timers.delete(t);
           }
           scripted.delete(s.id);
+          // as the bridge: its open gates close as refused, and it is not resumed
+          for (const g of gates.values())
+            if (g.fromSessionId === s.id && g.status === 'pending') {
+              const next: FleetGate = { ...g, status: 'denied', answeredAt: at };
+              gates.set(g.id, next);
+              reported.add(g.id);
+              emit({ type: 'gate', gate: next });
+            }
           upsert(s.id, { status: 'stopped', endedAt: at, reason: 'durduruldu' });
           return true;
         }

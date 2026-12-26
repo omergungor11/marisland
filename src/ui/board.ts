@@ -6,7 +6,7 @@ import { adminSpec } from '../core/params.ts';
 import { needsLook } from '../fleet/schedule-view.ts';
 import { createChatTab } from './board-chat.ts';
 import type { BoardContext } from './board-context.ts';
-import { createJobsTab } from './board-jobs.ts';
+import { createJobsTab, type JobsShow } from './board-jobs.ts';
 import { createKbView, type KbTab } from './board-kb.ts';
 import { createProjectsTab } from './board-projects.ts';
 import { createReportView } from './board-report.ts';
@@ -82,7 +82,9 @@ export function createBoard(o: BoardContext): Board {
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   const projects = createProjectsTab(o, (id) => openChat(id));
-  const jobs = createJobsTab(o, projects.projects, () => syncSearch());
+  const jobs = createJobsTab({ ...o, openChat: (id) => openChat(id) }, projects.projects, () =>
+    syncSearch(),
+  );
   const schedule = createScheduleView(o, projects.projects);
   const studio = createStudioView(o);
   const chat = createChatTab({ ...o, openJob: (id) => openJob(id) }, projects.projects);
@@ -170,11 +172,11 @@ export function createBoard(o: BoardContext): Board {
     if (!o.capture) jobs.el.querySelector<HTMLElement>('.mar-job-title')?.focus();
   }
 
-  /** The conversation of a finished job, from a brand's history (TASK-747). */
+  /** A route's conversation, from its job (TASK-745) or a brand's history (TASK-747). */
   function openChat(id: string): void {
     chat.show(id);
-    setTab('sohbet');
-    // the button is off screen now
+    if (tab === 'sohbet') render();
+    else setTab('sohbet');
     if (!o.capture) chat.el.querySelector<HTMLElement>('.mar-chat-head h3')?.focus();
   }
 
@@ -227,12 +229,15 @@ export function createBoard(o: BoardContext): Board {
       if (A.tabs.some(([id]) => id === t)) tab = t as AdminTab;
       if (t === 'sessionlar') {
         // `sessionlar:@zamanli[,<ScheduleView.show>]`, `sessionlar:@studyo[,<StudioView.show>]`,
-        // `sessionlar:@is,<job id>` (TASK-744)
-        const m = /^@(zamanli|studyo|is)(?:,(.*))?$/.exec(arg);
-        sessView = m && m[1] !== 'is' ? (m[1] as 'zamanli' | 'studyo') : 'liste';
+        // `sessionlar:@is,<job id>` (TASK-744); `@menu|@cevap|@tekrar,<job id>` and
+        // `@sabit|@arsiv,<id~id>` (TASK-745, `JobsTab.show`)
+        const m = /^@(zamanli|studyo|is|menu|cevap|tekrar|sabit|arsiv)(?:,(.*))?$/.exec(arg);
+        sessView = m?.[1] === 'zamanli' || m?.[1] === 'studyo' ? m[1] : 'liste';
         jobs.query = m ? '' : arg;
         if (m?.[1] === 'is') jobs.open(m[2] ?? '');
-        else if (m?.[2]) (sessView === 'studyo' ? studio : schedule).show(m[2]);
+        else if (sessView !== 'liste') {
+          if (m?.[2]) (sessView === 'studyo' ? studio : schedule).show(m[2]);
+        } else if (m) jobs.show(m[1] as JobsShow, m[2] ?? '');
       }
       // `sohbet:<conversation id>|@new|@off` (TASK-743)
       if (t === 'sohbet') chat.show(arg);

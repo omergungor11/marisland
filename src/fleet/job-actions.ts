@@ -1,0 +1,86 @@
+/**
+ * TASK-745: what a job of the İşler tab offers, by its state. Pure, no DOM. Nothing is offered that
+ * the bridge would refuse: no command for a terminal session or for a route that is not over, "reply"
+ * and "try again" only once nothing of the job is live.
+ */
+import type { Job } from './jobs.ts';
+import { isLive, type FleetSession, type RouteRun } from './protocol.ts';
+import { isTerminal } from './state.ts';
+
+export type JobAct =
+  | 'decide'
+  | 'ask'
+  | 'route'
+  | 'reply'
+  | 'stop'
+  | 'retry'
+  | 'pin'
+  | 'unpin'
+  | 'archive'
+  | 'unarchive';
+
+export interface JobActions {
+  /** The one button of the card. */
+  main: JobAct | null;
+  /** Behind "…". */
+  menu: JobAct[];
+}
+
+export const routeOpen = (run: RouteRun | undefined): boolean =>
+  run?.status === 'running' || run?.status === 'paused' || run?.status === 'interrupted';
+
+const own = (job: Job): FleetSession[] =>
+  job.steps.flatMap((x) => (x.session && !isTerminal(x.session) ? [x.session] : []));
+
+/**
+ * What "Durdur" stops, in tree order: a parent before its children, so the report of a stopped child
+ * finds nobody to wake.
+ */
+export const stopTargets = (job: Job): string[] =>
+  own(job)
+    .filter(isLive)
+    .map((s) => s.id);
+
+/** The session a reply goes to: the latest at the top of the tree, the one the card quotes. */
+export const replyTarget = (job: Job): FleetSession | null =>
+  job.steps.filter((x) => x.depth === 0 && x.session && !isTerminal(x.session)).at(-1)?.session ??
+  null;
+
+/** The session "Tekrar dene" copies: the one the user's request started. */
+export const retryTarget = (job: Job): FleetSession | null => own(job)[0] ?? null;
+
+export function jobActions(
+  job: Job,
+  c: { connected: boolean; pinned: boolean; archived: boolean },
+): JobActions {
+  const open = routeOpen(job.route);
+  const bridge = c.connected && !job.terminal && !open;
+  const done = job.column === 'done';
+  const stop = bridge && stopTargets(job).length > 0;
+  const reply = bridge && done && replyTarget(job) !== null;
+  const retry = bridge && done && retryTarget(job) !== null;
+
+  const wait = job.waits[0]?.kind;
+  const main: JobAct | null = wait
+    ? wait === 'gate'
+      ? 'decide'
+      : wait
+    : open
+      ? 'route'
+      : stop
+        ? 'stop'
+        : retry && (job.failed || job.stopped)
+          ? 'retry'
+          : reply
+            ? 'reply'
+            : null;
+  const list: (JobAct | false)[] = [
+    job.route !== undefined && 'route',
+    reply && 'reply',
+    retry && 'retry',
+    stop && 'stop',
+    c.pinned ? 'unpin' : 'pin',
+    done && (c.archived ? 'unarchive' : 'archive'),
+  ];
+  return { main, menu: list.filter((a): a is JobAct => a !== false && a !== main) };
+}

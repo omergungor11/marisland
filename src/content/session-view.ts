@@ -125,6 +125,46 @@ export const JOBS = {
   idleHead: (n: number): string => `Açık terminal, sıra sende · ${n}`,
   decide: 'Karar ver',
   seeAsk: 'Soruyu gör',
+  /** TASK-745: the actions of a job (`fleet/job-actions.ts`). */
+  act: {
+    route: 'Rotaya git',
+    reply: 'Yanıtla',
+    stop: 'Durdur',
+    retry: 'Tekrar dene',
+    pin: 'Sabitle',
+    unpin: 'Sabitlemeyi kaldır',
+    archive: 'Arşivle',
+    unarchive: 'Arşivden çıkar',
+  },
+  more: '…',
+  moreLabel: (title: string): string => `Diğer işlemler: ${title}`,
+  pinnedTag: 'Sabit',
+  archivedFilter: 'Arşiv',
+  archiveEmpty: 'Arşivde iş yok.',
+  routePaused: (why: string): string => (why ? `Rota duraklatıldı: ${why}` : 'Rota duraklatıldı.'),
+  routeCut: 'Rota yarıda kaldı; sen devam ettirene kadar bekler.',
+  notSent: 'Gönderilemedi: bridge bağlantısı yok.',
+  reply: {
+    label: (title: string): string => `Yanıt: ${title}`,
+    placeholder: 'Bu session’a yaz…',
+    send: 'Gönder',
+    cancel: 'Vazgeç',
+    sending: 'Gönderiliyor…',
+  },
+  redo: {
+    head: 'Tekrar dene',
+    hint: 'Yeni bir iş açar. “Başlat”a basmadan hiçbir şey çalışmaz, kota harcanmaz.',
+    noPrompt: 'İlk metin kayıtlı değil: yeniden yazman gerekiyor.',
+    projectGone: 'Projesi artık kayıtlı değil: projesiz başlar ya da başka bir proje seç.',
+    agentGone: 'Agent’ı artık yok: adanın kendisiyle başlar ya da başka bir agent seç.',
+    island: 'Ada',
+    project: 'Proje',
+    noProject: 'Projesiz',
+    prompt: 'Ne yapılsın?',
+    go: 'Başlat',
+    sending: 'Başlatılıyor…',
+    cancel: 'Vazgeç',
+  },
   gate: (island: string, prompt: string): string =>
     `${island} adasına devir için onayını istiyor: ${prompt}`,
   ask: (what: string): string => `${what}. Cevabı terminalde ver.`,
@@ -163,6 +203,25 @@ export const JOBS = {
   moreFiles: (n: number): string => `${n} dosya daha`,
   openSession: 'Session’ı aç',
   lastTool: (tool: string): string => `Son araç: ${tool}`,
+} as const;
+
+/** TASK-745: pinned and archived jobs, ids only, in this browser (`<key><fleet mode>`). */
+export const JOB_MARKS = { key: 'marisland.jobs.', pins: 100, archive: 500 } as const;
+
+/** `?fleet=mock`: prompts of a few finished sessions, for "Tekrar dene"; the rest have none. */
+export const MOCK_PROMPTS: Readonly<Record<string, string>> = {
+  'mock-coding-cast0':
+    'Zoom kademesi değişirken titreme var.\nÖnce sorunu gösteren bir test yaz, sonra düzelt.',
+  'mock-qa-cast3': 'Gece çekimlerinde kontrastı karşılaştır ve sorunlu kareleri listele.',
+};
+
+/**
+ * `?fleet=mock`: one Research session that read the web (TASK-742), with a report, so the "Açılan
+ * adresler" block of an opened job can be seen. Seed 1001 has no finished Research session.
+ */
+export const MOCK_WEB = {
+  session: 'mock-research-2',
+  opened: ['https://example.com/paket-kahve', 'https://example.org/kucuk-isletme/satis-sayfasi'],
 } as const;
 
 /** `?fleet=mock`: what the report of a finished session says, per island (TASK-744). */

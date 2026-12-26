@@ -108,7 +108,14 @@ export function cardModel(c: CardInput): CardModel {
     [R.project, route.project ? (c.projectName(route.project) ?? route.project) : R.noProject],
     [R.estimate, estimateText(route.estimate)],
     [R.cap, R.capText(route.capUsd)],
-    ...(run ? [[R.spent, money(run.costUsd)] as [string, string]] : []),
+    ...(run
+      ? [
+          [R.spent, run.costOpen ? R.atLeast(money(run.costUsd)) : money(run.costUsd)] as [
+            string,
+            string,
+          ],
+        ]
+      : []),
   ];
   const steps = route.steps.map((s, i): CardStep => {
     const state = run?.steps[i]?.state;
