@@ -5,6 +5,7 @@ import type { PropStore } from '../../world/prop-store.ts';
 import { PropFlag } from '../../world/prop-store.ts';
 import { OCCUPANCY } from '../../content/activity.ts';
 import { bandCasts, bandReaches } from '../../detail/reveal.ts';
+import { freeAfterUpload, geometryBytes } from '../free-after-upload.ts';
 
 /**
  * Far structure merge (TASK-407, D-049; every tier since TASK-611): the LOD1 instances of an island are drawn
@@ -171,7 +172,7 @@ export function createFarMerge(d: FarMergeDeps): FarMerge {
     m.mesh.geometry.dispose();
     const a = m.mesh.geometry.getAttribute('position');
     stats.vertices -= a.count;
-    stats.bytes -= bytesOf(m.mesh.geometry);
+    stats.bytes -= geometryBytes(m.mesh.geometry);
   };
   d.scope.defer(() => {
     cancel();
@@ -314,8 +315,7 @@ export function createFarMerge(d: FarMergeDeps): FarMerge {
         const a = opt[oi];
         if (a) geo.setAttribute(x.name, new THREE.BufferAttribute(a, 1));
       });
-      geo.computeBoundingSphere();
-      geo.computeBoundingBox();
+      freeAfterUpload(geo); // written once; an edit builds new ones from the groups
       // an InstancedMesh of one identity instance: the instanced program, no new one
       const mesh = new THREE.InstancedMesh(geo, c.mats.material, 1);
       mesh.setMatrixAt(0, _m.identity());
@@ -329,7 +329,7 @@ export function createFarMerge(d: FarMergeDeps): FarMerge {
       d.root.add(mesh);
       out.push({ mesh, island: c.island, tiers: c.tiers, fade: c.fade });
       stats.vertices += n;
-      stats.bytes += bytesOf(geo);
+      stats.bytes += geometryBytes(geo);
       yield;
     }
   }
@@ -440,10 +440,4 @@ export function createFarMerge(d: FarMergeDeps): FarMerge {
     meshes,
     stats,
   };
-}
-
-function bytesOf(g: THREE.BufferGeometry): number {
-  let b = 0;
-  for (const a of Object.values(g.attributes)) b += (a.array as Float32Array).byteLength;
-  return b;
 }

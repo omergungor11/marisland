@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { geometryBytes } from '../free-after-upload.ts';
 import type { WorldData } from '../../world/types.ts';
 import { CHUNK_CELLS, Zone } from '../../world/types.ts';
 import { TERRAIN_FACETS, TERRAIN_LOD } from '../../content/terrain.ts';
@@ -415,12 +416,6 @@ export function buildChunkGeometry(
   geometry.boundingSphere!.radius += maxDy;
   geometry.boundingBox!.expandByScalar(maxDy);
   return { geometry, stats: { triangles: tris, minY, maxY, bytes: geometryBytes(geometry) } };
-}
-
-export function geometryBytes(g: THREE.BufferGeometry): number {
-  let b = g.index ? g.index.array.byteLength : 0;
-  for (const a of Object.values(g.attributes)) b += (a as THREE.BufferAttribute).array.byteLength;
-  return b;
 }
 
 /** One indexed geometry from several chunk geometries with the same attributes (island merge). */

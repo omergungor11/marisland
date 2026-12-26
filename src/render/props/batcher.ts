@@ -38,6 +38,7 @@ import {
 import { ALWAYS_APPEAR, APPEAR_OUT_SECONDS, HIDDEN_APPEAR, encodeAppearOut } from './appear.ts';
 import { createFarMerge, type FarMerge } from './far-merge.ts';
 import { bakeCreases } from './creases.ts';
+import { freeAfterUpload, hasCpuCopy } from '../free-after-upload.ts';
 import { NEAR_MERGE } from '../../content/budgets.ts';
 import {
   armTier,
@@ -299,15 +300,28 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
   const root = new THREE.Group();
   root.name = 'props';
   const geoCache = new Map<string, THREE.BufferGeometry>();
+  const nearMaxVerts = d.nearMergeMaxVerts ?? NEAR_MERGE.maxVerts;
+  /**
+   * TASK-709: may a geometry's CPU copy go once it is on the GPU? Its readers are the merges: the far one
+   * takes every LOD1, the near one LOD0 groups of at most `nearMaxVerts` vertices that are no trees
+   * (`nearCandidate`; one instance alone must fit). Tree colours (`treeStats`) are cached and built
+   * again if need be. A world geometry (`geometryOverride`) may serve both LODs.
+   */
+  const gpuOnly = (def: PropDef, lod: Lod, g: THREE.BufferGeometry): boolean =>
+    lod === 0 &&
+    def.id !== 'treeBlob' && // recoloured per class, also after edits
+    ((def.flags & PropFlag.clusterable) !== 0 || vertexCount(g) > nearMaxVerts);
   const geometryFor = (def: PropDef, variant: number, lod: Lod): THREE.BufferGeometry => {
     const key = `${def.geo}:${variant}:${lod}`;
     let g = geoCache.get(key);
     if (!g) {
-      g = d.geometryOverride?.(def.id, lod, variant) ?? buildProp(def.geo, d.seed, variant, lod);
+      const own = d.geometryOverride?.(def.id, lod, variant);
+      g = own ?? buildProp(def.geo, d.seed, variant, lod);
       // bevel edge light (TASK-594): near geometry only, never ground cover (LOD1 is drawn beyond
       // the edge-light ramp, the far merge keeps its compact emissive)
       if (d.creases && lod === 0 && (def.flags & PropFlag.groundCover) === 0) g = bakeCreases(g);
       g = compactAttributes(g, d.compactColor ?? false);
+      if (!own && gpuOnly(def, lod, g)) freeAfterUpload(g);
       d.scope.add(g);
       geoCache.set(key, g);
     }
@@ -374,7 +388,13 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
   const treeStats = (def: PropDef, variant: number): CanopyStats => {
     const key = `${def.geo}:${variant}`;
     let st = statsCache.get(key);
-    if (!st) statsCache.set(key, (st = geoStats(geometryFor(def, variant, 0))));
+    if (!st) {
+      let g = geometryFor(def, variant, 0);
+      // drawn before an edit asked for its colour: build it once more
+      if (!hasCpuCopy(g.getAttribute('position')))
+        g = compactAttributes(buildProp(def.geo, d.seed, variant, 0), d.compactColor ?? false);
+      statsCache.set(key, (st = geoStats(g)));
+    }
     return st;
   };
   const createBlobColors = (blobDef: PropDef) => {
@@ -972,6 +992,10 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
     root.remove(old);
     root.add(mesh);
     old.dispose();
+    // the prop's own attributes live on in the new geometry (and in other groups): disposing them
+    // here would delete their buffers, and their CPU copy may be gone (TASK-709)
+    for (const name of Object.keys(oldGeo.attributes))
+      if (geo.getAttribute(name) === oldGeo.getAttribute(name)) oldGeo.deleteAttribute(name);
     oldGeo.dispose();
     g.mesh = mesh;
     g.appear = aAppear;
@@ -1286,7 +1310,6 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
       })
     : null;
   if (near) for (let i = 0; i < store.count; i++) near.markDirty(store.islandId[i]);
-  const nearMaxVerts = d.nearMergeMaxVerts ?? NEAR_MERGE.maxVerts;
   /**
    * A LOD0 group the near merge may take: per island, not ground cover / cluster proxy / tree,
    * casting like the merged mesh, at most `nearMaxVerts` pre-transformed vertices, and windy
@@ -1296,9 +1319,7 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
     if (g.lod !== 0 || g.groundCover || g.bucket === ALL_ISLANDS) return false;
     if ((g.members.length && g.members[0] < 0) || g.casts !== d.castShadows) return false;
     if ((g.def.flags & PropFlag.clusterable) !== 0) return false;
-    const geo = g.mesh.geometry;
-    const nv = geo.index ? geo.index.count : geo.getAttribute('position').count;
-    if (g.members.length * nv > nearMaxVerts) return false;
+    if (g.members.length * vertexCount(g.mesh.geometry) > nearMaxVerts) return false;
     if ((g.def.flags & PropFlag.windy) !== 0)
       for (const i of g.members) if (store.scale[i] !== 1) return false;
     return true;
@@ -1624,6 +1645,10 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
   };
   return batcher;
 }
+
+/** Vertices drawn per instance. */
+const vertexCount = (g: THREE.BufferGeometry): number =>
+  (g.index ?? g.getAttribute('position')).count;
 
 /** Canopy stats of a built prop geometry (clusters.ts `canopyStats`). */
 export function geoStats(g: THREE.BufferGeometry): CanopyStats {

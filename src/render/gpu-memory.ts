@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { attributeBytes, hasCpuCopy } from './free-after-upload.ts';
 
 /**
  * GPU memory from what is actually allocated (sweep D5b; replaces the old per-object guess):
@@ -155,24 +156,26 @@ export function measureGpuMemory(
   /** Optional per-target / per-texture list (debugging): `[name, MB]`. */
   detail?: [string, number][],
 ): GpuMemory {
-  const buffers = new Set<ArrayBufferLike | ArrayBufferView>();
+  const buffers = new Set<object>();
   let geometry = 0;
   const groups = new Map<string, number>();
   let group = 'other';
-  const addArray = (a: ArrayBufferView | undefined | null): void => {
-    if (!a || buffers.has(a)) return;
-    buffers.add(a);
-    geometry += a.byteLength;
-    groups.set(group, (groups.get(group) ?? 0) + a.byteLength);
+  const addBuffer = (key: object | undefined | null, bytes: number): void => {
+    if (!key || buffers.has(key)) return;
+    buffers.add(key);
+    geometry += bytes;
+    groups.set(group, (groups.get(group) ?? 0) + bytes);
   };
   const addAttr = (
     attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | null | undefined,
   ): void => {
     if (!attr) return;
+    // the CPU copy may be gone (TASK-709): the buffer is on the GPU all the same
+    if (!hasCpuCopy(attr)) return addBuffer(attr, attributeBytes(attr));
     const a = (attr as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute
       ? (attr as THREE.InterleavedBufferAttribute).data.array
       : (attr as THREE.BufferAttribute).array;
-    addArray(a as ArrayBufferView);
+    addBuffer(a, a.byteLength);
   };
   const found: Found = { targets: new Set(), textures: new Set() };
   const seen = new Set<object>();
