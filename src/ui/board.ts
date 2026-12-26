@@ -5,25 +5,27 @@ import { STUDIO } from '../content/studio.ts';
 import { adminSpec } from '../core/params.ts';
 import { needsLook } from '../fleet/schedule-view.ts';
 import type { BoardContext } from './board-context.ts';
+import { createJobsTab } from './board-jobs.ts';
 import { createKbView, type KbTab } from './board-kb.ts';
 import { createProjectsTab } from './board-projects.ts';
 import { createReportView } from './board-report.ts';
 import { createScheduleView } from './board-schedule.ts';
-import { createSessionsTab } from './board-sessions.ts';
 import { createStudioView } from './board-studio.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
  * Wide mode of the inspector (TASK-720; the "Admin" window of M43 before): the tab bar with the
- * search field, and Projeler / Session'lar / Hafıza / Bilgi / Raporlar under it. Raporlar holds two
+ * search field, and Projeler / İşler / Hafıza / Bilgi / Raporlar under it. Raporlar holds two
  * views (TASK-732): "Özet", the computed report, and "Dosyalar", the report files of the knowledge
- * base. Session'lar has three: "Liste", "Zamanlanmış" (TASK-733), the tasks that start sessions by
+ * base. İşler (TASK-744, tab id `sessionlar`) has three: "Pano", "Zamanlanmış" (TASK-733), the tasks that start sessions by
  * themselves, and "Agent · Skill" (TASK-734), what the sessions of an island can run as and use.
  */
 export interface Board {
   el: HTMLElement;
   /** `<tab>[:<arg>]` (`admin=`): a KB tab opens the `KbFile.path`, `sessionlar` searches the arg. */
   show(spec: string): void;
+  /** Esc inside the card: true when a tab stepped back itself (the open job). */
+  back(): boolean;
   render(): void;
   /** The store changed (the KB tabs only refresh the session count: a redraw would lose the scroll). */
   refresh(): void;
@@ -72,14 +74,14 @@ export function createBoard(o: BoardContext): Board {
   let kbQuery = '';
   /** The view of the Raporlar tab. */
   let view: (typeof R.views)[number][0] = 'ozet';
-  /** The view of the Session'lar tab. */
+  /** The view of the İşler tab. */
   let sessView: (typeof SESS_VIEWS)[number][0] = 'liste';
   const summary = (): boolean => tab === 'raporlar' && view === 'ozet';
   const kbShown = (): boolean => isKb(tab) && !summary();
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   const projects = createProjectsTab(o);
-  const sessions = createSessionsTab(o, projects.projects, () => syncSearch());
+  const jobs = createJobsTab(o, projects.projects, () => syncSearch());
   const schedule = createScheduleView(o, projects.projects);
   const studio = createStudioView(o);
   const kb = createKbView(o, {
@@ -94,12 +96,12 @@ export function createBoard(o: BoardContext): Board {
   const report = createReportView(o, projects.projects);
   kb.el.hidden = true;
   report.el.hidden = true;
-  body.append(projects.el, sessions.el, schedule.el, studio.el, kb.el, report.el);
+  body.append(projects.el, jobs.el, schedule.el, studio.el, kb.el, report.el);
 
-  const sessionViews = { liste: sessions, zamanli: schedule, studyo: studio };
+  const sessionViews = { liste: jobs, zamanli: schedule, studyo: studio };
 
   const renderCount = (): void => {
-    const text = ` · ${sessions.count()}`;
+    const text = ` · ${jobs.count()}`;
     if (tabCount.textContent !== text) tabCount.textContent = text;
   };
   /** A mark on the tab and on the view: a task was switched off by the bridge, or all have stopped. */
@@ -115,7 +117,7 @@ export function createBoard(o: BoardContext): Board {
     for (const b of tabsEl.querySelectorAll<HTMLButtonElement>('[data-tab]'))
       b.setAttribute('aria-selected', String(b.dataset.tab === tab));
     projects.el.hidden = tab !== 'projeler';
-    sessions.el.hidden = tab !== 'sessionlar' || sessView !== 'liste';
+    jobs.el.hidden = tab !== 'sessionlar' || sessView !== 'liste';
     schedule.el.hidden = tab !== 'sessionlar' || sessView !== 'zamanli';
     // the search is the list's
     search.hidden = tab === 'sessionlar' && sessView !== 'liste';
@@ -139,7 +141,7 @@ export function createBoard(o: BoardContext): Board {
   /** The search field shows the active tab's text: the sessions query or the KB search. */
   function syncSearch(): void {
     const sess = tab === 'sessionlar';
-    const want = sess ? sessions.query : kbQuery;
+    const want = sess ? jobs.query : kbQuery;
     if (search.value !== want) search.value = want;
     const ph = sess ? A.sessions.placeholder : A.search.placeholder;
     search.placeholder = ph;
@@ -160,7 +162,7 @@ export function createBoard(o: BoardContext): Board {
   };
   const onSearch = (): void => {
     if (tab === 'sessionlar') {
-      sessions.query = search.value;
+      jobs.query = search.value;
       return render();
     }
     kbQuery = search.value;
@@ -201,11 +203,13 @@ export function createBoard(o: BoardContext): Board {
       const { tab: t, arg } = adminSpec(spec);
       if (A.tabs.some(([id]) => id === t)) tab = t as AdminTab;
       if (t === 'sessionlar') {
-        // `sessionlar:@zamanli[,<ScheduleView.show>]`, `sessionlar:@studyo[,<StudioView.show>]`
-        const m = /^@(zamanli|studyo)(?:,(.*))?$/.exec(arg);
-        sessView = m ? (m[1] as 'zamanli' | 'studyo') : 'liste';
-        sessions.query = m ? '' : arg;
-        if (m?.[2]) (sessView === 'studyo' ? studio : schedule).show(m[2]);
+        // `sessionlar:@zamanli[,<ScheduleView.show>]`, `sessionlar:@studyo[,<StudioView.show>]`,
+        // `sessionlar:@is,<job id>` (TASK-744)
+        const m = /^@(zamanli|studyo|is)(?:,(.*))?$/.exec(arg);
+        sessView = m && m[1] !== 'is' ? (m[1] as 'zamanli' | 'studyo') : 'liste';
+        jobs.query = m ? '' : arg;
+        if (m?.[1] === 'is') jobs.open(m[2] ?? '');
+        else if (m?.[2]) (sessView === 'studyo' ? studio : schedule).show(m[2]);
       }
       // `raporlar:<KbFile.path>` opens that file; `raporlar` and `raporlar:@…` the computed report
       if (t === 'raporlar') {
@@ -223,6 +227,7 @@ export function createBoard(o: BoardContext): Board {
       }
     },
     render,
+    back: () => tab === 'sessionlar' && sessView === 'liste' && jobs.back(),
     refresh() {
       if (tab === 'projeler' || tab === 'sessionlar' || summary()) render();
       else {
@@ -241,7 +246,7 @@ export function createBoard(o: BoardContext): Board {
       studio.dispose();
       search.removeEventListener('input', onSearch);
       projects.dispose();
-      sessions.dispose();
+      jobs.dispose();
       kb.dispose();
       el.remove();
     },

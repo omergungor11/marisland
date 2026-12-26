@@ -8,6 +8,8 @@
  * (no wall clock).
  */
 import { FLEET_MOCK as M, FLEET_MOCK_PROJECTS as MP } from '../content/fleet.ts';
+import { MOCK_REPORTS } from '../content/session-view.ts';
+import { parseReport } from './report-text.ts';
 import { PORTRAIT_CAST } from '../content/fleet-portrait.ts';
 import { THEMES } from '../content/themes.ts';
 import { createRng, type Rng } from '../core/rng.ts';
@@ -240,6 +242,7 @@ export function mockChain(
       model: 'opus',
       lastLine: C.parentLast,
       lastSeq: pl.length - 1,
+      report: parseReport(C.parentLines.at(-1)!.text),
     },
   ];
   const answeredAgoS =
@@ -414,7 +417,13 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
     // M43: a few sessions work on a mock project (by id: no draws)
     const project = MP.sessions[drawn.id];
     const summary = drawn.status === 'done' ? M.summaries[drawn.island] : undefined;
-    const s = { ...drawn, ...(project ? { project } : {}), ...(summary ? { summary } : {}) };
+    const report = drawn.status === 'done' ? MOCK_REPORTS[drawn.island] : undefined;
+    const s = {
+      ...drawn,
+      ...(project ? { project } : {}),
+      ...(summary ? { summary } : {}),
+      ...(report ? { report } : {}),
+    };
     const h = mockHistory(o.seed, s);
     lines.set(s.id, h);
     state.set(s.id, h.length ? { ...s, lastSeq: h.length - 1 } : s);

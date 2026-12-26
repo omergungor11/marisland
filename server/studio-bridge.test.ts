@@ -239,6 +239,8 @@ describe('bridge with the studio', () => {
   it('a session runs as the agent, on resume too; unknown ones start nothing', async () => {
     const s = await run({ agent: 'coding-reviewer' });
     expect(s).toMatchObject({ agent: 'coding-reviewer', model: 'sonnet', status: 'done' });
+    // TASK-744: the parts of the report travel with the session
+    expect(s).toMatchObject({ summary: 'bitti', report: { summary: 'bitti' } });
     const first = calls().at(-1)!;
     expect(after(first, '--agent')).toBe('coding-reviewer');
     expect(first.filter((a) => a === '--model')).toHaveLength(1);

@@ -31,6 +31,7 @@ import {
   type FleetRequest,
   type FleetSession,
 } from '../src/fleet/protocol.ts';
+import { parseReport } from '../src/fleet/report-text.ts';
 import { THEME_IDS } from '../src/world/types.ts';
 import { firstOutOfBounds, policyChange, policyState, type PolicyState } from './bounds.ts';
 import { NUDGE_NOTICE, NUDGE_PROMPT, settleStep, withMaxTurns } from './done-gate.ts';
@@ -350,6 +351,7 @@ async function settleOk(run: Run): Promise<void> {
       ? { status: 'waiting' }
       : { status: 'done', endedAt: Date.now() };
   patch.summary = summaryLine(run.finalText ?? '');
+  patch.report = parseReport(run.finalText ?? '');
   publishSession(run, patch);
   if (!gated) finishRequest(run, bad ? 'error' : 'done');
 }

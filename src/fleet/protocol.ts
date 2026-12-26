@@ -28,6 +28,21 @@ export interface FleetRun {
   turns?: number;
 }
 
+/**
+ * TASK-744: what the last successful run's report says, cut to size by the bridge
+ * (`fleet/report-text.ts`). Model output: show it as text, never as HTML.
+ */
+export interface FleetReport {
+  /** Body of `## Özet`. */
+  summary?: string;
+  /** One line per item of `## Değişen dosyalar`. */
+  files?: string[];
+  /** Items past the cap. */
+  moreFiles?: number;
+  /** Body of `## HQ'ya öneri`. */
+  next?: string;
+}
+
 export interface FleetSession {
   /** Claude Code session id (also the `fleet/runs/<id>.jsonl` name). */
   id: string;
@@ -73,6 +88,8 @@ export interface FleetSession {
   lastLine?: string;
   /** TASK-732: first line of the last successful run's `## Özet` (bridge sessions only). */
   summary?: string;
+  /** TASK-744: set with `summary`; unset on older records and when the report has no such heading. */
+  report?: FleetReport;
   /**
    * TASK-733: a schedule started this session; `manual` = the user pressed "Şimdi çalıştır". Set by
    * the bridge only, a `start` command cannot carry it.

@@ -173,6 +173,10 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     tzMin: o.tzMin,
     capture: o.capture,
     openSession: (id) => go({ kind: 'session', id }, 'push'),
+    openGate: (id) => {
+      inbox.openGate(id);
+      go({ kind: 'inbox' }, 'push');
+    },
     active: () => view?.kind === 'board',
   });
   el.append(inbox.el, list.el, term.el, board.el);
@@ -319,6 +323,8 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     }
     if (view.kind !== 'board' && o.cardOpen()) return;
     e.preventDefault();
+    // an open job closes before the wide mode steps back (TASK-744)
+    if (view.kind === 'board' && board.back()) return;
     back();
   };
   backBtn.addEventListener('click', back);
