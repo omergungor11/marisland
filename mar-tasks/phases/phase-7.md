@@ -216,3 +216,5 @@ The general agent can write a short summary each morning. It is off until the us
 - The İşler tab has no DOM tests; the two-press "Durdur" was checked by hand in a browser.
 - `recipes.json` that cannot be read looks like an empty list in the panel; the reason shows only when something is saved.
 - Terminal strip: raw `##` marks, no copying of long ranges, "Durdur" of the session view still stops at one press while the strip and the board ask twice.
+- Route on the map: pressing the ship was not tried in a browser; a gate takes the ship back in the middle of a voyage; close up the dashes look like a rope.
+- Morning summary: an unread one slips below newer conversations; on a day with three automatic starts it is skipped; on a phone the older summary is cut at the top. `ANTHROPIC_DEFAULT_HAIKU_MODEL` could point `haiku` at a dearer model, which only the cap would notice.

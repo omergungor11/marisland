@@ -2,6 +2,27 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-234: The morning summary is off, and says no in every unclear case (TASK-751) — 2026-12-26
+
+**Decision.** It is the only thing in the panel that spends quota without a press on that day, so it is a task of the existing scheduler (same tick, log and daily cap) and not a second timer.
+It is off until the user turns it on from a page, in a question that names the most one run can cost ($0.10). It starts at most once per calendar date, not later than five minutes after its
+time, and only if something ended or began to wait. A failed run is not repeated that day; a run above the cap or three failures in a row switch it off.
+
+Code collects the record, a Haiku run without any tool words it. Titles and reports in the record may come from the web, so they stand in a block they cannot close, and the answer is kept as
+plain text: a route, question or fact in it is ignored. The process has its own session; the conversation is told about the summary as data.
+
+**Cost cap.** `--max-budget-usd` lets the answer that crosses it finish. Input, output, turns and time are limited too, so that one answer stays below the cap; a test checks the sum.
+
+**Open.** It has only run against the fake `claude`. The first real morning is the first real run.
+
+## D-233: An approved route is drawn on the sea (TASK-749) — 2026-12-26
+
+**Decision.** The map shows the route in work: a number disc per step, dots ahead, dashes behind, the courier ship on it. It costs two draw calls and no new shader program. At night the marks
+get a colour gain, the disc of the step at work a little more; nothing glows.
+
+**Fix on the way.** Voyages were planned on the height field, which does not know what floats: a ship sailed through the star fort (0.4–0.9 u from its centre in two of three worlds) and over
+sea stacks. `COURIER.route.solid` gives both a radius to keep off. Ferry lines did not change; a test walks every pair of islands in two worlds. Buoys are still passed closely.
+
 ## D-232: The strip shows the timeline or one session as a terminal (TASK-746) — 2026-12-26
 
 **Decision.** A switch in the dock strip's head: "Zaman çizelgesi" / "Terminal". The strip keeps its place, so the map and the İşler board stay visible beside it. The face and the last session
