@@ -184,6 +184,10 @@ describe('keeping a route (TASK-750)', () => {
     expect(() => save()).toThrow(W.file);
     expect(() => send({ op: 'recipe-remove', recipe: 'x' })).toThrow(W.file);
     expect(readFileSync(file(), 'utf8')).toBe('{"recipes": [{');
+    // TASK-748: and is not told as "no recipe"
+    expect(chat.state(page)).toMatchObject({ recipes: [], recipesBroken: true });
+    chat.recipesChanged();
+    expect(events.at(-1)).toMatchObject({ type: 'recipes', recipes: [], broken: true });
   });
 
   it('removes one', () => {

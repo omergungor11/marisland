@@ -126,7 +126,7 @@ function applyChat(st: FleetState, ev: ChatEvent): void {
     const rest = (st.chat.routes ?? []).filter((r) => r.id !== ev.run.id);
     st.chat = { ...st.chat, routes: [ev.run, ...rest].sort((a, b) => b.at - a.at) };
   } else if (ev.type === 'recipes') {
-    if (st.chat) st.chat = { ...st.chat, recipes: ev.recipes };
+    if (st.chat) st.chat = { ...st.chat, recipes: ev.recipes, recipesBroken: ev.broken };
   } else if (ev.type === 'chat-turns') st.chatTurns.set(ev.id, ev.turns);
   else if (ev.type === 'chat-gone') {
     put(ev.id);

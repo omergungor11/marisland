@@ -7,7 +7,7 @@
  * scrolled to unless it was at the end, and no event takes the focus. All model text is escaped.
  */
 import { BRAND } from '../content/brand.ts';
-import { CHAT, CHAT_VIEW as V } from '../content/chat.ts';
+import { CHAT, CHAT_VIEW as V, RECIPE_WHY } from '../content/chat.ts';
 import { FLEET_TERM } from '../content/fleet.ts';
 import { MORNING } from '../content/morning.ts';
 import { THEMES } from '../content/themes.ts';
@@ -575,7 +575,9 @@ export function createChatTab(
     });
     const body = items.length
       ? `<ul>${items.join('')}</ul>`
-      : `<p class="mar-chat-none">${esc(all.length ? K.none : K.hint)}</p>`;
+      : store.chat?.recipesBroken
+        ? `<p class="mar-chat-warn">${esc(RECIPE_WHY.file)}</p>`
+        : `<p class="mar-chat-none">${esc(all.length ? K.none : K.hint)}</p>`;
     return `<h4>${esc(K.head)}</h4>${body}`;
   };
   const renderRecipes = (show: boolean): void => {
