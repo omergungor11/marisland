@@ -65,6 +65,13 @@ export function accumulate(
 }
 
 /**
+ * A failed run can report less than the conversation had cost before it, or a zero: then its cost is
+ * not known, and the total that is known stays.
+ */
+export const knownCost = <T extends Pick<ResultInfo, 'ok' | 'costUsd'>>(base: number, r: T): T =>
+  r.ok || (r.costUsd && r.costUsd >= base) ? r : { ...r, costUsd: undefined };
+
+/**
  * The run's own numbers for `closeRun`: its cost is what it added to `base`, the total before it. A
  * lower total means `base` was summed twice by an older bridge: the run's share is unknown.
  */

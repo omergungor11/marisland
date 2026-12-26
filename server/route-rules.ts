@@ -11,7 +11,9 @@ import { posix } from 'node:path';
 import { ROUTE_RESEARCH, ROUTE_WHY, type CHAT } from '../src/content/chat.ts';
 import type {
   ChatRoute,
+  FleetBrand,
   FleetIsland,
+  FleetProject,
   FleetSession,
   RouteEstimate,
   RouteResearch,
@@ -36,6 +38,20 @@ export const routeIslands = (manifests: readonly IslandManifest[]): RouteIsland[
   manifests
     .filter((m) => !m.addDirs.some((d) => /^(\.|\.\.|fleet)(\/|$)/.test(posix.normalize(d))))
     .map(({ theme, name, role }) => ({ theme, name, role }));
+
+/** Registered projects of a brand, or the ones that belong to none. */
+export const brandProjects = (
+  brands: readonly FleetBrand[],
+  projects: readonly FleetProject[],
+  brand?: string,
+): string[] =>
+  projects
+    .map((p) => p.id)
+    .filter((id) =>
+      brand === undefined
+        ? !brands.some((b) => b.projects.includes(id))
+        : brands.some((b) => b.id === brand && b.projects.includes(id)),
+    );
 
 /* ---------------------------------------------------------------- text */
 

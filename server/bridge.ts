@@ -29,6 +29,7 @@ import {
   type FleetRequest,
   type FleetSession,
 } from '../src/fleet/protocol.ts';
+import { CHAT, ROUTE_RUN_WHY } from '../src/content/chat.ts';
 import { parseReport } from '../src/fleet/report-text.ts';
 import { THEME_IDS } from '../src/world/types.ts';
 import { firstOutOfBounds, policyChange, policyState, type PolicyState } from './bounds.ts';
@@ -65,6 +66,7 @@ import {
   accumulate,
   claudeArgs,
   closeRun,
+  knownCost,
   openRun,
   ownCost,
   requestWithTitle,
@@ -102,6 +104,7 @@ import {
   type StreamState,
   isHookNoise,
 } from './stream.ts';
+import { createRouteRunner, islandStamp, type StepMark } from './route-runner.ts';
 import {
   indexPath,
   parseIndex,
@@ -167,6 +170,9 @@ for (const s of index.sessions) {
 interface Run {
   session: FleetSession;
   proc?: ChildProcess;
+  /** Of `proc`: it is gone; the check after it (`checkPolicy`) is through. */
+  closed?: Promise<unknown>;
+  checked?: Promise<void>;
   stream: StreamState;
   mem: FleetLine[];
   nextSeq: number;
@@ -208,6 +214,30 @@ function publishSession(run: Run, patch: Partial<FleetSession> = {}): void {
   const st = patch.status;
   if ((st === 'done' || st === 'error' || st === 'stopped') && run.session.parentId)
     void reportBack(run, st);
+  routes.changed(run.session);
+  if (st === 'done') void stepDone(run);
+}
+
+/**
+ * TASK-741: the next step of a route starts only when this one's process is gone and the check after it
+ * found nothing: what a process writes after its result still ends it as an error.
+ */
+async function stepDone(run: Run): Promise<void> {
+  const { proc, closed } = run;
+  if (!routes.active(run.session.requestId)) return;
+  const gone = (ms: number): Promise<boolean> => {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<boolean>((ok) => (timer = setTimeout(() => ok(false), ms)));
+    return Promise.race([Promise.resolve(closed).then(() => true), late]).finally(() =>
+      clearTimeout(timer),
+    );
+  };
+  if (!(await gone(CHAT.limits.lingerMs))) {
+    proc?.kill('SIGKILL');
+    await gone(KILL_GRACE_MS);
+  }
+  await (run.checked ?? checkPolicy(run));
+  routes.ended(run.session, summaryOf(run.finalText).text);
 }
 
 function publishGate(g: StoredGate): void {
@@ -290,8 +320,9 @@ function handleStdoutLine(run: Run, raw: string): void {
   if (r.result) {
     run.gotResult = true;
     run.finalText = r.result.text || run.lastText;
-    Object.assign(patch, accumulate({ turns: run.baseTurns, costUsd: run.baseCost }, r.result));
-    patch.runs = closeRun(run.session.runs, now, ownCost(run.baseCost, r.result));
+    const known = knownCost(run.baseCost, r.result);
+    Object.assign(patch, accumulate({ turns: run.baseTurns, costUsd: run.baseCost }, known));
+    patch.runs = closeRun(run.session.runs, now, ownCost(run.baseCost, known));
     if (!run.stopRequested && !r.result.ok) {
       patch.status = 'error';
       patch.endedAt = now;
@@ -428,9 +459,12 @@ async function nudgeSession(run: Run): Promise<void> {
   const project = s.project ? loadProjects(home).find((p) => p.id === s.project) : undefined;
   if (project) sp.args.push('--add-dir', project.dir);
   try {
-    sp.args = asAgent(sp.args, s.island, s.agent);
+    sp.args = withBudget(
+      asAgent(sp.args, s.island, s.agent),
+      routes.grant(s.requestId, s.id, 'again'),
+    );
   } catch (e) {
-    // its agent is gone or changed meanwhile: no second turn, the first report counts
+    // its agent is gone or changed meanwhile, or its route has nothing left: the first report counts
     stderrLine(run, (e as Error).message);
     return settleOk(run);
   }
@@ -487,7 +521,11 @@ function depthOf(s: FleetSession): number {
 /** Hand-offs in the run's final text become one round of pending gates (caps permitting); true = parent waits. */
 function openGates(run: Run): boolean {
   const s = run.session;
-  const handoffs = parseHandoffs(run.finalText, islandNames());
+  const coming = routes.covered(s);
+  const handoffs = parseHandoffs(run.finalText, islandNames()).filter((h) => {
+    if (coming.includes(h.island)) stderrLine(run, `devir rotada zaten var (${h.island})`);
+    return !coming.includes(h.island);
+  });
   if (!handoffs.length) return false;
   if (childGatesClosed(s, loadManifest(s.island))) {
     pushLine(run, { kind: 'system', text: CHILD_GATES_CLOSED }, Date.now());
@@ -536,8 +574,9 @@ async function resolveGate(gate: StoredGate, report: string): Promise<void> {
   const parent = index.sessions.find((x) => x.id === gate.fromSessionId);
   if (!parent || parent.status !== 'waiting') return;
   try {
-    await sendSession(parent.id, roundPrompt(round.map((g) => g.report ?? '')), true);
+    await sendSession(parent.id, roundPrompt(round.map((g) => g.report ?? '')), 'chain');
   } catch (e) {
+    routes.stuck(parent.requestId, e);
     console.warn(`fleet: could not resume ${parent.id}: ${(e as Error).message}`);
   }
 }
@@ -552,11 +591,12 @@ async function reportBack(child: Run, status: ReportStatus): Promise<void> {
   await resolveGate(gate, reportBackPrompt(c.island, text, status));
 }
 
-async function decideGate(gateId: string, allow: boolean): Promise<void> {
+async function decideGate(gateId: string, allow: boolean, page: boolean): Promise<void> {
   if (viewOnly(gateId)) throw new Error(`gate: ${VIEW_ONLY}`);
   const gate = index.gates.find((g) => g.id === gateId);
   if (!gate) throw new Error('gate: unknown gate');
   if (gate.status !== 'pending') throw new Error('gate: already decided');
+  if (!page && routes.active(gate.requestId)) throw new Error(ROUTE_RUN_WHY.page);
   const parent = index.sessions.find((x) => x.id === gate.fromSessionId);
   if (!parent || parent.status !== 'waiting') throw new Error('gate: parent is not waiting');
   gate.status = allow ? 'allowed' : 'denied';
@@ -565,16 +605,19 @@ async function decideGate(gateId: string, allow: boolean): Promise<void> {
   if (!allow) return resolveGate(gate, reportBackPrompt(gate.toIsland, '', 'denied'));
   const req = index.requests.find((x) => x.id === gate.requestId);
   try {
-    const child = await startSession({
-      type: 'start',
-      ...childStart(gate, {
-        requestTitle: req?.title ?? parent.title,
-        parentSummary: gate.parentSummary ?? '',
-        parentSummaryExplicit: gate.parentSummaryExplicit,
-        // only while it is still registered: a removed project does not stop the hand-off
-        project: loadProjects(home).find((p) => p.id === parent.project)?.id,
-      }),
-    });
+    const child = await startSession(
+      {
+        type: 'start',
+        ...childStart(gate, {
+          requestTitle: req?.title ?? parent.title,
+          parentSummary: gate.parentSummary ?? '',
+          parentSummaryExplicit: gate.parentSummaryExplicit,
+          // only while it is still registered: a removed project does not stop the hand-off
+          project: loadProjects(home).find((p) => p.id === parent.project)?.id,
+        }),
+      },
+      { gate },
+    );
     gate.childId = child.id;
     writeIndex();
     publishGate(gate);
@@ -584,6 +627,7 @@ async function decideGate(gateId: string, allow: boolean): Promise<void> {
 }
 
 function finishRequest(run: Run, status: FleetRequest['status']): void {
+  if (routes.has(run.session.requestId)) return; // the route says when its job is over
   const req = index.requests.find((x) => x.id === run.session.requestId);
   if (req && req.rootSessionId === run.session.id) publishRequest({ ...req, status });
 }
@@ -636,12 +680,21 @@ function loadManifest(island: FleetIsland): IslandManifest {
   return manifest;
 }
 
-/** `mark`: started by a schedule (TASK-733). Never read from a command. */
+const withBudget = (args: string[], usd: number | undefined): string[] =>
+  usd === undefined ? args : [...args, '--max-budget-usd', String(usd)];
+
+/**
+ * `mark`: started by a schedule (TASK-733), as a route's step (TASK-741) or by an allowed gate. Never
+ * read from a command.
+ */
 async function startSession(
   cmd: Extract<FleetCommand, { type: 'start' }>,
-  mark?: { sessionId: string; schedule: NonNullable<FleetSession['schedule']> },
+  mark: Partial<StepMark> & {
+    schedule?: NonNullable<FleetSession['schedule']>;
+    gate?: StoredGate;
+  } = {},
 ): Promise<FleetSession> {
-  const id = mark?.sessionId ?? randomUUID();
+  const id = mark.sessionId ?? randomUUID();
   const now = Date.now();
   const manifest = loadManifest(cmd.island);
   const project = cmd.project ? loadProjects(home).find((p) => p.id === cmd.project) : undefined;
@@ -653,8 +706,13 @@ async function startSession(
   const agent = cmd.agent ?? 'default';
   const baseline = await gitStatus();
   sp.args = asAgent(sp.args, cmd.island, agent);
-  const title = draftTitle(cmd.prompt);
+  const title = mark.route?.step ?? draftTitle(cmd.prompt);
   const requestId = cmd.requestId ?? randomUUID();
+  // from here on nothing waits: what is asked now still holds when the process starts
+  const from = mark.gate?.fromSessionId;
+  if (from && index.sessions.find((s) => s.id === from)?.status !== 'waiting')
+    throw new Error('gate: parent is not waiting');
+  sp.args = withBudget(sp.args, routes.grant(requestId, id, mark.route ? 'step' : 'child'));
   const session: FleetSession = {
     id,
     island: cmd.island,
@@ -669,7 +727,7 @@ async function startSession(
     cwd: sp.cwd,
     ...(project ? { project: project.id } : {}),
     ...(cmd.parentId ? { parentId: cmd.parentId } : {}),
-    ...(mark ? { schedule: mark.schedule } : {}),
+    ...(mark.schedule ? { schedule: mark.schedule } : {}),
     model: sp.args[sp.args.indexOf('--model') + 1],
   };
   const run: Run = {
@@ -680,7 +738,7 @@ async function startSession(
     buf: '',
     gotResult: false,
     stopRequested: false,
-    titled: false,
+    titled: mark.route !== undefined, // it has one, and the title job would cost beside the cap
     prompt: cmd.prompt,
     lastText: '',
     finalText: '',
@@ -694,10 +752,10 @@ async function startSession(
   };
   runs.set(id, run);
   upsertSession(index, session);
-  if (!cmd.requestId)
+  if (!cmd.requestId || (mark.route && !index.requests.some((r) => r.id === requestId)))
     publishRequest({
       id: requestId,
-      title,
+      title: mark.route?.title ?? title,
       island: cmd.island,
       rootSessionId: id,
       createdAt: now,
@@ -722,6 +780,8 @@ async function startSession(
 function attachProc(run: Run, argv: string[], cwd: string): void {
   const proc = spawn('claude', argv, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
   run.proc = proc;
+  run.checked = undefined;
+  run.closed = new Promise((ok) => proc.once('close', ok));
 
   const guard = <T extends unknown[]>(fn: (...a: T) => void) => onlyCurrent(run, proc, fn);
   // decoded as streams: a Turkish letter can lie across two chunks
@@ -764,18 +824,21 @@ function attachProc(run: Run, argv: string[], cwd: string): void {
 async function sendSession(
   sessionId: string,
   prompt: string,
-  /** The bridge's own resume of a `waiting` parent (gate decided / child reported). */
-  fromChain = false,
+  /**
+   * `chain`: the bridge's own resume of a `waiting` parent (gate decided / child reported); `route`: a
+   * step that was cut short (TASK-741).
+   */
+  by: 'user' | 'chain' | 'route' = 'user',
 ): Promise<FleetSession> {
   if (viewOnly(sessionId)) throw new Error(`send: ${VIEW_ONLY}`);
   const known = index.sessions.find((x) => x.id === sessionId);
   if (!known) throw new Error(`send: unknown session ${sessionId}`);
-  const blocked = (s: FleetSession): string | undefined =>
-    s.status === 'waiting' && !fromChain
-      ? 'send: kapı bekliyor'
-      : isLive(s) && !(fromChain && s.status === 'waiting')
-        ? 'send: session is still running'
-        : undefined;
+  const blocked = (s: FleetSession): string | undefined => {
+    if (by === 'chain') return s.status === 'waiting' ? undefined : 'send: parent is not waiting';
+    if (by === 'user' && routes.active(s.requestId)) return ROUTE_RUN_WHY.send;
+    if (s.status === 'waiting') return 'send: kapı bekliyor';
+    return isLive(s) ? 'send: session is still running' : undefined;
+  };
   const why = blocked(known);
   if (why) throw new Error(why);
   if (!prompt.trim()) throw new Error('send: prompt is required');
@@ -791,6 +854,10 @@ async function sendSession(
   const cur = index.sessions.find((x) => x.id === sessionId);
   const raced = cur ? blocked(cur) : 'send: unknown session';
   if (!cur || raced) throw new Error(raced); // raced during the await
+  sp.args = withBudget(
+    sp.args,
+    routes.grant(cur.requestId, sessionId, by === 'route' ? 'step' : 'again'),
+  );
   let run = runs.get(sessionId);
   if (!run) {
     // after a bridge restart: rebuild seq and the cache window from the jsonl
@@ -845,7 +912,7 @@ async function sendSession(
   run.session = { ...rest, runs: runsNow };
   publishSession(run, { status: 'running' });
   const req = index.requests.find((x) => x.id === cur.requestId);
-  if (req && req.rootSessionId === sessionId && req.status !== 'open')
+  if (req && req.rootSessionId === sessionId && req.status !== 'open' && !routes.has(req.id))
     publishRequest({ ...req, status: 'open' });
   attachProc(run, claudeArgs({ prompt, sessionId, resume: true, islandArgs: sp.args }), sp.cwd);
   return run.session;
@@ -857,7 +924,7 @@ function endRun(run: Run, code: number | null, detail?: string): void {
   // a run without a `result` ends with its process
   const closed = closeRun(run.session.runs, Date.now());
   if (closed !== run.session.runs) publishSession(run, { runs: closed });
-  void checkPolicy(run);
+  run.checked = checkPolicy(run);
   if (!isLive(run.session)) {
     // result already settled it
     if (!run.stopRequested) return;
@@ -879,9 +946,12 @@ function endRun(run: Run, code: number | null, detail?: string): void {
 
 function stopSession(id: string): boolean {
   const run = runs.get(id);
+  const known = index.sessions.find((s) => s.id === id);
+  if (known && routes.stopStep(known)) return true;
   if (!run || !run.proc || !isLive(run.session)) return false;
   run.stopRequested = true;
-  run.proc.kill('SIGTERM');
+  // SIGINT: Claude still writes a result, with the cost a route has to count
+  run.proc.kill(routes.has(run.session.requestId) ? 'SIGINT' : 'SIGTERM');
   const timer = setTimeout(() => run.proc?.kill('SIGKILL'), KILL_GRACE_MS);
   run.proc.once('close', () => clearTimeout(timer));
   return true;
@@ -905,6 +975,76 @@ const scheduler = schedCfg.enabled
       publish: (schedules) => broadcast({ type: 'schedules', schedules }),
     })
   : undefined;
+
+/* ---------------------------------------------------------------- routes (TASK-741) */
+
+/** Everything of a job ends: open gates close, processes are stopped, sessions that only wait too. */
+function haltJob(requestId: string): void {
+  const now = Date.now();
+  for (const g of index.gates)
+    if (g.requestId === requestId && g.status === 'pending') {
+      Object.assign(g, { status: 'denied', answeredAt: now });
+      publishGate(g);
+    }
+  // a parent comes before its children: when they end it is not waiting any more
+  for (const s of index.sessions.filter((x) => x.requestId === requestId && isLive(x))) {
+    const run = runs.get(s.id);
+    const { proc } = run ?? {};
+    if (proc && proc.exitCode === null && proc.signalCode === null) {
+      stopSession(s.id);
+      if (s.status !== 'waiting') continue;
+    }
+    const end = { status: 'stopped' as const, endedAt: now, reason: 'stopped by user' };
+    if (run) publishSession(run, end);
+    else {
+      const session = upsertSession(index, { ...s, ...end, updatedAt: now });
+      writeIndex();
+      broadcast({ type: 'session', session });
+    }
+  }
+}
+
+/** Islands a route can use now (TASK-740): not one whose manifest is broken. */
+const stepIslands = (): ReturnType<typeof routeIslands> =>
+  routeIslands(
+    THEME_IDS.flatMap((theme) => {
+      try {
+        return [loadManifest(theme)];
+      } catch {
+        return [];
+      }
+    }),
+  );
+
+const routes = createRouteRunner({
+  home,
+  now: () => Date.now(),
+  brands: () => loadBrands(home),
+  projects: () => loadProjects(home),
+  usable: writableDir,
+  islands: stepIslands,
+  stamp: (island) => islandStamp(ROOT, island),
+  sessions: () => index.sessions,
+  gates: () => index.gates,
+  start: (cmd, mark) => startSession({ type: 'start', ...cmd }, mark),
+  resume: (id, prompt) => sendSession(id, prompt, 'route'),
+  known: (id) =>
+    existsSync(runPath(RUNS, id)) &&
+    readFileSync(runPath(RUNS, id), 'utf8').includes('"subtype":"init"'),
+  drop(id) {
+    if (!index.sessions.some((s) => s.id === id)) return;
+    index.sessions = index.sessions.filter((s) => s.id !== id);
+    runs.delete(id);
+    writeIndex();
+    broadcast({ type: 'drop', sessionId: id });
+  },
+  halt: haltJob,
+  request(id, status) {
+    const req = index.requests.find((r) => r.id === id);
+    if (req && req.status !== status) publishRequest({ ...req, status });
+  },
+  publish: (run) => chat.route(run),
+});
 
 /* ---------------------------------------------------------------- agent and skill studio (TASK-734) */
 
@@ -944,19 +1084,10 @@ const chat = createChat({
     loadBrands(home)
       .map((b) => brandCard(home, b))
       .join('\n'),
-  // TASK-740: an island whose manifest is broken cannot be a step
-  islands: () =>
-    routeIslands(
-      THEME_IDS.flatMap((theme) => {
-        try {
-          return [loadManifest(theme)];
-        } catch {
-          return [];
-        }
-      }),
-    ),
+  islands: stepIslands,
   notes: () => researchNotes(ROOT),
   sessions: () => index.sessions,
+  routes,
   now: () => Date.now(),
 });
 
@@ -974,6 +1105,9 @@ function parseStart(v: unknown): Extract<FleetCommand, { type: 'start' }> | stri
   if (v.agent !== undefined && typeof v.agent !== 'string') return 'start: agent must be a name';
   if ([v.parentId, v.requestId].some((id) => typeof id === 'string' && viewOnly(id)))
     return `start: ${VIEW_ONLY}`;
+  const parent = index.sessions.find((s) => s.id === v.parentId);
+  if ([v.requestId, parent?.requestId].some((id) => typeof id === 'string' && routes.has(id)))
+    return ROUTE_RUN_WHY.join;
   return {
     type: 'start',
     island: v.island as FleetIsland,
@@ -1036,7 +1170,7 @@ function handleCommand(ws: WebSocket, raw: string, client: StudioClient): void {
         });
       {
         const gateId = v.gateId;
-        decideGate(gateId, v.allow).catch((e: Error) =>
+        decideGate(gateId, v.allow, client.page).catch((e: Error) =>
           reply({ type: 'error', message: e.message, command: 'gate', gateId }),
         );
       }
@@ -1267,6 +1401,7 @@ server.listen(cfg.port, HOST, () => {
   console.info(`fleet bridge: http://localhost:${cfg.port}  ws ${FLEET_WS_PATH}`);
   // only now: a second bridge that could not take the port must not start anything
   home.sweep();
+  routes.start();
   chat.start();
   if (scheduler) {
     scheduler.start();
@@ -1282,6 +1417,7 @@ server.listen(cfg.port, HOST, () => {
 
 const shutdown = (): void => {
   chat.close();
+  routes.close();
   scheduler?.stop();
   terminal?.stop();
   brandDesk.stop();

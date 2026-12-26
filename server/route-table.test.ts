@@ -19,6 +19,7 @@ import { parseBrand, renderBrand } from './brand-knowledge.ts';
 import { createChat, type Chat, type ChatClient } from './chat.ts';
 import { parseConfig, parseManifestText } from './config.ts';
 import { fakeClaude } from './fixtures/fake-claude.ts';
+import { noRoutes } from './fixtures/no-routes.ts';
 import { createPrivateHome } from './private.ts';
 import { researchNotes } from './research-notes.ts';
 import { isRoute, routeIslands } from './route-rules.ts';
@@ -320,6 +321,7 @@ beforeAll(() => {
     islands: () => islands,
     notes: () => researchNotes(root),
     sessions: () => sessions,
+    routes: noRoutes,
     now: () => NOW,
   });
   chat.start();
