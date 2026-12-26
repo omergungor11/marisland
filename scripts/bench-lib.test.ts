@@ -20,7 +20,8 @@ const run = (frameMs: number[]): RunRecord => ({
   gpuP50: null,
   gpuP95: null,
   gpuWall: null,
-  heapMB: 200,
+  heapMB: 110,
+  liveMB: 90,
   readyMs: 1000,
   distMin: 20,
   distMax: 800,
@@ -110,7 +111,17 @@ describe('limits', () => {
     expect(exitCode(false, v)).toBe(0);
   });
 
-  it('judges the median run, and low has no limit', () => {
+  it('fails on a JS heap over the budget, low included', () => {
+    const heavy = (q: Quality, heapMB: number) =>
+      aggregate(q, 'day', [{ ...run(flat(5)), heapMB }]);
+    expect(judge([heavy('low', 120), heavy('medium', 180)], quiet).status).toBe('pass');
+    expect(judge([heavy('low', 121), heavy('medium', 181)], quiet).failures).toEqual([
+      'low day: JS heap 121 MB > 120 MB',
+      'medium day: JS heap 181 MB > 180 MB',
+    ]);
+  });
+
+  it('judges the median run, and low has no frame-time limit', () => {
     expect(judge([result('medium', flat(10), flat(90), flat(11))], quiet).status).toBe('pass');
     expect(judge([result('low', flat(90))], quiet).status).toBe('pass');
   });

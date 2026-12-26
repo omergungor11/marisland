@@ -3,7 +3,7 @@
  * limit verdict and the printed table. No process, browser or clock in here.
  */
 import type { SlowFrame } from '../src/capture/api.ts';
-import { FRAME_LIMITS } from '../src/content/budgets.ts';
+import { BUDGETS, FRAME_LIMITS } from '../src/content/budgets.ts';
 import { PERF_BUCKETS_MS, PERF_FLIGHTS } from '../src/content/governor.ts';
 import { percentile } from '../src/core/governor.ts';
 
@@ -118,7 +118,13 @@ export interface RunRecord {
    * so each also counts its neighbours' work: above 1 the GPU columns are not a per-frame cost.
    */
   gpuWall: number | null;
+  /**
+   * `performance.memory.usedJSHeapSize` right after the flight, the number `jsHeapMB` limits: V8's heap
+   * plus the array buffers, with whatever garbage has not been collected yet (TASK-709).
+   */
   heapMB: number;
+  /** The same after a forced GC: what the page really holds. */
+  liveMB: number;
   readyMs: number;
   distMin: number;
   distMax: number;
@@ -126,7 +132,10 @@ export interface RunRecord {
 }
 
 export type Metrics = FrameStats &
-  Pick<RunRecord, 'cpuP50' | 'cpuP95' | 'gpuP50' | 'gpuP95' | 'gpuWall' | 'heapMB' | 'readyMs'>;
+  Pick<
+    RunRecord,
+    'cpuP50' | 'cpuP95' | 'gpuP50' | 'gpuP95' | 'gpuWall' | 'heapMB' | 'liveMB' | 'readyMs'
+  >;
 
 export interface Result {
   quality: Quality;
@@ -191,9 +200,12 @@ export function judge(results: readonly Result[], load: Load): Verdict {
   if (load.unreliable) return { status: 'unreliable', failures: [] };
   const failures: string[] = [];
   for (const r of results) {
+    const at = `${r.quality} ${r.flight}`;
+    const { jsHeapMB } = BUDGETS[r.quality];
+    if (r.median.heapMB > jsHeapMB)
+      failures.push(`${at}: JS heap ${fmt(r.median.heapMB)} MB > ${jsHeapMB} MB`);
     const limit = FRAME_LIMITS[r.quality];
     if (!limit) continue;
-    const at = `${r.quality} ${r.flight}`;
     if (r.median.p95 > limit.p95Ms)
       failures.push(`${at}: p95 ${fmt(r.median.p95)} ms > ${limit.p95Ms} ms`);
     if (r.median.max > limit.maxMs)
@@ -230,6 +242,7 @@ const COLUMNS: readonly [string, keyof Metrics][] = [
   ['gpu95', 'gpuP95'],
   ['gpu/wall', 'gpuWall'],
   ['heapMB', 'heapMB'],
+  ['liveMB', 'liveMB'],
   ['readyMs', 'readyMs'],
 ];
 
