@@ -164,6 +164,36 @@ bridge'i yeniden başlat. Görev kapalı kaydedilir, panelde ayrıca açılır; 
 - **Kod**: karar `server/schedule.ts` (saf), dosya ve zamanlayıcı `server/scheduler.ts`, panel
   `src/ui/board-schedule.ts`, metin ve varsayılanlar `src/content/schedule.ts`.
 
+## Agent ve skill stüdyosu (TASK-734)
+
+Bir adanın `.claude/agents` ve `.claude/skills` dosyaları panelden yazılır, düzenlenir, kaldırılır. Bu dosyalar
+çalıştırılabilir yetkidir; neyin yazılacağına tarayıcı değil bridge karar verir ve şüphede **yazmaz**. Panelde
+yeri: Admin → Session'lar → "Agent · Skill". Okumak her zaman açık, yazmak varsayılan olarak kapalıdır.
+
+**Açmak**: `FLEET_STUDIO=1 pnpm bridge` ya da `fleet/fleet.config.json → "studio": {"enabled": true}`, sonra
+bridge'i yeniden başlat. `FLEET_STUDIO=0` config'i ezer.
+
+- **Akış**: panel alanları gönderir → bridge dosyayı kendisi üretir ve önizlemeyi döner (tam metin, fark, araçlar)
+  → "Onayla ve yaz" o önizlemenin id'sini gönderir → bridge her şeyi yeniden denetler, geçici dosyaya yazar, rename
+  eder. Önizleme 10 dakika, bir kez ve yalnız onu isteyen bağlantıda geçerlidir; dosya arada değiştiyse reddedilir.
+- **Session varken yazılmaz**: bridge'in başlattığı bir `claude` süreci yaşıyorsa onay reddedilir.
+- **Alanlar**: agent `name`, `description`, `tools`, `model`, metin; skill `name`, `description`, metin. Başka alan
+  yazılamaz (`hooks`, `permissionMode`, `mcpServers`, `memory`, `allowed-tools`…). Stüdyonun biçiminde olmayan
+  dosya salt okunur görünür, onunla session başlamaz, panelden kaldırılamaz; `pnpm fleet:lint` de onu sorun sayar.
+- **`tools`**: yalnız manifest'te çıplak adıyla duran araçlar. `Bash(git log*)` gibi kapsamlı izinler `Bash`'e
+  dönüşmez, bu yüzden stüdyonun agent'ları Bash kullanamaz. **`model`**: manifest'lerde bugün geçen değerler,
+  adanın kendi modelinden pahalı olamaz.
+- **Komut çalıştıran işaretler** (ünlem + ters tırnak, ünlemli kod bloğu) reddedilir; her adanın settings'inde
+  ayrıca `disableSkillShellExecution: true` vardır.
+- **Session kendi tanımını yazamaz**: settings'te `Edit(/.claude/**)` ve `Edit(**/.claude/{agents,skills,commands}/**)`
+  deny; bridge her session'ın sonunda değişen `.claude` dosyasını sınır ihlali sayar. Kalan açık: izinli bir Bash
+  komutunun (ör. `pnpm test`) çalıştırdığı kod dosya yazabilir; ihlal sonradan görülür, dosya diskte kalır.
+- **Session'da agent**: `start` isteğe bağlı `agent` alır; bridge o anda geçerli mi bakar, `--agent` ve `--model`
+  verir, resume'da yineler. Zamanlanmış görevler ve kapıdan açılan child'lar agent taşımaz.
+- **Repo herkese açık**: bridge commit etmez; şifre, API key, müşteri adı yazılmaz.
+- **Kod**: biçim ve kurallar `src/fleet/studio-file.ts` (saf), önizleme ve onay `server/studio.ts`, disk
+  `server/studio-files.ts`, panel `src/ui/board-studio.ts`, metin, sınırlar ve şablonlar `src/content/studio.ts`.
+
 ## Terminal botları (TASK-731)
 
 - **Bot dağıtımı** (`life/fleet-bots.ts`, `fleet-bots-map.ts`): adada bottan çok session varsa sıra "seni
@@ -196,9 +226,9 @@ fleet/
   islands/<theme>/             theme = ThemeId = dizin adı
     island.json                HQ yazar: name, role, model, maxTurns, maxChildren, allowedTools, addDirs, owner, agents
     CLAUDE.md                  departman kişiliği (ada geliştirir, HQ onaylar)
-    .claude/settings.json      HQ yazar: deny (kendi manifest/settings, diğer adalar, fleet/CLAUDE.md, schema, git push/commit)
-    .claude/agents/<theme>-*.md  adaya özel alt agent'lar (öneki zorunlu; cwd'ye yakın olan kazanır)
-    .claude/skills/*/SKILL.md  adaya özel skill'ler
+    .claude/settings.json      HQ yazar: deny (kendi manifest'i ve `.claude/`'si, diğer adalar, fleet/CLAUDE.md, schema, git push/commit)
+    .claude/agents/<theme>-*.md  adaya özel agent'lar (öneki zorunlu; stüdyodan yazılır, TASK-734)
+    .claude/skills/*/SKILL.md  adaya özel skill'ler (stüdyodan yazılır)
     memory/MEMORY.md + *.md    auto-memory hedefi (bridge `--settings '{"autoMemoryDirectory": <abs>}'` verir)
     knowledge/                 departman knowledge base (M43)
     reports/YYYY-MM-DD.md      günlük rapor; haftalık / aylık HQ derler (M44)

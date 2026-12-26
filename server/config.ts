@@ -49,6 +49,8 @@ export interface FleetConfig {
   doneGate: DoneGateConfig;
   terminal?: TerminalConfig;
   schedule?: ScheduleConfig;
+  /** Agent and skill studio (TASK-734): editing is off unless `enabled` here or `FLEET_STUDIO=1`. */
+  studio?: { enabled: boolean };
 }
 
 export interface IslandManifest {
@@ -147,6 +149,19 @@ function parseSchedule(raw: unknown): ScheduleConfig {
   };
 }
 
+/** `FLEET_STUDIO=1|0` wins over the file. */
+export function studioEnabled(cfg: FleetConfig, env: Record<string, string | undefined>): boolean {
+  const flag = env.FLEET_STUDIO;
+  return flag === '1' || flag === '0' ? flag === '1' : cfg.studio?.enabled === true;
+}
+
+function parseStudio(raw: unknown): { enabled: boolean } {
+  if (!isObj(raw)) throw new Error('fleet.config: studio must be an object');
+  if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean')
+    throw new Error('fleet.config: studio.enabled must be a boolean');
+  return { enabled: raw.enabled === true };
+}
+
 function posInt(v: unknown, where: string, fallback: number): number {
   if (v === undefined) return fallback;
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 1)
@@ -180,6 +195,7 @@ export function parseConfig(raw: unknown): FleetConfig {
     },
     ...(raw.terminal !== undefined ? { terminal: parseTerminal(raw.terminal) } : {}),
     ...(raw.schedule !== undefined ? { schedule: parseSchedule(raw.schedule) } : {}),
+    ...(raw.studio !== undefined ? { studio: parseStudio(raw.studio) } : {}),
     ...(typeof raw.hqMemoryDir === 'string' && raw.hqMemoryDir
       ? { hqMemoryDir: raw.hqMemoryDir }
       : {}),
@@ -303,7 +319,8 @@ export function islandSpawn(root: string, m: IslandManifest): IslandSpawn {
     m.model,
     ...m.addDirs.flatMap((d) => ['--add-dir', `${root}/${d}`]),
     '--settings',
-    JSON.stringify({ autoMemoryDirectory: `${cwd}/memory` }),
+    // the island's settings.json says the second one too: an edit there must not switch it off
+    JSON.stringify({ autoMemoryDirectory: `${cwd}/memory`, disableSkillShellExecution: true }),
   ];
   const writable = [
     `fleet/islands/${m.theme}/`,

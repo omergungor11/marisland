@@ -4,6 +4,8 @@ import { shortDir } from '../fleet/kb.ts';
 import { isLive, type FleetProject, type FleetSession } from '../fleet/protocol.ts';
 import { statusGlyph, syncKeyed } from '../fleet/rows.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
+import { STUDIO } from '../content/studio.ts';
+import { agentOptions } from './agent-pick.ts';
 import type { BoardContext } from './board-context.ts';
 import { escHtml as esc } from './md.ts';
 
@@ -20,6 +22,8 @@ export interface ProjectsTab {
   projects(): FleetProject[];
   /** Open the confirm step of a project's removal (`admin=projeler:<id>`). */
   confirmRemove(id: string): void;
+  /** Open the start form of a project (`admin=projeler:<id>,<island>`). */
+  openStart(id: string, island: string): void;
   dispose(): void;
 }
 
@@ -109,7 +113,11 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
       (t) =>
         `<button class="mar-aisle" type="button" data-isle="${t}" aria-pressed="${t === isl}" style="--acc:${o.accents[t]};--on:${FLEET_TERM.onAccent[t]}">${esc(THEMES[t].displayName)}</button>`,
     ).join('');
-    return `<div class="mar-aisles">${chips}</div><textarea class="mar-aprompt" rows="3" spellcheck="false" placeholder="${esc(A.projects.promptPlaceholder)}"></textarea><div class="mar-aform-acts"><span class="mar-ahint" hidden></span><button class="mar-abtn" type="button" data-act="start-cancel">${esc(A.projects.cancel)}</button><button class="mar-abtn mar-abtn-go" type="button" data-act="start-go" style="--acc:${o.accents[isl]};--on:${FLEET_TERM.onAccent[isl]}">${esc(A.projects.startGo)}</button></div>`;
+    const agents = agentOptions(store, isl, '');
+    const pick = agents
+      ? `<label class="mar-stu-pick"><span>${esc(STUDIO.pick.label)}</span><select class="mar-ainput" data-f="agent">${agents}</select></label>`
+      : '';
+    return `<div class="mar-aisles">${chips}</div>${pick}<textarea class="mar-aprompt" rows="3" spellcheck="false" placeholder="${esc(A.projects.promptPlaceholder)}"></textarea><div class="mar-aform-acts"><span class="mar-ahint" hidden></span><button class="mar-abtn" type="button" data-act="start-cancel">${esc(A.projects.cancel)}</button><button class="mar-abtn mar-abtn-go" type="button" data-act="start-go" style="--acc:${o.accents[isl]};--on:${FLEET_TERM.onAccent[isl]}">${esc(A.projects.startGo)}</button></div>`;
   };
   const rmHtml = (p: FleetProject): string =>
     rmId === p.id
@@ -227,7 +235,14 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
         const prompt = ta?.value.trim() ?? '';
         if (!c || !island || !prompt || !hint) return;
         startRefusals = store.refusals.get('start')?.n ?? 0;
-        const ok = store.send({ type: 'start', island, prompt, project: pid });
+        const agent = c.form.querySelector<HTMLSelectElement>('[data-f="agent"]')?.value;
+        const ok = store.send({
+          type: 'start',
+          island,
+          prompt,
+          project: pid,
+          ...(agent ? { agent } : {}),
+        });
         hint.textContent = ok ? '' : FLEET_TERM.offline;
         hint.hidden = ok;
         if (ok) {
@@ -330,7 +345,7 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
       (
         t.closest('.mar-acard-form')?.querySelector('[data-act="start-go"]') as HTMLElement | null
       )?.click();
-    } else if (t.classList.contains('mar-ainput')) {
+    } else if (t.matches('input.mar-ainput')) {
       e.preventDefault();
       void submitProject();
     }
@@ -344,6 +359,13 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
     projects,
     confirmRemove(id) {
       if (projects().some((p) => p.id === id)) askRemove(id);
+    },
+    openStart(id, island) {
+      const c = cards.get(id);
+      const t = THEME_IDS.find((x) => x === island);
+      if (!c || !t) return;
+      startIsland.set(id, t);
+      c.form.innerHTML = startForm(id);
     },
     dispose() {
       cardsEl.removeEventListener('click', onCards);

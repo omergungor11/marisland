@@ -33,7 +33,14 @@ export interface Drafts {
   text(key: string): string;
   set(key: string, text: string): void;
   /** Send the draft (`send`, or `start` with an island); false when it did not go out. */
-  submit(store: Store, sessionId: string, island: FleetIsland | null, now: number): boolean;
+  submit(
+    store: Store,
+    sessionId: string,
+    island: FleetIsland | null,
+    now: number,
+    /** `start` only: run as this agent of the island (TASK-734). */
+    agent?: string,
+  ): boolean;
   stop(store: Store, sessionId: string): boolean;
   /** Match sent prompts with what the store says now; the new session's id per finished `start`. */
   settle(store: Store): Map<string, string>;
@@ -57,7 +64,7 @@ export function createDrafts(): Drafts {
       else texts.delete(key);
       problems.delete(key);
     },
-    submit(store, sessionId, island, now) {
+    submit(store, sessionId, island, now, agent) {
       const key = boxKey(sessionId, island);
       const text = (texts.get(key) ?? '').trim();
       if (!text) return false;
@@ -75,7 +82,7 @@ export function createDrafts(): Drafts {
       sent.set(key, mark);
       const ok = store.send(
         island
-          ? { type: 'start', island, prompt: text }
+          ? { type: 'start', island, prompt: text, ...(agent ? { agent } : {}) }
           : { type: 'send', sessionId, prompt: text },
       );
       if (!ok) sent.delete(key);

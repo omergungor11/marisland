@@ -32,7 +32,10 @@ export interface FleetSession {
   /** Claude Code session id (also the `fleet/runs/<id>.jsonl` name). */
   id: string;
   island: FleetIsland;
-  /** Department agent that runs it (`default` = the island's CLAUDE.md persona). */
+  /**
+   * Department agent that runs it (`default` = the island's CLAUDE.md persona). Bridge sessions: an
+   * agent file of the island, checked by the bridge at every run (TASK-734).
+   */
   agent: string;
   /** Readable one-liner: the first 60 chars of the prompt, replaced by the haiku title. */
   title: string;
@@ -282,6 +285,73 @@ export interface ScheduleState {
   problem?: ScheduleProblem;
 }
 
+export type StudioKind = 'agent' | 'skill';
+
+/** TASK-734: what the panel sends for an agent or a skill. Never a finished file: the bridge writes it. */
+export interface StudioInput {
+  kind: StudioKind;
+  island: FleetIsland;
+  /** Slug = file (agent) or directory (skill) name; agents start with `<island>-`. */
+  name: string;
+  description: string;
+  /** Agents only, both required there. */
+  tools?: string[];
+  model?: string;
+  /** Agent: the system prompt; skill: the instructions. */
+  body: string;
+}
+
+/** One entry of an island's `.claude/agents` or `.claude/skills`, valid or not. */
+export interface StudioItem {
+  kind: StudioKind;
+  name: string;
+  /** The file as it is ('' = not readable here), cut at `STUDIO.fileMax`. */
+  text: string;
+  description?: string;
+  tools?: string[];
+  model?: string;
+  /** Set: the studio could not have written it, so it is read-only; the reason. */
+  foreign?: string;
+  /** Set: the studio's own form, but the island's manifest does not allow it now; the reason. */
+  problem?: string;
+}
+
+export interface StudioIsland {
+  island: FleetIsland;
+  /** What an agent of this island may be given, cheapest model first. */
+  tools: string[];
+  models: string[];
+  /** The island's own model (the default of a new agent). */
+  model?: string;
+  items: StudioItem[];
+}
+
+export interface StudioState {
+  /** Editing (`fleet.config.json → studio` / `FLEET_STUDIO`); the lists come either way. */
+  enabled: boolean;
+  islands: StudioIsland[];
+}
+
+/** `same`, added, removed. */
+export type StudioDiffLine = readonly [' ' | '+' | '-', string];
+
+/** What the bridge would do. Only `apply` with this id does it, once, from the same connection. */
+export interface StudioPreview {
+  id: string;
+  op: 'save' | 'remove';
+  kind: StudioKind;
+  island: FleetIsland;
+  name: string;
+  /** Relative to the repo root. */
+  path: string;
+  /** The exact file (`remove`: the one that goes). */
+  text: string;
+  /** Unset: a new file or a removal. */
+  diff?: StudioDiffLine[];
+  tools?: string[];
+  model?: string;
+}
+
 export type FleetEvent =
   | {
       type: 'snapshot';
@@ -293,8 +363,14 @@ export type FleetEvent =
       projects?: FleetProject[];
       /** TASK-733; older bridges omit it. */
       schedules?: ScheduleState;
+      /** TASK-734; older bridges omit it. */
+      studio?: StudioState;
     }
   | { type: 'schedules'; schedules: ScheduleState }
+  | { type: 'studio'; studio: StudioState }
+  /** Answers to one connection: the preview it asked for; the preview it approved is on disk. */
+  | { type: 'studio-preview'; preview: StudioPreview }
+  | { type: 'studio-done'; id: string }
   | { type: 'session'; session: FleetSession }
   /** TASK-730: a terminal session left the list (too old, over the cap, file gone). */
   | { type: 'drop'; sessionId: string }
@@ -311,6 +387,7 @@ export type FleetCommand =
       type: 'start';
       island: FleetIsland;
       prompt: string;
+      /** An agent file of the island (TASK-734); refused when it is not there or not valid now. */
       agent?: string;
       /** Hand-off: the session that asked for it (M42). */
       parentId?: string;
@@ -326,7 +403,19 @@ export type FleetCommand =
   | { type: 'tail'; sessionId: string; from: number }
   | { type: 'gate'; gateId: string; allow: boolean }
   /** TASK-733. `run` = "Şimdi çalıştır", a manual start. Refused while the feature is off. */
-  | ScheduleCommand;
+  | ScheduleCommand
+  | StudioCommand;
+
+/**
+ * TASK-734. Nothing but `apply` writes, and it names a preview the bridge made. `list` reads the
+ * directories again and works with editing off.
+ */
+export type StudioCommand = { type: 'studio' } & (
+  | { op: 'list' }
+  | { op: 'save'; edit: boolean; input: StudioInput }
+  | { op: 'remove'; kind: StudioKind; island: FleetIsland; name: string }
+  | { op: 'apply'; preview: string }
+);
 
 export type ScheduleCommand = { type: 'schedule' } & (
   | { op: 'save'; schedule: ScheduleInput }

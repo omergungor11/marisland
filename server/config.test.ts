@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { firstOutOfBounds, porcelainPaths } from './bounds.ts';
+import { firstOutOfBounds, policyChange, policyState, porcelainPaths } from './bounds.ts';
 import {
   islandSpawn,
   parseConfig,
   parseConfigText,
   parseManifest,
+  studioEnabled,
   validateManifest,
 } from './config.ts';
 
@@ -91,10 +92,23 @@ describe('island manifest', () => {
     );
     expect(JSON.parse(sp.args[sp.args.indexOf('--settings') + 1])).toEqual({
       autoMemoryDirectory: '/r/fleet/islands/coding/memory',
+      disableSkillShellExecution: true,
     });
     expect(sp.args[sp.args.indexOf('--allowedTools') + 1]).toContain('Bash(git diff*)');
     expect(sp.writable).toEqual(['fleet/islands/coding/', 'src/', 'server/']);
   });
+});
+
+it('studio (TASK-734): off by default, the env wins, anything odd throws', () => {
+  const at = (raw: unknown, env = {}): boolean => studioEnabled(parseConfig(raw), env);
+  expect(at({})).toBe(false);
+  expect(at({ studio: {} })).toBe(false);
+  expect(at({ studio: { enabled: true } })).toBe(true);
+  expect(at({ studio: { enabled: true } }, { FLEET_STUDIO: '0' })).toBe(false);
+  expect(at({}, { FLEET_STUDIO: '1' })).toBe(true);
+  expect(at({}, { FLEET_STUDIO: 'true' })).toBe(false);
+  for (const studio of [true, null, { enabled: 'true' }])
+    expect(() => parseConfig({ studio })).toThrow('studio');
 });
 
 describe('bounds check', () => {
@@ -126,5 +140,37 @@ describe('bounds check', () => {
     ).toBe('scripts/shots.ts');
     expect(firstOutOfBounds('', '?? fleet/islands/qa/\n', allowed)).toBe('fleet/islands/qa/');
     expect(firstOutOfBounds('', '?? fleet/islands/coding/\n', allowed)).toBeUndefined();
+  });
+
+  it('TASK-734: a changed definition counts wherever it lies, also when it was dirty before', () => {
+    const own = 'fleet/islands/coding/.claude/agents/coding-a.md';
+    const files: Record<string, string> = { [own]: '1' };
+    const stamp = (p: string): string => files[p] ?? 'gone';
+    const at = (out: string): string | undefined =>
+      policyChange(policyState(`?? ${own}\n M src/a.ts\n`, stamp), out, stamp, false);
+    expect(at(`?? ${own}\n M src/b.ts\n`)).toBeUndefined();
+    expect(at('')).toBeUndefined(); // committed meanwhile
+    for (const p of [
+      'fleet/islands/coding/.claude/settings.json',
+      'fleet/islands/coding/.claude/settings.local.json',
+      'src/.claude/skills/x/SKILL.md',
+      'fleet/.claude/agents/x.md',
+    ])
+      expect(at(`?? ${own}\n?? ${p}\n`)).toBe(p);
+    const before = policyState(`?? ${own}\n`, stamp);
+    files[own] = '2';
+    expect(policyChange(before, `?? ${own}\n`, stamp, false)).toBe(own);
+    delete files[own];
+    expect(policyChange(before, '', stamp, false)).toBe(own);
+  });
+
+  it('TASK-734: only HQ, and only another island’s settings.json', () => {
+    const qa = (f: string): string => `fleet/islands/qa/.claude/${f}`;
+    const run = (p: string, hq: boolean): string | undefined =>
+      policyChange(new Map(), ` M ${p}\n`, () => 'x', hq);
+    expect(run(qa('settings.json'), true)).toBeUndefined();
+    expect(run(qa('settings.json'), false)).toBe(qa('settings.json'));
+    for (const p of [qa('agents/qa-x.md'), 'fleet/islands/hq/.claude/settings.json'])
+      expect(run(p, true)).toBe(p);
   });
 });

@@ -2817,6 +2817,63 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     admin: `sessionlar:${spec}`,
     sets: ['dev'],
   })),
+  // ---- TASK-734: Session'lar → Agent · Skill — what an island has (one file read-only), a new agent
+  // from a template, the bridge's preview of an edit and of a removal, no entry yet, editing switched
+  // off, a phone; and the agent choice in a project's start form
+  ...(
+    [
+      ['F-studio', 'Studio · list', 'sessionlar:@studyo,coding', 1280, 720],
+      ['F-studio-540', 'Studio · list, 960×540', 'sessionlar:@studyo,coding', 960, 540],
+      [
+        'F-studio-1080',
+        'Studio · preview of an edit',
+        'sessionlar:@studyo,coding,preview,2',
+        1920,
+        1080,
+      ],
+      [
+        'F-studio-form',
+        'Studio · agent from a template',
+        'sessionlar:@studyo,design,tpl,1',
+        1280,
+        720,
+      ],
+      ['F-studio-del', 'Studio · removal', 'sessionlar:@studyo,coding,del,1', 960, 540],
+      ['F-studio-empty', 'Studio · none yet', 'sessionlar:@studyo,design', 960, 540],
+      ['F-studio-off', 'Studio · editing off', 'sessionlar:@studyo,coding,off', 960, 540],
+      ['F-studio-phone', 'Studio · phone, list', 'sessionlar:@studyo,qa', 390, 844],
+      ['F-studio-phone-form', 'Studio · phone, form', 'sessionlar:@studyo,coding,tpl,2', 390, 844],
+      [
+        'F-studio-phone-prev',
+        'Studio · phone, preview',
+        'sessionlar:@studyo,coding,preview,2',
+        390,
+        844,
+      ],
+      [
+        'F-studio-start',
+        'Project start · agent choice',
+        'projeler:piton-studios,coding',
+        1280,
+        720,
+      ],
+    ] as const
+  ).map(([id, title, admin, width, height]): ShotPreset => ({
+    id,
+    title,
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    ...(height >= 720 && width > 600 ? { quality: 'medium' as const } : {}),
+    width,
+    height,
+    hud: true,
+    fleet: 'mock',
+    panel: 'admin',
+    admin,
+    sets: ['dev'],
+  })),
   // ---- TASK-721: session view — a terminal session that asks, one at work with its subagents (read-only),
   // a finished session, and the sheet on a phone
   ...(
