@@ -1,3 +1,5 @@
+import type { FleetReport } from '../fleet/protocol.ts';
+import type { ThemeId } from '../world/types.ts';
 import type { StatusGlyph } from './fleet.ts';
 
 /**
@@ -105,6 +107,108 @@ export const TERMINAL_VIEW = {
   subs: (n: number): string => `Subagent’lar · ${n}`,
   noSubs: 'Bu session subagent çalıştırmadı.',
   note: 'Bu session’ı terminalde sen çalıştırıyorsun; panel yalnız izler. Konuşma metni buraya gelmez, prompt ve onay da buradan verilemez.',
+} as const;
+
+/** TASK-744: the İşler tab (`fleet/jobs.ts`, `ui/board-jobs.ts`): words and numbers. */
+export const JOBS = {
+  columns: { waiting: 'Seni bekliyor', running: 'Çalışıyor', done: 'Bitti' },
+  /** Head of the "Bitti" column when some of them failed. */
+  failedCount: (n: number): string => `hata ${n}`,
+  none: {
+    waiting: 'Seni bekleyen iş yok.',
+    running: 'Çalışan iş yok.',
+    done: 'Biten iş yok.',
+  },
+  empty: 'Henüz iş yok',
+  emptyHint: 'Bir adaya prompt yazınca ya da terminalde bir session açınca burada görünür.',
+  /** Open terminal sessions whose turn ended: under the working jobs, not counted with them. */
+  idleHead: (n: number): string => `Açık terminal, sıra sende · ${n}`,
+  decide: 'Karar ver',
+  seeAsk: 'Soruyu gör',
+  gate: (island: string, prompt: string): string =>
+    `${island} adasına devir için onayını istiyor: ${prompt}`,
+  ask: (what: string): string => `${what}. Cevabı terminalde ver.`,
+  alsoWaits: (n: number): string => `+${n} bekleyen daha`,
+  doing: (island: string, what: string): string => `${island}: ${what}`,
+  working: 'çalışıyor',
+  queued: 'sırada',
+  handoff: 'devrettiği işi bekliyor',
+  turn: 'Tur bitti, sıra sende.',
+  error: (why: string): string => (why ? `Hata: ${why}` : 'Hata ile durdu.'),
+  stopped: 'Durduruldu.',
+  noSummary: 'Özet kaydı yok.',
+  terminalNoSummary: 'Terminal session’ı: özet ve maliyet gelmez.',
+  terminal: 'terminal · salt okunur',
+  failedTag: 'Hata',
+  stoppedTag: 'Durduruldu',
+  steps: (done: number, all: number): string => `${done}/${all} adım`,
+  files: (n: number): string => `${n} dosya değişti`,
+  /** Island chips of a card past this are counted. */
+  chips: 5,
+  moreChips: (n: number): string => `+${n}`,
+  arrow: '→',
+  /** A gate's target before it is answered. */
+  planned: 'onay bekliyor',
+  /** Characters of a card's title and of its sentence: cut between words, never by the layout. */
+  titleMax: 90,
+  lineMax: 140,
+  turns: (n: string): string => `${n} tur`,
+  back: 'İşler',
+  backLabel: 'İş listesine dön',
+  waitsHead: 'Seni bekliyor',
+  stepsHead: (n: number): string => `Adımlar · ${n}`,
+  stepFiles: 'Değişen dosyalar',
+  stepNext: 'Sonraki adım önerisi',
+  moreFiles: (n: number): string => `${n} dosya daha`,
+  openSession: 'Session’ı aç',
+  lastTool: (tool: string): string => `Son araç: ${tool}`,
+} as const;
+
+/** `?fleet=mock`: what the report of a finished session says, per island (TASK-744). */
+export const MOCK_REPORTS = {
+  hq: {
+    summary: 'Haftalık plan güncellendi, iki iş adalara dağıtıldı.',
+    files: ['fleet/kb/hafta-plani.md — bu haftanın iki işi'],
+  },
+  coding: {
+    summary: 'Form artık saat dilimini doğru kaydediyor, iki test eklendi.',
+    files: ['src/form.ts — saat dilimi düzeltildi', 'src/form.test.ts — iki yeni test'],
+    next: 'QA adası formu telefonda bir kez denesin.',
+  },
+  marketing: {
+    summary: 'Üç gönderi taslağı hazır, görseller Design’da.',
+    files: ['drafts/kis-kampanyasi.md — üç gönderi metni'],
+  },
+  qa: {
+    summary: '14 kare puanlandı, iki uyarı not edildi.',
+    files: ['reports/kare-puanlari.md — puanlar ve uyarılar'],
+    next: 'Gölge uyarısı için Coding adasına küçük bir iş açılabilir.',
+  },
+  design: {
+    summary: 'İki prop varyantı hazır, üçgen bütçesi içinde.',
+    files: ['knowledge/prop-varyantlari.md — ölçüler ve renkler'],
+  },
+  devops: {
+    summary: 'Deploy akışı düzeltildi, CI süresi kısaldı.',
+    files: ['.github/workflows/deploy.yml — önbellek adımı'],
+  },
+  research: {
+    summary: 'Üç kaynak karşılaştırıldı, öneri rapora yazıldı.',
+    files: ['reports/kaynak-karsilastirma.md — tablo ve öneri'],
+    next: 'Marketing adası ikinci kaynaktaki fiyat diliyle bir taslak denesin.',
+  },
+} satisfies Record<ThemeId, FleetReport>;
+
+/** TASK-744: how much of a final report is kept on a session (`fleet/report-text.ts`). */
+export const JOB_REPORT = {
+  /** Characters of the report that are read at all. */
+  scanMax: 100_000,
+  summaryMax: 600,
+  nextMax: 400,
+  files: 20,
+  fileMax: 160,
+  /** Segments kept of an absolute path of the machine. */
+  pathTail: 2,
 } as const;
 
 export const SESSION_VIEW = {
