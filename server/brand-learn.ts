@@ -7,13 +7,12 @@
  * answer is a proposal; every file it names is looked up here.
  */
 import { existsSync, realpathSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { BRAND } from '../src/content/brand.ts';
 import { SECTION_IDS, factLine } from '../src/fleet/brand-file.ts';
 import type { BrandSectionId, FleetBrand, FleetProject } from '../src/fleet/protocol.ts';
 import { HIDDEN } from '../src/fleet/studio-file.ts';
-import { opensPrivate } from './private.ts';
+import { opensPrivate, realPath, within } from './private.ts';
 
 const W = BRAND.why;
 const R = BRAND.run;
@@ -24,21 +23,31 @@ export interface LearnDir {
   dir: string;
 }
 
-/** The brand's directories, or an Error with the message for the panel. Nothing is left out silently. */
-export function learnDirs(
-  brand: FleetBrand,
-  projects: readonly FleetProject[],
-  home: string,
-): LearnDir[] {
+/**
+ * The brand's directories, or an Error with the message for the panel: nothing is left out silently.
+ * Refused is one that holds the private home, Claude's own directory (`claudeDir`: every transcript),
+ * or a project of another brand.
+ */
+export function learnDirs(o: {
+  brand: FleetBrand;
+  brands: readonly FleetBrand[];
+  projects: readonly FleetProject[];
+  home: string;
+  claudeDir: string;
+}): LearnDir[] {
+  const { brand, projects } = o;
   const mine = projects.filter((p) => brand.projects.includes(p.id));
+  const others = projects.filter((p) =>
+    o.brands.some((b) => b.id !== brand.id && b.projects.includes(p.id)),
+  );
   if (!mine.length) throw new Error(W.noProject);
   return mine.map((p) => {
     if (!existsSync(p.dir) || !statSync(p.dir).isDirectory())
       throw new Error(W.projectGone(p.name));
     const dir = realpathSync(p.dir);
-    // the other brands would be in there, or everything below the user's own home
-    if (opensPrivate(dir, home) || (homedir() + sep).startsWith(dir.replace(/\/*$/, sep)))
+    if (opensPrivate(dir, o.home) || opensPrivate(dir, o.claudeDir))
       throw new Error(W.projectOpens(p.name));
+    if (others.some((x) => within(dir, realPath(x.dir)))) throw new Error(W.projectOther(p.name));
     return { id: p.id, dir };
   });
 }
@@ -106,6 +115,7 @@ export function learnArgs(home: string, dirs: readonly LearnDir[]): string[] {
     '--disallowedTools',
     'mcp__*,Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch',
     '--disable-slash-commands',
+    '--no-chrome',
     // no --allowedTools: a read inside the working directories needs none, one outside gets no answer
     '--permission-mode',
     'default',

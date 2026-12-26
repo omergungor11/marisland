@@ -169,6 +169,8 @@ Bölüm başına en çok ${o.facts} madde, madde başına en çok ${o.chars} kar
     projectGone: (name: string): string => `proje dizini yok: ${name}`,
     projectOpens: (name: string): string =>
       `“${name}” projesinin dizini özel verileri de içeriyor; bu proje markadayken okuma başlatılmaz`,
+    projectOther: (name: string): string =>
+      `“${name}” projesinin dizini başka bir markanın projesini de içeriyor; okuma başlatılmaz`,
     projects: 'markanın projeleri bu arada değişti',
     stopped: 'durduruldu',
     timeout: 'süre doldu',

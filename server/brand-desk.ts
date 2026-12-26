@@ -10,6 +10,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { BRAND } from '../src/content/brand.ts';
 import { mergeFacts, planSections } from '../src/fleet/brand-file.ts';
 import type {
@@ -110,7 +112,13 @@ export function createBrandDesk(o: BrandDeskOptions): BrandDesk {
     if (runs.has(id)) throw new Error(W.busy);
     const f = readBrandFile(o.home, id);
     if (!f.sections) throw new Error(W.readOnly(f.why ?? ''));
-    const dirs = learnDirs(brand, loadProjects(o.home), o.home.dir);
+    const dirs = learnDirs({
+      brand,
+      brands: loadBrands(o.home),
+      projects: loadProjects(o.home),
+      home: o.home.dir,
+      claudeDir: o.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
+    });
     const cwd = brandDir(o.home, id);
     mkdirSync(cwd, { recursive: true, mode: 0o700 });
     const proc = spawn('claude', learnArgs(o.home.dir, dirs), {

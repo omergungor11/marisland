@@ -8,7 +8,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { BRAND, BRAND_MOCK } from '../src/content/brand.ts';
@@ -114,7 +114,11 @@ describe('the learn run (TASK-738)', () => {
   symlinkSync(join(tmp, 'secret.md'), join(site, 'link.md'));
   symlinkSync(site, join(tmp, 'site-link'));
   const project = (dir: string, id = 'site'): FleetProject => ({ id, name: id, dir, createdAt: 1 });
-  const dirs = learnDirs(brand(), [project(join(tmp, 'site-link')), project(tmp, 'other')], home);
+  const claudeDir = join(tmp, 'user/.claude');
+  mkdirSync(join(claudeDir, 'projects'), { recursive: true });
+  const pick = (b: FleetBrand, projects: FleetProject[], brands = [b]) =>
+    learnDirs({ brand: b, brands, projects, home, claudeDir });
+  const dirs = pick(brand(), [project(join(tmp, 'site-link')), project(tmp, 'other')]);
 
   it('is off unless the switch says 1', () => {
     expect(chatEnabled({ FLEET_CHAT: '1' })).toBe(true);
@@ -125,10 +129,24 @@ describe('the learn run (TASK-738)', () => {
   it('gets the brand’s own projects, resolved; none that opens the private home', () => {
     expect(dirs).toEqual([{ id: 'site', dir: site }]);
     symlinkSync(home, join(tmp, 'home-link'));
-    for (const d of [tmp, home, join(home, 'brands'), join(tmp, 'home-link'), '/', homedir()])
-      expect(() => learnDirs(brand(), [project(d)], home), d).toThrow('özel verileri');
-    expect(() => learnDirs(brand(), [project(join(tmp, 'yok'))], home)).toThrow('dizini yok');
-    expect(() => learnDirs(brand({ projects: [] }), [project(site)], home)).toThrow('projesi yok');
+    for (const d of [
+      tmp,
+      home,
+      join(home, 'brands'),
+      join(tmp, 'home-link'),
+      '/',
+      join(tmp, 'user'),
+    ])
+      expect(() => pick(brand(), [project(d)]), d).toThrow('özel verileri');
+    expect(() => pick(brand(), [project(join(claudeDir, 'projects'))])).toThrow('özel verileri');
+    expect(() => pick(brand(), [project(join(tmp, 'yok'))])).toThrow('dizini yok');
+    expect(() => pick(brand({ projects: [] }), [project(site)])).toThrow('projesi yok');
+    // another brand's project inside this one, also when it is registered through a link
+    symlinkSync(join(site, 'docs'), join(tmp, 'docs-link'));
+    const other = brand({ id: 'deneme-berber', projects: ['docs'] });
+    const both = [project(site), project(join(tmp, 'docs-link'), 'docs')];
+    expect(() => pick(brand(), both, [brand(), other])).toThrow('başka bir markanın');
+    expect(pick(brand(), both)).toEqual(dirs);
   });
 
   it('argv: three reading tools, reads only in the given directories, nothing else loaded', () => {
