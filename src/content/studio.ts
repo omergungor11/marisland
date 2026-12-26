@@ -97,7 +97,7 @@ export const STUDIO = {
   doneNote: 'Commit etmeyi unutma.',
 
   /** Agent choice where a session starts. */
-  pick: { label: 'Agent', none: 'Adanın kendisi (varsayılan)' },
+  pick: { label: 'Agent', none: 'Adanın kendisi' },
 
   offline: 'Bridge bağlı değil',
   /** Editing is off: how to switch it on. */

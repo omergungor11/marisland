@@ -117,6 +117,8 @@ export function createBoard(o: BoardContext): Board {
     projects.el.hidden = tab !== 'projeler';
     sessions.el.hidden = tab !== 'sessionlar' || sessView !== 'liste';
     schedule.el.hidden = tab !== 'sessionlar' || sessView !== 'zamanli';
+    // the search is the list's
+    search.hidden = tab === 'sessionlar' && sessView !== 'liste';
     studio.el.hidden = tab !== 'sessionlar' || sessView !== 'studyo';
     sessViewsEl.hidden = tab !== 'sessionlar';
     for (const b of sessViewsEl.querySelectorAll<HTMLButtonElement>('[data-sview]'))
@@ -159,8 +161,6 @@ export function createBoard(o: BoardContext): Board {
   const onSearch = (): void => {
     if (tab === 'sessionlar') {
       sessions.query = search.value;
-      // the search is the list's
-      sessView = 'liste';
       return render();
     }
     kbQuery = search.value;
