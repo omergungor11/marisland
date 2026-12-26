@@ -72,7 +72,8 @@ export const SCHEDULE_CSS = `
 .mar-sch-log li b{display:block;font-weight:800;}
 .mar-sch-log>.mar-alink{margin-top:8px;}
 .mar-sch-dot{position:relative;}
-.mar-sch-dot::after{content:'';position:absolute;right:2px;top:1px;width:8px;height:8px;border-radius:50%;background:${FLEET_GATE.colors.bar};box-shadow:0 0 0 1.5px ${UI.surface};}
+.mar-sch-dot::after{content:'';position:absolute;right:-1px;top:-2px;width:8px;height:8px;border-radius:50%;background:${FLEET_GATE.colors.bar};box-shadow:0 0 0 1.5px ${UI.surface};}
 .mar-atag.mar-sch-tag{flex:none;padding:2px 7px;background:#4FC3C92E;color:#22686D;}
+@media (max-width:480px){.mar-sch-used,.mar-sch-hint{flex:1 0 100%;}}
 @media (prefers-reduced-motion:reduce){.mar-sch-switch i::after{transition:none;}}
 `;
