@@ -2,6 +2,18 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-225: Brand knowledge is a fixed form, learned by a read-only run, written after approval (TASK-738) — 2026-12-26
+
+**Decision.** `brands/<id>/BRAND.md` has eight fixed sections; a file that does not render back to the same bytes is shown and never changed. "Markayı tanı" (switch
+`FLEET_CHAT=1`) reads the brand's project directories and proposes facts. Each names a file the bridge found inside the project, or is marked "(tahmin)"; the bridge
+does not check that the file says so. Approved lines are never changed or removed by a proposal. The write follows the studio (D-217): exactly the previewed text, once,
+from the same connection, only while the file is unchanged. Text that looks like a key is refused by pattern; a password in ordinary words passes.
+
+**Both brand runs use `--restricted`** instead of an empty `--setting-sources`, which is undocumented: if it did not work it could load the user's settings unseen,
+while `--restricted` is documented and would fail loudly. Whether it works with a subscription login is the first thing the first real run shows.
+
+**Half-written files.** A bridge killed while it writes left a `.tmp` with private text behind, also after the chat was deleted. It is swept at every start.
+
 ## D-224: What a chat agent may read, and where chats live (TASK-739) — 2026-12-26
 
 **Decision.** A chat turn is a `claude -p` run with only Read, Glob and Grep, off unless `FLEET_CHAT=1`. A brand agent gets its own directory and its projects; the
