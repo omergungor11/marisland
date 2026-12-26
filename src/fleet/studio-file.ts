@@ -32,7 +32,7 @@ export const namePrefix = (kind: StudioKind, island: string): string =>
  * Control, format (zero width, bidi, tags), surrogate, private and separator characters and the
  * variation selectors supplement: what the user approves must be what is there.
  */
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u{E0100}-\u{E01EF}]/u;
+export const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\u{E0100}-\u{E01EF}]/u;
 
 /**
  * Commands a skill runs while it loads: `` !`cmd` `` and a ```` ```! ```` block. Wider than the

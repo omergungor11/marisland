@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CHAT } from '../src/content/chat.ts';
+import { CHAT, ROUTE_WHY } from '../src/content/chat.ts';
 import type { ChatTurn, FleetChat, FleetEvent } from '../src/fleet/protocol.ts';
 import { createChat, type Chat, type ChatClient, type ChatOptions } from './chat.ts';
 import { fakeClaude } from './fixtures/fake-claude.ts';
@@ -23,6 +23,12 @@ import { createPrivateHome, type PrivateHome } from './private.ts';
 const W = CHAT.why;
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'mar-chat-')));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+
+const ISLANDS = (['research', 'design'] as const).map((theme) => ({
+  theme,
+  name: theme,
+  role: 'iş',
+}));
 
 let n = 0;
 let dir = '';
@@ -45,6 +51,9 @@ const open = (o: Partial<ChatOptions> = {}): Chat => {
     ],
     projects: () => [{ id: 'site', name: 'Örnek site', dir: join(dir, 'site'), createdAt: 1 }],
     cards: () => cards,
+    islands: () => ISLANDS,
+    notes: () => [],
+    sessions: () => [],
     now: () => Date.now(),
     limits: { graceMs: 150, lingerMs: 150 },
     ...o,
@@ -143,22 +152,32 @@ describe('a conversation (TASK-739)', () => {
   });
 
   it('keeps a question and a route; a broken answer is plain text without them', async () => {
-    const route = { title: 'Kampanya', steps: [{ island: 'research', task: 'Bak' }] };
-    fake.next({ structured: { reply: 'Olur', question: { text: 'Ne zaman?' }, route } });
+    const proposal = {
+      title: 'Kampanya',
+      steps: [{ island: 'research', task: 'Bak', gives: 'Not' }],
+    };
+    const route = { ...proposal, research: { state: 'planned' }, estimate: { samples: 0 } };
+    fake.next({ structured: { reply: 'Olur', question: { text: 'Ne zaman?' }, proposal } });
     const id = await start('kampanya');
     expect(turns(id)[0]).toMatchObject({ question: { text: 'Ne zaman?' }, route });
     expect(turns(id)[0].plain).toBeUndefined();
-    const broken = { ...route, steps: [{ island: 'yok', task: 'x' }] };
-    fake.next({ structured: { reply: 'Olur', route: broken } });
+    expect(turns(id)[0]).not.toHaveProperty('proposal');
+    // a proposal against the rules costs the route only, and says why
+    const broken = { ...proposal, steps: [{ island: 'yok', task: 'x', gives: 'y' }] };
+    fake.next({ structured: { reply: 'Olur', proposal: broken } });
     const t = await say(id, 'yine');
-    expect(t).toMatchObject({ status: 'done', reply: 'Olur', plain: true });
-    expect(t).not.toHaveProperty('route');
+    expect(t).toMatchObject({ status: 'done', reply: 'Olur', routeRefused: ROUTE_WHY.island(1) });
+    for (const k of ['route', 'plain', 'proposal']) expect(t).not.toHaveProperty(k);
+    fake.next({ structured: { reply: 'Olur', proposal, question: { text: 1 } } });
+    const q = await say(id, 'yine');
+    expect(q).toMatchObject({ status: 'done', reply: 'Olur', plain: true });
+    for (const k of ['route', 'routeRefused', 'proposal']) expect(q).not.toHaveProperty(k);
     fake.next({ text: 'yalnız metin' });
     expect(await say(id, 'yine')).toMatchObject({ reply: 'yalnız metin', plain: true });
     fake.next({ text: 'olmadı', subtype: 'error_max_structured_output_retries' });
     expect(await say(id, 'yine')).toMatchObject({ status: 'done', reply: 'olmadı', plain: true });
     // a route in a run that failed does not count either
-    fake.next({ structured: { reply: 'x', route }, subtype: 'error_during_execution' });
+    fake.next({ structured: { reply: 'x', proposal }, subtype: 'error_during_execution' });
     const failed = await say(id, 'yine');
     expect(failed).toMatchObject({ status: 'error', reason: 'failed' });
     expect(failed).not.toHaveProperty('route');
@@ -327,6 +346,30 @@ describe('who hears of it, and after a restart (TASK-739)', () => {
     await say(id, 'c');
     expect(fake.calls().at(-1)!.args).toContain('--resume');
     expect(of(id).costUsd).toBeCloseTo(0.4);
+  });
+
+  it('a route of an older shape, or changed on disk, loads without a card (TASK-740)', async () => {
+    const proposal = { title: 'İş', steps: [{ island: 'research', task: 'Bak', gives: 'Not' }] };
+    fake.next({ structured: { reply: 'Olur', proposal } });
+    const id = await start('a');
+    await say(id, 'b');
+    await say(id, 'c');
+    const file = JSON.parse(readFileSync(stored(id), 'utf8')) as { turns: ChatTurn[] };
+    const [good, old, changedRoute] = file.turns;
+    Object.assign(old, { route: { title: 'İş', steps: [{ island: 'design', task: 'Çiz' }] } });
+    changedRoute.route!.steps[0].task = 'Başka bir iş';
+    const text = JSON.stringify(file);
+    writeFileSync(stored(id), text);
+    chat = open();
+    const [a, b, c] = turns(id);
+    expect(a.route).toEqual(good.route);
+    for (const t of [b, c]) {
+      expect(t).toMatchObject({ status: 'done', reply: 'Olur', routeRefused: ROUTE_WHY.old });
+      expect(t).not.toHaveProperty('route');
+    }
+    expect(readFileSync(stored(id), 'utf8')).toBe(text);
+    // and the conversation goes on
+    expect(await say(id, 'd')).toMatchObject({ status: 'done', route: good.route });
   });
 
   it('leaves a file it cannot read as it is, and does not take its id', () => {
