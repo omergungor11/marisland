@@ -32,6 +32,12 @@ const HEADING = /^\s{0,3}#{1,6}\s/;
 /** Only level-2 headings at line start: prose arrows (`→ design: …`) never open a gate. */
 const HANDOFF = /^##(?!#)\s*(?:→|->)\s*([^:：\n]+?)\s*[:：]\s*(.*)$/;
 const FENCE = /^\s*(```|~~~)/;
+/**
+ * Characters without a glyph, but the one that belongs to an emoji. The user approves a hand-off by reading
+ * it: what is taken out here is neither shown nor sent (TASK-748).
+ */
+const UNSEEN =
+  /(?![\n\t])[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]|(?!\uFE0F)\p{Default_Ignorable_Code_Point}/gu;
 
 /** `islands`: ThemeId plus the Turkish display name of each island (`island.json` `name`). */
 export function parseHandoffs(
@@ -63,7 +69,7 @@ export function parseHandoffs(
     cur?.parts.push(line);
   }
   return out
-    .map((o) => ({ island: o.island, prompt: o.parts.join('\n').trim() }))
+    .map((o) => ({ island: o.island, prompt: o.parts.join('\n').replace(UNSEEN, '').trim() }))
     .filter((h) => h.prompt);
 }
 
