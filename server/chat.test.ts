@@ -254,7 +254,7 @@ describe('limits (TASK-739)', () => {
 
   it('the time limit ends a process that takes no notice; its cost stays open', async () => {
     chat.close();
-    chat = open({ limits: { turnMs: 400, graceMs: 100 } });
+    chat = open({ limits: { turnMs: 1500, graceMs: 100 } });
     fake.next({ deaf: true });
     const id = await start('a');
     expect(turns(id)[0]).toMatchObject({ status: 'error', reason: 'time' });

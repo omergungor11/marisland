@@ -115,3 +115,33 @@ The contract between the next two is in `src/fleet/protocol.ts` (`RouteRun`, the
   (D-209). After it the same card shows the run: step states, cost, stop, continue, link to the job in İşler.
 - Off (`FLEET_CHAT` not set), old bridge, offline and empty each say what to do. The mock plays a route run.
 - All model text escaped, line breaks kept. Keyboard, focus, screen reader and reduced motion as in the rest of the panel; wide, narrow and phone.
+
+## Wave 4, first half
+
+`server/bridge.ts` belongs to both: 742 touches `islandSpawn` and what surrounds it, 745 only `stopSession`. Nobody reformats or moves the rest.
+
+### TASK-742: limited web access for Research (engine)
+The danger is one run that can read private things, reads text written by strangers, and can send something out. So a run with the web gets no private data at all.
+- Off by default: `FLEET_WEB=1` and a `web` flag in `island.json`, valid only for Research. Switched off, everything is as today. Set by the bridge, never by a command.
+- A web run has `WebSearch` and `WebFetch`, reads only what is public in this repo (its own island, `mar-docs`), writes only below its own `reports/`. No Bash, no MCP, no project
+  directory, nothing of `fleet-private/`, no other island. A step of a brand route gets the task text and the previous summary, not the files.
+- A session keeps the profile it began with, through resume, nudge, hand-off and restart.
+- `localhost`, loopback, private and link-local addresses are denied for `WebFetch` (the bridge listens on one). Say what a deny rule cannot catch.
+- A search or address that names a registered brand, a project, its path or something that looks like a key is refused **before** it leaves, if Claude Code documents a way
+  (a `PreToolUse` hook from `--settings`); a refusal names no brand in any log another session can read. If there is no documented way, say so and record it instead.
+- Its report goes on as marked data (that exists); a note written with the web says so in its first lines, with sources as links. The session shows in İşler and in its log which
+  addresses it opened.
+- Limits: searches and fetches per run, in `content/`; the island's own budget stays.
+- Tests with the fake `claude`: exact argv and settings, off / on / resumed, another island asking for `web`, and a hostile page whose text orders a hand-off, a write, a file read
+  and a fetch with data in the address: nothing of it happens or reaches the next step as an instruction.
+
+### TASK-745: actions from the list (general-purpose)
+- On a card and in the opened job, by state: answer (exists), reply (`send`), stop, try again, pin, archive. One main button per card, the rest behind one "…" button with a real menu
+  (arrows, Esc, focus back). Nothing is offered that the bridge would refuse; a refusal is shown on its card.
+- "Tekrar dene" starts a new job with the same island, agent, project and prompt. It spends quota: it opens the start form filled in, it does not start by itself.
+- Not for terminal jobs (read only) nor for a route's job while the route is not over: there "Rotaya git" opens its conversation (`sohbet:<chat>`).
+- Pinned jobs stand first in their column. Archived ones leave "Bitti" and are found with a filter. Ids only, in this browser, bounded, ids that are gone are dropped.
+- A route that is `paused` or `interrupted` between two steps stands under "Seni bekliyor" (today: "Bitti"); `RouteRun.id` is the request id. Decided in `inbox.ts` / `jobs.ts`.
+- The route card says when its cost is a minimum (`costOpen`), as the conversation does.
+- Bug: "Durdur" does nothing for an ordinary session that waits at a gate. It has to close the gate as refused and end the session as `stopped`, without starting its next turn. Test first.
+- Shots: the card with its menu, pinned, archive filter, a paused route; wide and phone.

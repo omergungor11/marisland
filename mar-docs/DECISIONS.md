@@ -2,6 +2,18 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-227: How an approved route runs (TASK-741) — 2026-12-26
+
+**Decision.** The record `routes/<id>.json` is written before anything starts; its id is a hash of chat and turn, so one turn can be approved once, ever. Steps run one
+after the other as ordinary sessions of one request, each with the rights of its island. The next one starts only when the process before it is gone and the check after it
+found nothing. Brand, project, island and its stamp are looked at again before every step. Only a page can approve, continue, stop, or answer a hand-off of a route.
+
+**What pauses** (the user continues it): a hand-off the route does not contain, a changed island or project, a step that could not start. **What ends it**: a failed step, "Durdur",
+the cap. A bridge that goes down leaves `interrupted`; nothing goes on by itself. A route with a newer one after it in the conversation cannot be approved.
+
+**Cost.** Every run gets what is left of the cap as its budget. After a crash the killed run's cost is unknown until a resumed run reports it (`costOpen`), so the total can pass
+the cap by that much. Not tried with a real `claude`: SIGINT returning a cost, the budget flag on an island session. A `claude` that outlives a killed bridge is not found (748).
+
 ## D-226: What a route is, and what one approval covers (TASK-740) — 2026-12-26
 
 **Decision.** The chat agent writes a proposal, the bridge makes a route of it or says in words why not. Only the route reaches the panel. It holds title, brand,
