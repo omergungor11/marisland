@@ -1,6 +1,9 @@
 import { BRAND as B } from '../content/brand.ts';
+import { FLEET_TERM } from '../content/fleet.ts';
 import { INBOX } from '../content/inbox.ts';
+import { THEMES } from '../content/themes.ts';
 import { SECTION_IDS } from '../fleet/brand-file.ts';
+import { relTime } from '../fleet/sessions.ts';
 import type {
   BrandKnowledge,
   BrandPreview,
@@ -25,8 +28,10 @@ export interface BrandView {
   readonly brand: string;
   open(id: string): void;
   render(): void;
-  /** `<brand>[,<what>]`; what = `learned`, `preview`, `edit` (captures). */
+  /** `<brand>[,<what>]`; what = `learned`, `preview`, `edit`, `jobs` (captures). */
   show(arg: string): void;
+  /** After `show`, once the view is on screen: captures that start at a part of it. */
+  reveal(): void;
   dispose(): void;
 }
 
@@ -41,6 +46,7 @@ export function createBrandView(
   o: BoardContext,
   brands: () => readonly FleetBrand[],
   close: (brand: string) => void,
+  openChat: (id: string) => void,
 ): BrandView {
   const { store } = o;
   const el = document.createElement('div');
@@ -60,6 +66,8 @@ export function createBrandView(
   const prevEl = q<HTMLElement>('.mar-brand-prev');
 
   let brand = '';
+  /** The part a capture asked for. */
+  let wanted: string | undefined;
   /** The connection that was asked for the brand; a new one has to be asked again. */
   let asked: BridgeInfo | undefined;
   let draft: Draft | null = null;
@@ -137,13 +145,39 @@ export function createBrandView(
     }
     return out.join('');
   };
+  /** TASK-747: the routes of this brand that are over. A conversation is linked while it is there. */
+  const jobsHtml = (k: BrandKnowledge): string => {
+    if (k.historyBroken) return `<p class="mar-stu-what">${esc(B.jobs.broken)}</p>`;
+    if (!k.history?.length) return '';
+    const now = o.now();
+    const rows = k.history.map((j) => {
+      const chat = store.chat?.routes?.find((r) => r.id === j.run)?.chat;
+      const talk = chat && store.chat?.chats.some((c) => c.id === chat) ? chat : undefined;
+      const meta = [
+        relTime(j.at, now, o.tzMin(now)),
+        j.islands.map((i) => THEMES[i]?.displayName ?? i).join(' → '),
+        B.jobs.state[j.status],
+        B.jobs.cost(FLEET_TERM.cost(j.costUsd), !!j.costOpen),
+      ];
+      return `<li data-s="${esc(j.status)}"><b>${esc(j.title)}</b><span>${esc(meta.join(' · '))}</span>${
+        j.summary ? `<p>${esc(j.summary)}</p>` : ''
+      }${
+        talk
+          ? `<button type="button" class="mar-alink" data-act="talk" data-chat="${esc(talk)}" data-k="talk:${esc(j.run)}" aria-label="${esc(`${B.jobs.talk}: ${j.title}`)}">${esc(B.jobs.talk)}</button>`
+          : ''
+      }</li>`;
+    });
+    return `<div class="mar-brand-jobs"><h4>${esc(B.jobs.head)}</h4><ul>${rows.join('')}</ul></div>`;
+  };
   const readHtml = (k: BrandKnowledge | undefined): string => {
     if (!k) return '';
     const s = k.sections;
     if (!s)
-      return k.text
-        ? `<pre class="mar-stu-file" tabindex="0" role="group" aria-label="${esc(B.open)}">${esc(k.text)}</pre>`
-        : '';
+      return `${
+        k.text
+          ? `<pre class="mar-stu-file" tabindex="0" role="group" aria-label="${esc(B.open)}">${esc(k.text)}</pre>`
+          : ''
+      }${jobsHtml(k)}`;
     const learn = store.knowledge?.learn === true;
     const acts = `<div class="mar-aform-acts mar-brand-acts">${button('edit', B.edit)}${learn ? button('learn', B.learn, true, k.running) : ''}</div>`;
     const how = learn
@@ -155,7 +189,7 @@ export function createBrandView(
             `<section><h4>${esc(B.sections[id].heading)}</h4><p${s[id] ? '' : ' data-none'}>${esc(s[id] || B.unknown)}</p></section>`,
         ).join('')}</div>`
       : `<p class="mar-stu-none">${esc(B.empty)}</p>`;
-    return `${body}${acts}${how}`;
+    return `${body}${acts}${how}${jobsHtml(k)}`;
   };
 
   // ---- form: built once per opening, so a store event never touches what is being typed ---------
@@ -282,9 +316,11 @@ export function createBrandView(
   };
 
   const onClick = (e: MouseEvent): void => {
-    const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
+    const hit = (e.target as Element).closest<HTMLElement>('[data-act]');
+    const act = hit?.dataset.act;
     if (!act) return;
     if (act === 'close') return leave();
+    if (act === 'talk') return openChat(hit.dataset.chat ?? '');
     const k = known();
     if (act === 'cancel') toRead();
     else if (waiting || !k) return;
@@ -323,6 +359,7 @@ export function createBrandView(
     render,
     show(arg) {
       const [id = '', what] = arg.split(',');
+      wanted = what;
       open(id);
       render();
       if (store.mode !== 'mock' || !known()) return;
@@ -335,6 +372,13 @@ export function createBrandView(
       if (what === 'preview' && k?.proposal)
         askPreview({ base: k.stamp, sections: k.proposal.sections, proposal: k.proposal.id });
       render();
+    },
+    reveal() {
+      if (wanted !== 'jobs') return;
+      // the list is below the sections
+      const list = el.querySelector<HTMLElement>('.mar-brand-jobs');
+      if (list)
+        el.scrollTop += list.getBoundingClientRect().top - el.getBoundingClientRect().top - 4;
     },
     dispose() {
       el.removeEventListener('click', onClick);

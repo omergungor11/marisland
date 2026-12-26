@@ -5,6 +5,7 @@
  * handed on: `route-rules.ts` decides whether it becomes a route. Pure.
  */
 import { CHAT } from '../src/content/chat.ts';
+import { SECTION_IDS } from '../src/fleet/brand-file.ts';
 import type { ChatQuestion, RouteSkip } from '../src/fleet/protocol.ts';
 import { THEME_IDS } from '../src/world/types.ts';
 
@@ -55,6 +56,26 @@ export const ANSWER_SCHEMA = {
   },
 };
 
+/**
+ * A brand's agent may also propose facts (TASK-747). The general agent's schema has no such field.
+ * How many and how long is checked in code (`chat-facts.ts`).
+ */
+export const BRAND_ANSWER_SCHEMA = {
+  ...ANSWER_SCHEMA,
+  properties: {
+    ...ANSWER_SCHEMA.properties,
+    facts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['section', 'text'],
+        properties: { section: { type: 'string', enum: [...SECTION_IDS] }, text: str },
+      },
+    },
+  },
+};
+
 const L = CHAT.limits;
 type Obj = Record<string, unknown>;
 /** An object with these keys and no others. */
@@ -79,6 +100,7 @@ export interface ReadAnswer {
   question?: ChatQuestion;
   /** What the model wrote there, whatever it is. */
   proposal?: unknown;
+  facts?: unknown;
   plain?: true;
 }
 
@@ -89,14 +111,16 @@ const cut = (s: string): string => (s.length <= L.reply ? s : `${s.slice(0, L.re
  * Not valid: the best text there is, marked `plain`.
  */
 export function readAnswer(structured: unknown, prose: string): ReadAnswer {
-  if (isObj(structured, ['reply', 'question', 'proposal']) && isText(structured.reply, L.reply)) {
-    const { reply, proposal } = structured;
+  const keys = ['reply', 'question', 'proposal', 'facts'];
+  if (isObj(structured, keys) && isText(structured.reply, L.reply)) {
+    const { reply, proposal, facts } = structured;
     const q = question(structured.question);
     if (q || structured.question === undefined)
       return {
         reply,
         ...(q ? { question: q } : {}),
         ...(proposal !== undefined ? { proposal } : {}),
+        ...(facts !== undefined ? { facts } : {}),
       };
   }
   const reply = (structured as Obj | null | undefined)?.reply;

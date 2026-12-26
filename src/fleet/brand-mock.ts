@@ -2,9 +2,15 @@
  * `?fleet=mock` brand knowledge (TASK-738): an invented brand's file, answered offline by the bridge's
  * own rules (`brand-file.ts`). "Markayı tanı" gives its proposal at once. No clock, no RNG, no storage.
  */
-import { BRAND, BRAND_MOCK } from '../content/brand.ts';
+import { BRAND, BRAND_MOCK, BRAND_MOCK_JOBS } from '../content/brand.ts';
 import { emptySections, mergeFacts, parseBrand, planSections, renderBrand } from './brand-file.ts';
-import type { BrandKnowledge, BrandPreview, FleetEvent, KnowledgeCommand } from './protocol.ts';
+import type {
+  BrandJob,
+  BrandKnowledge,
+  BrandPreview,
+  FleetEvent,
+  KnowledgeCommand,
+} from './protocol.ts';
 import { diffLines } from './studio-file.ts';
 
 const W = BRAND.why;
@@ -13,7 +19,12 @@ export interface BrandMock {
   command(c: KnowledgeCommand, emit: (ev: FleetEvent) => void): void;
 }
 
-export function createBrandMock(): BrandMock {
+export function createBrandMock(now: number): BrandMock {
+  const history = BRAND_MOCK_JOBS.map(({ agoMin, islands, ...j }): BrandJob => ({
+    ...j,
+    islands: [...islands],
+    at: now - agoMin * 60_000,
+  }));
   const files = new Map([
     [BRAND_MOCK.brand, renderBrand({ ...emptySections(), ...BRAND_MOCK.known }).ok ?? ''],
   ]);
@@ -31,6 +42,7 @@ export function createBrandMock(): BrandMock {
       text,
       stamp: stampOf(brand),
       sections,
+      ...(brand === BRAND_MOCK.brand ? { history } : {}),
       ...(learned.has(brand) && found.added
         ? { costUsd: 0.18, proposal: { id: `mock-found-${brand}`, ...found } }
         : {}),

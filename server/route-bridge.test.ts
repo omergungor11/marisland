@@ -24,7 +24,13 @@ import { WebSocket } from 'ws';
 import { CHAT, ROUTE_RUN_WHY as W } from '../src/content/chat.ts';
 import { applyFleetEvent, emptyFleetState, type FleetState } from '../src/fleet/client.ts';
 import { buildJobs, jobLine, type Job } from '../src/fleet/jobs.ts';
-import type { ChatRoute, FleetEvent, FleetSession, RouteRun } from '../src/fleet/protocol.ts';
+import type {
+  ChatRoute,
+  ChatTurn,
+  FleetEvent,
+  FleetSession,
+  RouteRun,
+} from '../src/fleet/protocol.ts';
 import { fakeClaude, type FakeCall, type FakeNext } from './fixtures/fake-claude.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -463,6 +469,40 @@ describe('a route over the bridge (TASK-741)', () => {
     expect(run().costOpen).toBeUndefined();
     expect(job(id)).toMatchObject({ failed: false, stopped: false, column: 'done' });
     expect(job(id).steps).toHaveLength(2);
+  }, 90_000);
+
+  it('TASK-747: the job is in the brand’s history, its chat is told, “Ekle” writes', async () => {
+    const c = await card([RESEARCH], true);
+    const run = await go(c, [said('Kış için üç fikir', 0.2)]);
+    await until(() => run().status === 'done');
+    const history = join(repo, 'fleet-private/brands/ornek-kahve/history.json');
+    const jobs = (): unknown[] => (JSON.parse(readFileSync(history, 'utf8')) as { jobs: [] }).jobs;
+    expect(jobs()).toContainEqual(
+      expect.objectContaining({ run: run().id, status: 'done', summary: 'Kış için üç fikir' }),
+    );
+    // a page that has the brand open hears of the write
+    page.send({ type: 'knowledge', op: 'open', brand: 'ornek-kahve' });
+    await until(() => page.state.knowledge?.open?.history !== undefined);
+
+    const facts = [{ section: 'tone', text: 'Sıcak konuşur.' }];
+    fake.next({ structured: { reply: 'Not aldım', facts }, cost: 0.02 });
+    page.send(chat({ op: 'send', id: c.id, prompt: 'sıcak konuşalım' }));
+    const turn = (): ChatTurn | undefined => page.state.chatTurns.get(c.id)?.at(-1);
+    await until(() => turn()?.facts !== undefined);
+    expect(fake.calls().at(-1)!.input).toContain('Özet: Kış için üç fikir');
+    const cmd = chat({ op: 'fact', id: c.id, turn: turn()!.id, n: 0, add: true });
+    page.send(cmd);
+    await until(() => turn()?.facts?.[0]?.state === 'added');
+    await until(() => page.state.knowledge?.open?.text.includes('Sıcak konuşur.') === true);
+    expect(await refusal(page, cmd)).toBe(CHAT.why.fact.decided.added);
+
+    // the conversation and its route go, the history stays
+    page.send(chat({ op: 'remove', id: c.id }));
+    await until(() => !page.state.chat!.chats.some((x) => x.id === c.id));
+    expect(jobs()).toContainEqual(expect.objectContaining({ run: run().id }));
+    await down();
+    await boot();
+    expect(jobs()).toHaveLength(new Set(jobs().map((j) => (j as { run: string }).run)).size);
   }, 90_000);
 
   it('a bridge that goes down in order leaves it interrupted too', async () => {

@@ -422,6 +422,26 @@ export interface BrandKnowledge {
   costUsd?: number;
   /** What a run found, already added to today's sections. Only in the bridge's memory. */
   proposal?: BrandProposal;
+  /** TASK-747: routes of this brand that are over, newest first; unset: none. */
+  history?: BrandJob[];
+  /** `history.json` cannot be read; it is left as it is. */
+  historyBroken?: true;
+}
+
+/** TASK-747: one finished route of a brand, as code wrote it to `brands/<id>/history.json`. */
+export interface BrandJob {
+  /** `RouteRun.id`; one entry per run. */
+  run: string;
+  /** When it was over. */
+  at: number;
+  title: string;
+  islands: FleetIsland[];
+  status: 'done' | 'stopped' | 'error';
+  costUsd: number;
+  /** `costUsd` is the least it can be. */
+  costOpen?: true;
+  /** `## Özet` of the last finished step, one line, cut. Model output, may come from the web. */
+  summary?: string;
 }
 
 export interface BrandProposal {
@@ -530,6 +550,18 @@ export interface ChatAnswer {
   routeRefused?: string;
   /** The answer was not in the agreed form: only text was taken from it. Show `CHAT.plain`. */
   plain?: true;
+  /** TASK-747, a brand's chat: what the agent would add to `BRAND.md`, if the user says so. */
+  facts?: ChatFact[];
+  /** Proposed facts the bridge did not take. */
+  factsDropped?: number;
+}
+
+/** One line for a section of `BRAND.md`. Model output: text, never HTML. */
+export interface ChatFact {
+  section: BrandSectionId;
+  text: string;
+  /** Unset: not decided. `known`: it was in the file when "Ekle" was pressed. */
+  state?: 'added' | 'known' | 'skipped';
 }
 
 /** `interrupted`: the bridge went down meanwhile; it is never started again by itself. */
@@ -630,6 +662,8 @@ export type ChatCommand = { type: 'chat' } & (
   | { op: 'remove'; id: string }
   /** The one approval of the route in that turn: starts it, once, and only with the key on its card. */
   | { op: 'approve'; id: string; turn: string; key: string }
+  /** TASK-747: fact number `n` of that turn: `add` writes it to `BRAND.md`, else it is passed over. */
+  | { op: 'fact'; id: string; turn: string; n: number; add: boolean }
   /** `run`: a `RouteRun.id`. `route-go` continues a paused or interrupted one. */
   | { op: 'route-stop'; run: string }
   | { op: 'route-go'; run: string }

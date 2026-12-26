@@ -21,6 +21,7 @@ import type {
   FleetBrand,
 } from '../src/fleet/protocol.ts';
 import { diffLines } from '../src/fleet/studio-file.ts';
+import { readHistory } from './brand-history.ts';
 import { brandDir, readBrandFile, writeBrandFile } from './brand-knowledge.ts';
 import {
   learnArgs,
@@ -50,6 +51,8 @@ export interface BrandDesk {
   info(): { learn: boolean };
   /** A `knowledge` command, not validated yet; throws with the message the panel shows. */
   command(v: Record<string, unknown>, client: StudioClient): void;
+  /** The brand's file or history changed outside the desk: tell the pages that have it open. */
+  refresh(brand: string): void;
   /** The connection is gone, and its preview with it. */
   leave(client: StudioClient): void;
   /** The bridge goes down: every run ends. */
@@ -91,6 +94,7 @@ export function createBrandDesk(o: BrandDeskOptions): BrandDesk {
     const f = readBrandFile(o.home, id);
     const p = found.get(id);
     const merged = p && f.sections ? mergeFacts(f.sections, p.lines) : undefined;
+    const past = readHistory(o.home, id);
     return {
       brand: id,
       text: f.text,
@@ -99,6 +103,8 @@ export function createBrandDesk(o: BrandDeskOptions): BrandDesk {
       ...(runs.has(id) ? { running: true } : {}),
       ...last.get(id),
       ...(p && merged?.added ? { proposal: { id: p.id, ...merged } } : {}),
+      ...(past.jobs.length ? { history: past.jobs } : {}),
+      ...(past.broken ? { historyBroken: true as const } : {}),
     };
   };
   const show = (id: string): void => {
@@ -215,6 +221,7 @@ export function createBrandDesk(o: BrandDeskOptions): BrandDesk {
 
   return {
     info: () => ({ learn: o.learn }),
+    refresh: show,
     command(v, client) {
       if (!client.page) throw new Error(W.page);
       if (v.op === 'apply') return apply(v, client);

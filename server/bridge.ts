@@ -91,6 +91,7 @@ import { createTerminalWatcher } from './terminal.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
 import { leaveBrand, loadBrands, removeBrand, saveBrand } from './brands.ts';
 import { createBrandDesk } from './brand-desk.ts';
+import { recordJob } from './brand-history.ts';
 import { brandCard } from './brand-knowledge.ts';
 import {
   createPrivateHome,
@@ -1161,6 +1162,9 @@ const routes = createRouteRunner({
     if (req && req.status !== status) publishRequest({ ...req, status });
   },
   publish: (run) => chat.route(run),
+  over(run) {
+    if (recordJob(home, loadBrands(home), run)) brandDesk.refresh(run.route.brand!);
+  },
 });
 
 /* ---------------------------------------------------------------- agent and skill studio (TASK-734) */
@@ -1206,6 +1210,7 @@ const chat = createChat({
   sessions: () => index.sessions,
   routes,
   now: () => Date.now(),
+  wrote: (brand) => brandDesk.refresh(brand),
 });
 
 /* ---------------------------------------------------------------- commands + http */

@@ -157,3 +157,30 @@ describe('conversations in the store (TASK-739)', () => {
     expect(st.chatTurns.size).toBe(0);
   });
 });
+
+describe('what the agent learns (TASK-747)', () => {
+  it('“Ekle” and “Geç” decide a proposed fact once', () => {
+    const c = mock();
+    const id = CHAT_MOCK_IDS.facts;
+    c.send({ type: 'chat', op: 'open', id });
+    const turn = (): ChatTurn => c.chatTurns(id)![0]!;
+    const press = (n: number, add: boolean): void =>
+      void c.send({ type: 'chat', op: 'fact', id, turn: turn().id, n, add });
+    press(1, true);
+    press(2, false);
+    expect(turn().facts!.map((f) => f.state)).toEqual(['added', 'added', 'skipped']);
+    press(2, true);
+    expect(c.refusals.get('chat')?.message).toBe(CHAT.why.fact.decided.skipped);
+    c.dispose();
+  });
+
+  it('a brand’s page lists its finished jobs; the done route leads to its conversation', () => {
+    const c = mock();
+    c.send({ type: 'knowledge', op: 'open', brand: 'ornek-kahve' });
+    const jobs = c.knowledge!.open!.history!;
+    expect(jobs.map((j) => j.at)).toEqual(jobs.map((j) => j.at).sort((a, b) => b - a));
+    const linked = jobs.map((j) => c.chat!.routes!.find((r) => r.id === j.run)?.chat);
+    expect(linked).toEqual([CHAT_MOCK_IDS.done, undefined]);
+    c.dispose();
+  });
+});

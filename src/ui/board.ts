@@ -81,7 +81,7 @@ export function createBoard(o: BoardContext): Board {
   const kbShown = (): boolean => isKb(tab) && !summary();
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const projects = createProjectsTab(o);
+  const projects = createProjectsTab(o, (id) => openChat(id));
   const jobs = createJobsTab({ ...o, openChat: (id) => openChat(id) }, projects.projects, () =>
     syncSearch(),
   );
@@ -172,7 +172,7 @@ export function createBoard(o: BoardContext): Board {
     if (!o.capture) jobs.el.querySelector<HTMLElement>('.mar-job-title')?.focus();
   }
 
-  /** A route's conversation, from its job (TASK-745). */
+  /** A route's conversation, from its job (TASK-745) or a brand's history (TASK-747). */
   function openChat(id: string): void {
     chat.show(id);
     if (tab === 'sohbet') render();
