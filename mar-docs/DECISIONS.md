@@ -2,6 +2,17 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-231: A recipe is a proposal, not a permission (TASK-750) — 2026-12-26
+
+**Decision.** `recipes.json` keeps what a finished route asked for (title, brand, project, steps) and never what it was allowed: no key, cap, cost or estimate. "Koş" opens a new
+conversation with one turn, without a model run, and hands the record to `checkProposal` as if the model had written it. The ordinary card then waits for the ordinary approval. So the
+file is as little trusted as a model's answer, and a brand, project or island that is gone is said in words.
+
+Research is decided anew each time. One reason to skip it travels with the recipe: "small", because it is about the route itself and code checks the number of steps again. The recap a new
+session gets now names the steps of the cards in the conversation, so "change step 2" works after a recipe or a lost session.
+
+**Tests.** The bridge's title run went through the fake `claude` too: it was counted and could take the answer meant for a session (red once on CI). The fake now ignores it.
+
 ## D-230: What happened is written by code, what is true by the user (TASK-747) — 2026-12-26
 
 **Decision.** Every finished route of a brand becomes one entry in `brands/<id>/history.json`: title, islands, end, cost, and the last summary cut to 300 characters. A brand's chat gets the

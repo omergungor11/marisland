@@ -26,6 +26,8 @@ export interface Recipe {
   project?: string;
   /** Without the research step code had put in front. */
   steps: ChatRoute['steps'];
+  /** Its research was skipped as "small". Only the claim: whether it holds is checked at each run. */
+  small?: true;
   /** The `RouteRun.id` it was taken from: one run is kept once. */
   from: string;
   createdAt: number;
@@ -37,6 +39,7 @@ const isRecipe = (v: unknown): boolean => {
   return (
     [r.id, r.name, r.title, r.from].every((s) => typeof s === 'string') &&
     [r.brand, r.project].every((s) => s === undefined || typeof s === 'string') &&
+    (r.small === undefined || r.small === true) &&
     typeof r.createdAt === 'number' &&
     Array.isArray(r.steps) &&
     r.steps.every((s) => typeof s === 'object' && s !== null)
@@ -86,6 +89,7 @@ export function saveRecipe(
     steps: steps
       .slice(research.state === 'added' ? 1 : 0)
       .map(({ island, task, gives }) => ({ island, task, gives })),
+    ...(research.state === 'skipped' && research.why === 'small' ? { small: true as const } : {}),
     from: run.id,
     createdAt: now,
   };
@@ -102,12 +106,16 @@ export function removeRecipe(home: PrivateHome, id: unknown): void {
   );
 }
 
-/** As the model would propose it. No `skip`: whether research runs is decided anew. */
+/**
+ * As the model would propose it. Whether research runs is decided anew: of the reasons to skip it only
+ * "small" is about the route itself, the others were about that conversation or that day.
+ */
 export const recipeProposal = (r: Recipe): Record<string, unknown> => ({
   title: r.title,
   ...(r.brand !== undefined ? { brand: r.brand } : {}),
   ...(r.project !== undefined ? { project: r.project } : {}),
   steps: r.steps,
+  ...(r.small ? { skip: { why: 'small' } } : {}),
 });
 
 /** What a route's refusal would say less clearly about a record that was good when it was kept. */

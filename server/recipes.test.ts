@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RECIPE, RECIPE_WHY as W, ROUTE_WHY, CHAT } from '../src/content/chat.ts';
 import type {
   ChatRoute,
@@ -218,6 +218,41 @@ describe('running a recipe (TASK-750)', () => {
       { id: c.id, brand: 'ornek-kahve', title: 'Afiş', turns: 1, costUsd: 0 },
     ]);
     expect(fake.calls()).toEqual([]);
+  });
+
+  it('a small route stays without research, as long as it is small', () => {
+    const small = run('run-2');
+    small.route.steps = [small.route.steps[1]];
+    small.route.research = { state: 'skipped', why: 'small' };
+    small.route.key = routeKey(small.route);
+    runs = [small];
+    send({ op: 'recipe-remove', recipe: listed()[0].id });
+    save('Küçük', 'run-2');
+    expect(koş().turn().route).toMatchObject({
+      steps: [{ island: 'design' }],
+      research: { state: 'skipped', why: 'small' },
+    });
+    // the file says "small" of a route that is not
+    edit((r) => {
+      const s = (i: string): object => ({ island: i, task: 'iş', gives: 'çıktı' });
+      r.steps = [s('design'), s('coding'), s('design')];
+    });
+    expect(koş().turn().route).toMatchObject({
+      research: { state: 'added', refused: 'small' },
+      steps: [{ island: 'research' }, {}, {}, {}],
+    });
+  });
+
+  it('the first message after it tells the agent what is on the card', async () => {
+    const c = koş();
+    fake.next({ structured: { reply: 'Tamam.' }, cost: 0.01 });
+    send({ op: 'send', id: c.id, prompt: 'ikinci adımı değiştir' });
+    await vi.waitFor(() => expect(fake.calls()).toHaveLength(1), 10_000);
+    const { input } = fake.calls()[0];
+    expect(input).toContain('Karttaki rota: Kış afişi');
+    expect(input).toContain('2. design: İki yön öner (teslim: İki yön)');
+    await vi.waitFor(() => expect(chat.state(page).chats[0].turns).toBe(2), 10_000);
+    chat.close();
   });
 
   it('the second of two presses of one "Koş" makes nothing', () => {
