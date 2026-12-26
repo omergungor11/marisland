@@ -40,6 +40,9 @@ export const DOCK_TERM_CSS = `
 .mar-term-glyph,.mar-term-glyph i,.mar-term-menu button i{flex:none;display:flex;}
 .mar-term-glyph svg,.mar-term-menu svg{display:block;width:11px;height:11px;overflow:visible;}
 .mar-term-gap{flex:1;}
+.mar-term-open em{display:none;font-style:normal;}
+.mar-tl.mar-tl-tight .mar-term-open span{display:none;}
+.mar-tl.mar-tl-tight .mar-term-open em{display:inline;}
 .mar-tl .mar-tl-head .mar-term-head .mar-term-decide{background:${amber};box-shadow:0 2px 0 #E0A21F;}
 .mar-tl .mar-tl-head .mar-term-head .mar-term-stop.mar-term-sure{background:#B83A32;color:#FFFFFF;}
 .mar-term-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}

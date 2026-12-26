@@ -72,7 +72,7 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
     <button class="mar-term-decide" type="button" hidden>${D.decide}</button>
     <i class="mar-term-gap"></i>
     <button class="mar-term-stop" type="button" hidden></button>
-    <button class="mar-term-open" type="button" title="${D.openHint}">${D.open}</button>
+    <button class="mar-term-open" type="button" title="${D.openHint}" aria-label="${D.open}"><span>${D.open}</span><em aria-hidden="true">↗</em></button>
     <span class="mar-term-sr" role="status"></span>`;
   const menu = document.createElement('div');
   menu.className = 'mar-term-menu';
@@ -234,6 +234,13 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
   };
 
   const render = (now: number): void => {
+    const had = document.activeElement;
+    const mine = !!had && (head.contains(had) || el.contains(had)) && !had.closest('[hidden]');
+    draw(now);
+    // a button that goes away hands the keyboard to the output, never to another button
+    if (mine && had.closest('[hidden]')) log.body.focus({ preventScroll: true });
+  };
+  const draw = (now: number): void => {
     at = now;
     const s = session();
     if (store.connected !== online) {

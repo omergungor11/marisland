@@ -2710,7 +2710,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     [
       ['F-term-dock', 'Terminal strip · live, 1280', 'mock-devops-0', 1280, 720],
       ['F-term-dock-wait', 'Terminal strip · waiting at a gate', 'mock-marketing-chain', 1280, 720],
-      ['F-term-dock-done', 'Terminal strip · finished, 1920', 'mock-coding-cast0', 1920, 1080],
+      ['F-term-dock-done', 'Terminal strip · finished, 1920', 'mock-coding-2', 1920, 1080],
       ['F-term-dock-ro', 'Terminal strip · a terminal session', 'mock-term-0', 1280, 720],
       ['F-term-dock-board', 'Terminal strip · beside İşler, 1920', 'mock-devops-0', 1920, 1080],
       ['F-term-dock-narrow', 'Terminal strip · narrowed, 960×540', 'mock-devops-0', 960, 540],
@@ -2748,9 +2748,10 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     cam: 'overview',
     time: 14,
     simt: 2,
-    quality: 'medium',
     width: 1280,
-    height: 720,
+    // tall enough for the step's buttons under the board's strip
+    height: id === 'F-term-job' ? 1000 : 720,
+    ...(id === 'F-term-job' ? {} : { quality: 'medium' as const }),
     hud: true,
     fleet: 'mock',
     panel: 'admin',
