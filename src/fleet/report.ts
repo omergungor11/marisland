@@ -15,7 +15,7 @@ import { WORK_STATE, type WorkState } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import { THEME_IDS } from '../world/types.ts';
 import type { BridgeInfo, FleetGate, FleetIsland, FleetSession } from './protocol.ts';
-import { resultBar } from './rows.ts';
+import { formatRunTime, resultBar } from './rows.ts';
 import { clockTime } from './sessions.ts';
 import { byItself, workState } from './state.ts';
 import { dayStart, periodWindows, windowTotals, type Totals, type Window } from './stats.ts';
@@ -326,10 +326,7 @@ export function buildReport(spec: ReportSpec, i: ReportInput): Report {
 
 // ---- texts shared by the view, the counters strip and the export -------------------------------
 
-export const workText = (ms: number): string => {
-  if (ms < 60_000) return ST.short;
-  return ms < 3_600_000 ? ST.minutes(Math.floor(ms / 60_000)) : ST.hours(ms / 3_600_000);
-};
+export const workText = (ms: number): string => (ms < 60_000 ? ST.short : formatRunTime(ms / 1000));
 
 /** D-213: an unknown cost is never $0; a total that leaves something out reads "≥". */
 export function costText(t: Totals): string {

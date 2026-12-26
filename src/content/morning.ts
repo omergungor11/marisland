@@ -3,9 +3,8 @@
  * A task of the scheduler (`server/scheduler.ts`) that writes one message into one conversation of the
  * general agent (`server/chat.ts`). Off until the user turns it on. Pure data.
  */
+import { money } from './fleet.ts';
 import { SCHEDULE } from './schedule.ts';
-
-const usd = (n: number): string => `$${n.toFixed(2)}`;
 
 export const MORNING = {
   /** Fixed: the task in the schedule log, and its conversation. No other task or chat can take it. */
@@ -40,12 +39,12 @@ export const MORNING = {
   about:
     'Son özetten beri biten, hata veren ve seni bekleyen işleri, maliyetiyle birlikte kısa bir mesajda anlatır. Yeni bir şey olmadıysa çalışmaz ve harcamaz.',
   cap: 'Sınır',
-  capText: (n: number): string => `en çok ${usd(n)}, her gün`,
+  capText: (n: number): string => `en çok ${money(n)}, her gün`,
   switchLabel: 'Sabah özeti her gün yazılsın',
   change: 'Saati değiştir',
   open: 'Özeti aç',
   /** A cost below a cent is not nothing. */
-  cost: (n: number): string => (n > 0 && n < 0.01 ? '$0.01’den az' : usd(n)),
+  cost: (n: number): string => (n > 0 && n < 0.01 ? '$0.01’den az' : money(n)),
   costUnknown: 'maliyeti bilinmiyor',
   status: {
     running: 'yazılıyor',
@@ -55,21 +54,21 @@ export const MORNING = {
     interrupted: 'yarıda kaldı',
   },
   ask: {
-    title: (cap: number): string => `Sabah özeti yazılsın mı? En çok ${usd(cap)}, her gün.`,
+    title: (cap: number): string => `Sabah özeti yazılsın mı? En çok ${money(cap)}, her gün.`,
     lines: [
       'Bu onay her gün için geçerli: seçtiğin saatte sana yeniden sorulmadan çalışır ve Claude kotandan harcar. Kapatana kadar sürer.',
       'Günde en çok bir kez çalışır. Hata verirse o gün yeniden denenmez. Sınırı aşan bir çalışmadan sonra kendini kapatır.',
       'Yalnız anlatır: dosya okuyamaz, komut çalıştıramaz, iş başlatamaz.',
     ],
     time: 'Saat',
-    go: (cap: number): string => `Evet, her gün en çok ${usd(cap)}`,
+    go: (cap: number): string => `Evet, her gün en çok ${money(cap)}`,
   },
   off: {
     /** `failedOff`. */
     failed: SCHEDULE.offNotice,
     /** `overCap`. */
     cap: (cost: number, cap: number): string =>
-      `Son özet ${usd(cost)} tuttu, sınır ${usd(cap)} idi: bridge sabah özetini kapattı.`,
+      `Son özet ${money(cost)} tuttu, sınır ${money(cap)} idi: bridge sabah özetini kapattı.`,
   },
   /** The same in the log, where the amounts are not kept. */
   offLog: 'çalışma sınırı aştı, bridge sabah özetini kapattı',

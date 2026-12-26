@@ -1,4 +1,5 @@
 import type { BrandSectionId } from '../fleet/protocol.ts';
+import { money } from './fleet.ts';
 
 /**
  * Brand knowledge (TASK-738): headings, limits, the "Markayı tanı" run and Turkish copy. The bridge
@@ -103,10 +104,10 @@ Bölüm başına en çok ${o.facts} madde, madde başına en çok ${o.chars} kar
   back: 'Projelere dön',
   learn: 'Markayı tanı',
   learnNote: (usd: number, minutes: number): string =>
-    `“Markayı tanı” markanın proje dizinlerini yalnız okur ve bir öneri hazırlar. Kotandan harcar: en çok yaklaşık ${usd} $ ve ${minutes} dakika.`,
+    `“Markayı tanı” markanın proje dizinlerini yalnız okur ve bir öneri hazırlar. Kotandan harcar: en çok yaklaşık ${money(usd)} ve ${minutes} dakika.`,
   running: 'Marka tanınıyor: proje dizinleri okunuyor…',
   stop: 'Durdur',
-  cost: (usd: number): string => `Bu okuma yaklaşık ${usd.toFixed(2)} $ tuttu.`,
+  cost: (usd: number): string => `Bu okuma yaklaşık ${money(usd)} tuttu.`,
   failed: (why: string): string => `Marka tanınamadı: ${why}`,
   proposal: (added: number, guesses: number): string =>
     `Öneri hazır: ${added} yeni madde${guesses ? `, ${guesses} tanesi tahmin` : ''}. Sen onaylamadan hiçbir şey yazılmaz.`,

@@ -2,6 +2,8 @@
  * Chat with a brand's agent or the general one (TASK-739): limits, Turkish copy, and what the agent
  * is told. The bridge enforces the limits (`server/chat.ts`). Pure data.
  */
+import { money } from './fleet.ts';
+
 export const CHAT = {
   limits: {
     /** Stored conversations; turns of one; characters of one message. */
@@ -333,7 +335,7 @@ export const ROUTE_RUN_WHY = {
   disk: 'Rota kaydı diske yazılamadı, adım başlatılmadı.',
   step: (n: number): string => `${n}. adım hata ile bitti.`,
   resume: (n: number): string => `${n}. adım devirden sonra sürdürülemedi.`,
-  cap: (usd: number): string => `Maliyet tavanına (${usd} $) ulaşıldı.`,
+  cap: (usd: number): string => `Maliyet tavanına (${money(usd)}) ulaşıldı.`,
   stopped: 'Sen durdurdun.',
 } as const;
 export const ROUTE_RUN = {
