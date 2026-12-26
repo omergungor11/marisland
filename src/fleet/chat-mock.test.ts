@@ -33,11 +33,14 @@ describe('conversations in the store (TASK-739)', () => {
     expect(all.some((t) => t.plain)).toBe(true);
     // TASK-740: both sides of "research first", an estimate that is known and one that is not
     const routes = all.flatMap((t) => t.route ?? []);
-    expect(routes.map((r) => r.research.state)).toEqual(['added', 'skipped']);
-    expect(routes.map((r) => r.estimate.ms !== undefined)).toEqual([true, false]);
+    expect(new Set(routes.map((r) => r.research.state))).toEqual(
+      new Set(['planned', 'added', 'skipped']),
+    );
+    expect(new Set(routes.map((r) => r.estimate.ms !== undefined))).toEqual(new Set([true, false]));
     for (const r of routes) {
       expect(brands).toContain(r.brand);
       expect(r.steps.every((x) => x.task && x.gives)).toBe(true);
+      expect(r.capUsd).toBe(r.steps.length * CHAT.limits.stepUsd);
     }
     expect(all.filter((t) => t.routeRefused).every((t) => !t.route)).toBe(true);
     expect(all.some((t) => t.routeRefused)).toBe(true);
@@ -64,6 +67,67 @@ describe('conversations in the store (TASK-739)', () => {
     expect(c.chat!.chats.some((x) => x.id === ID)).toBe(false);
     c.send({ type: 'chat', op: 'open', id: ID });
     expect(why()).toBe(CHAT.why.unknown);
+    c.dispose();
+  });
+
+  it('approved routes: one finished, one paused, one running, each with a job to open', () => {
+    const c = mock();
+    const runs = c.chat!.routes!;
+    expect(runs.map((r) => r.status).sort()).toEqual(['done', 'paused', 'running']);
+    for (const r of runs) {
+      expect(c.requests.has(r.id)).toBe(true);
+      expect(r.steps).toHaveLength(r.route.steps.length);
+      for (const s of r.steps) if (s.sessionId) expect(c.sessions.has(s.sessionId)).toBe(true);
+      expect(r.costUsd).toBeLessThanOrEqual(r.route.capUsd);
+    }
+    expect(mock().chat).toEqual(c.chat);
+    c.dispose();
+  });
+
+  it('approve starts exactly the shown card, once; the run walks its steps', () => {
+    vi.useFakeTimers();
+    const c = mock(false);
+    const chat = CHAT_MOCK_IDS.route;
+    c.send({ type: 'chat', op: 'open', id: chat });
+    const t = c.chatTurns(chat)!.find((x) => x.route)!;
+    const of = () => c.chat!.routes!.filter((r) => r.turn === t.id);
+    c.send({ type: 'chat', op: 'approve', id: chat, turn: t.id, key: 'x' });
+    expect(of()).toEqual([]);
+    expect(c.refusals.get('chat')?.n).toBe(1);
+    const approve = {
+      type: 'chat',
+      op: 'approve',
+      id: chat,
+      turn: t.id,
+      key: t.route!.key,
+    } as const;
+    c.send(approve);
+    c.send(approve);
+    expect(of()).toHaveLength(1);
+    expect(of()[0].steps.map((s) => s.state)).toEqual(['running', 'planned', 'planned']);
+    vi.advanceTimersByTime(3000);
+    expect(of()[0].steps.map((s) => s.state)).toEqual(['done', 'running', 'planned']);
+    vi.advanceTimersByTime(6000);
+    expect(of()[0]).toMatchObject({ status: 'done' });
+    c.dispose();
+  });
+
+  it('a paused route goes on only when told to; a stopped one stays stopped', () => {
+    vi.useFakeTimers();
+    const c = mock(false);
+    const paused = () => c.chat!.routes!.find((r) => r.id === 'req-chain')!;
+    vi.advanceTimersByTime(60_000);
+    expect(paused().status).toBe('paused');
+    c.send({ type: 'chat', op: 'route-go', run: 'req-chain' });
+    expect(paused()).toMatchObject({ status: 'running' });
+    expect(paused().why).toBeUndefined();
+    expect(paused().steps.map((s) => s.state)).toEqual(['done', 'running']);
+    c.send({ type: 'chat', op: 'route-stop', run: 'req-chain' });
+    vi.advanceTimersByTime(60_000);
+    expect(paused().status).toBe('stopped');
+    expect(paused().steps.map((s) => s.state)).toEqual(['done', 'stopped']);
+    c.send({ type: 'chat', op: 'route-go', run: 'req-chain' });
+    expect(paused().status).toBe('stopped');
     c.dispose();
   });
 
