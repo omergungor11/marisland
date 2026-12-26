@@ -14,7 +14,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FleetSession, ScheduleState } from '../src/fleet/protocol.ts';
 import { parseConfig, scheduleConfig } from './config.ts';
 import { dueOn } from './schedule.ts';
-import { createScheduler, type Scheduler, type SchedulerOptions } from './scheduler.ts';
+import {
+  createScheduler,
+  type MorningRunner,
+  type Scheduler,
+  type SchedulerOptions,
+} from './scheduler.ts';
+import { MORNING } from '../src/content/morning.ts';
 
 const TZ = 'Europe/Athens';
 const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -319,6 +325,276 @@ describe('scheduler', () => {
     const s = boot();
     s.tick();
     expect(existsSync(file()) || existsSync(logFile())).toBe(false);
+  });
+});
+
+describe('the morning summary (TASK-751)', () => {
+  type End = Parameters<Parameters<MorningRunner['run']>[3]>[0];
+  let runs: { turn: string; input: string; cap: number; logged: boolean }[] = [];
+  let since: (number | undefined)[] = [];
+  /** How the next run ends; undefined: not yet. */
+  let end: End | undefined;
+  let finish: ((e: End) => void) | undefined;
+  let statuses: Record<string, End['status']> = {};
+  let news = 'something';
+  let m: MorningRunner;
+
+  beforeEach(() => {
+    runs = [];
+    since = [];
+    end = { status: 'done', costUsd: 0.02 };
+    finish = undefined;
+    statuses = {};
+    news = 'something';
+    m = {
+      enabled: true,
+      busy: () => false,
+      input: (s) => (since.push(s), news),
+      run(turn, input, cap, over) {
+        const logged = readFileSync(logFile(), 'utf8').includes(turn);
+        runs.push({ turn, input, cap, logged });
+        if (startFails) throw new Error(startFails);
+        statuses[turn] = end?.status ?? 'running';
+        if (end) over(end);
+        else finish = over;
+      },
+      status: (turn) => statuses[turn],
+    };
+  });
+  const open = (p: Partial<SchedulerOptions> = {}): Scheduler => boot({ morning: m, ...p });
+  const turnOn = (s: Scheduler, time = '08:30'): void =>
+    s.command({ op: 'morning', on: true, time, capUsd: MORNING.capUsd }, true);
+  const tickAt = (s: Scheduler, day: string, time: string): void => {
+    now = at(day, time);
+    s.tick();
+  };
+  const morning = (s: Scheduler) => s.state().morning!;
+
+  it('is off until a page turns it on, with the time and the cost it was shown', () => {
+    const s = open();
+    expect(morning(s)).toEqual({
+      enabled: false,
+      time: MORNING.time,
+      capUsd: MORNING.capUsd,
+      nextAt: null,
+    });
+    for (const day of ['10', '11', '12']) tickAt(s, `2026-12-${day}`, '08:30');
+    expect(existsSync(file())).toBe(false);
+    const yes = { op: 'morning', on: true, time: '08:30', capUsd: MORNING.capUsd };
+    expect(() => s.command(yes)).toThrow(MORNING.why.page);
+    expect(() => s.command({ ...yes, capUsd: 5 }, true)).toThrow(MORNING.why.cap);
+    expect(() => s.command({ ...yes, capUsd: undefined }, true)).toThrow(MORNING.why.cap);
+    expect(() => s.command({ ...yes, time: '8' }, true)).toThrow(/SS:DD/);
+    expect(() => s.command({ ...yes, on: 'yes' }, true)).toThrow();
+    expect(morning(s).enabled).toBe(false);
+    m.enabled = false;
+    expect(() => turnOn(s)).toThrow(MORNING.why.chat);
+    expect(morning(s)).toMatchObject({ enabled: false, why: 'chat' });
+    expect(runs).toEqual([]);
+    expect(boot().state().morning).toBeUndefined();
+  });
+
+  it('runs once a day, logged before the start; the next one looks at what came after it', () => {
+    const s = open();
+    turnOn(s);
+    expect(morning(s).nextAt).toBe(at('2026-12-10', '08:30'));
+    tickAt(s, '2026-12-10', '08:29');
+    expect(runs).toEqual([]);
+    tickAt(s, '2026-12-10', '08:31');
+    now += 15_000;
+    s.tick();
+    turnOn(s); // the second page
+    tickAt(s, '2026-12-10', '12:00');
+    expect(runs).toEqual([
+      { turn: expect.any(String), input: 'something', cap: MORNING.capUsd, logged: true },
+    ]);
+    expect(morning(s)).toMatchObject({
+      enabled: true,
+      last: { turn: runs[0]!.turn, at: at('2026-12-10', '08:31'), status: 'done', costUsd: 0.02 },
+    });
+    expect(s.state().startsToday).toBe(1);
+    tickAt(s, '2026-12-11', '08:30');
+    expect(runs).toHaveLength(2);
+    expect(since).toEqual([undefined, at('2026-12-10', '08:31')]);
+  });
+
+  it('another time on the same day, off and on, a restart: still one', () => {
+    const s = open();
+    turnOn(s);
+    tickAt(s, '2026-12-10', '08:30');
+    s.command({ op: 'morning', on: false });
+    turnOn(s, '10:00');
+    expect(morning(s).nextAt).toBe(at('2026-12-11', '10:00'));
+    tickAt(s, '2026-12-10', '10:00');
+    expect(lastLog(s)).toBe('twice');
+    const again = open();
+    turnOn(again, '11:00');
+    tickAt(again, '2026-12-10', '11:00');
+    expect(runs).toHaveLength(1);
+    expect(morning(again).last).toMatchObject({ status: 'done', costUsd: 0.02 });
+  });
+
+  it('nothing new: no run, no start that counts, asked again tomorrow', () => {
+    const s = open();
+    turnOn(s);
+    news = '';
+    tickAt(s, '2026-12-10', '08:30');
+    news = 'late news';
+    tickAt(s, '2026-12-10', '08:32');
+    expect(runs).toEqual([]);
+    expect(lastLog(s)).toBe('nothing');
+    expect(s.state().startsToday).toBe(0);
+    tickAt(s, '2026-12-11', '08:30');
+    expect(runs).toHaveLength(1);
+  });
+
+  it('asleep, paused, cap full, busy, chat off, unreadable data: skipped and said', () => {
+    const s = open();
+    turnOn(s);
+    tickAt(s, '2026-12-10', '08:36');
+    expect(lastLog(s)).toBe('missed');
+    s.command({ op: 'pause', paused: true });
+    tickAt(s, '2026-12-11', '08:30');
+    expect(lastLog(s)).toBe('paused');
+    s.command({ op: 'pause', paused: false });
+    const none = open({ cfg: { ...cfgOf(), maxPerDay: 0 } });
+    tickAt(none, '2026-12-12', '08:30');
+    expect(lastLog(none)).toBe('cap');
+    const next = open();
+    m.busy = () => true;
+    tickAt(next, '2026-12-13', '08:30');
+    expect(lastLog(next)).toBe('busy');
+    m.busy = () => false;
+    m.input = () => {
+      throw new Error('Örnek Kahve');
+    };
+    tickAt(next, '2026-12-14', '08:30');
+    expect(lastLog(next)).toBe('data');
+    expect(next.state().problem).toBeUndefined();
+    expect(readFileSync(logFile(), 'utf8')).not.toContain('Kahve');
+    m.enabled = false;
+    tickAt(next, '2026-12-15', '08:30');
+    expect(lastLog(next)).toBe('chat');
+    expect(runs).toEqual([]);
+  });
+
+  it('counts against the cap of all tasks together', () => {
+    const s = open({ cfg: { ...cfgOf(), maxPerDay: 1 } });
+    turnOn(s);
+    add(s, 1, { time: '09:00' });
+    tickAt(s, '2026-12-10', '08:30');
+    tickAt(s, '2026-12-10', '09:00');
+    expect(runs).toHaveLength(1);
+    expect(started).toEqual([]);
+    expect(lastLog(s)).toBe('cap');
+  });
+
+  it('a clock set back does not give the same days again, until the user turns it on anew', () => {
+    const s = open();
+    turnOn(s);
+    tickAt(s, '2027-06-20', '08:30'); // the clock is wrong
+    expect(runs).toHaveLength(1);
+    for (const day of ['13', '14', '15']) {
+      tickAt(s, `2026-12-${day}`, '08:30');
+      expect(lastLog(s)).toBe('back');
+    }
+    tickAt(open(), '2026-12-16', '08:30');
+    expect(runs).toHaveLength(1);
+    now = at('2026-12-16', '12:00');
+    const again = open();
+    again.command({ op: 'morning', on: false });
+    turnOn(again);
+    tickAt(again, '2026-12-17', '08:30');
+    expect(runs).toHaveLength(2);
+    // a jump forward: the days in between are missed, not caught up
+    tickAt(again, '2026-12-25', '08:31');
+    expect(runs).toHaveLength(3);
+    tickAt(again, '2026-12-20', '08:30');
+    expect(runs).toHaveLength(3);
+  });
+
+  it('a failed run is not tried again that day, and covers its days the next time', () => {
+    const s = open();
+    turnOn(s);
+    end = { status: 'error', costUsd: 0.01 };
+    tickAt(s, '2026-12-10', '08:30');
+    for (const t of ['08:31', '08:34', '09:00']) tickAt(s, '2026-12-10', t);
+    turnOn(s, '09:30');
+    tickAt(s, '2026-12-10', '09:30');
+    expect(runs).toHaveLength(1);
+    expect(morning(s).last).toMatchObject({ status: 'error', costUsd: 0.01 });
+    tickAt(s, '2026-12-11', '09:30');
+    expect(since).toEqual([undefined, undefined]);
+  });
+
+  it('three failures in a row switch it off, a refused start and a dead bridge among them', () => {
+    const s = open();
+    turnOn(s);
+    end = { status: 'error' };
+    tickAt(s, '2026-12-10', '08:30');
+    startFails = 'disk';
+    tickAt(s, '2026-12-11', '08:30');
+    expect(s.state().log[0]).toMatchObject({ kind: 'fail', reason: 'disk' });
+    expect(morning(s).last).toMatchObject({ status: 'error' });
+    startFails = '';
+    end = undefined; // the bridge dies in the middle
+    tickAt(s, '2026-12-12', '08:30');
+    expect(morning(s).last).toMatchObject({ status: 'running' });
+    statuses[runs.at(-1)!.turn] = 'interrupted';
+    const again = open();
+    now += 60_000;
+    again.tick();
+    expect(morning(again)).toMatchObject({ enabled: false, failedOff: 3, nextAt: null });
+    tickAt(again, '2026-12-13', '08:30');
+    expect(runs).toHaveLength(3);
+    turnOn(again);
+    expect(morning(again).failedOff).toBeUndefined();
+  });
+
+  it('a run above the cap switches it off for good; a lower cap that was agreed to stays', () => {
+    const s = open();
+    turnOn(s);
+    end = undefined;
+    tickAt(s, '2026-12-10', '08:30');
+    finish!({ status: 'done', costUsd: MORNING.capUsd + 0.0001 });
+    expect(morning(s)).toMatchObject({ enabled: false, overCap: MORNING.capUsd + 0.0001 });
+    expect(s.state().log[0]).toMatchObject({ kind: 'off', reason: 'cap' });
+    const again = open();
+    tickAt(again, '2026-12-11', '08:30');
+    expect(runs).toHaveLength(1);
+
+    turnOn(again);
+    const old = JSON.parse(readFileSync(file(), 'utf8')) as { morning: { capUsd: number } };
+    expect(old.morning).not.toHaveProperty('overCap');
+    for (const [agreed, cap] of [
+      [0.04, 0.04],
+      [9, MORNING.capUsd],
+    ] as const) {
+      old.morning.capUsd = agreed;
+      writeFileSync(file(), JSON.stringify(old));
+      const n = runs.length;
+      end = { status: 'done' };
+      tickAt(open(), `2026-12-${12 + n}`, '08:30');
+      expect(runs[n]!.cap).toBe(cap);
+    }
+  });
+
+  it('its id is taken, it has no "run now", and a broken record stops everything', () => {
+    const s = open();
+    turnOn(s);
+    add(s, 1, {}, false);
+    expect(morning(s).enabled).toBe(true); // an edit of another task leaves it alone
+    expect(() => add(s, 2, { id: MORNING.id })).toThrow(/kimliği/);
+    for (const op of ['run', 'remove', 'switch'])
+      expect(() => s.command({ op, id: MORNING.id, on: true }, true)).toThrow(/bulunamadı/);
+    const good = JSON.parse(readFileSync(file(), 'utf8')) as { morning: object };
+    for (const bad of [{ time: '25:00' }, { capUsd: '1' }, { enabledAt: null }, { from: null }]) {
+      writeFileSync(file(), JSON.stringify({ ...good, morning: { ...good.morning, ...bad } }));
+      const b = open();
+      tickAt(b, '2026-12-10', '08:30');
+      expect(b.state().problem).toBe('schedules');
+    }
+    expect(runs).toEqual([]);
   });
 });
 

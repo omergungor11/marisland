@@ -3,10 +3,12 @@
  * already has, and the panel's commands answered offline. Nothing ever becomes due here. No clock:
  * times are offsets from the `now` passed in.
  */
+import { MORNING } from '../content/morning.ts';
 import { SCHEDULE } from '../content/schedule.ts';
 import {
   draftTitle,
   type FleetSchedule,
+  type MorningState,
   type ScheduleCommand,
   type ScheduleLogEntry,
   type ScheduleState,
@@ -24,6 +26,18 @@ export const SCHEDULE_MOCK_SESSIONS: Readonly<Record<string, string>> = {
 };
 
 type Item = ScheduleState['items'][number];
+
+/** TASK-751: written at 08:30 today (the capture clock says 15:00); the turn is in `chat-mock.ts`. */
+export const MORNING_AGO = 390;
+export const MORNING_MOCK_TURN = `${MORNING.id}-1`;
+export const MORNING_MOCK_COST = 0.02;
+const morningLine = (now: number, agoMin: number) => ({
+  at: now - agoMin * MIN,
+  dueAt: now - agoMin * MIN,
+  id: MORNING.id,
+  island: 'hq' as const,
+  title: MORNING.title,
+});
 
 /** Offsets fit the capture clock (Saturday 15:00 local): the sessions above began 11:30 and 13:00. */
 function sample(now: number): { items: Item[]; log: ScheduleLogEntry[] } {
@@ -98,8 +112,10 @@ function sample(now: number): { items: Item[]; log: ScheduleLogEntry[] } {
       line(2, 118, { kind: 'off', reason: '3' }),
       line(2, 120, { kind: 'start', sessionId: 'mock-coding-cast0' }),
       line(0, 210, { kind: 'start', sessionId: 'mock-qa-cast3' }),
+      { ...morningLine(now, MORNING_AGO), kind: 'start', sessionId: MORNING_MOCK_TURN },
       line(1, D + 360, { kind: 'skip', skip: 'missed' }),
       line(0, D + 210, { kind: 'skip', skip: 'live' }),
+      { ...morningLine(now, D + MORNING_AGO), kind: 'skip', skip: 'nothing' },
       line(1, 2 * D + 360, { kind: 'skip', skip: 'cap' }),
     ],
   };
@@ -114,6 +130,18 @@ export interface ScheduleMock {
 export function createScheduleMock(now: number): ScheduleMock {
   let { items, log } = sample(now);
   let paused = false;
+  let morning: MorningState = {
+    enabled: true,
+    time: MORNING.time,
+    capUsd: MORNING.capUsd,
+    nextAt: now - MORNING_AGO * MIN + DAY,
+    last: {
+      turn: MORNING_MOCK_TURN,
+      at: now - MORNING_AGO * MIN,
+      status: 'done',
+      costUsd: MORNING_MOCK_COST,
+    },
+  };
   return {
     state: () => ({
       enabled: true,
@@ -121,13 +149,21 @@ export function createScheduleMock(now: number): ScheduleMock {
       graceMinutes: SCHEDULE.graceMinutes,
       maxFailures: SCHEDULE.maxFailures,
       paused,
-      startsToday: 2,
+      startsToday: 3,
+      morning,
       items: [...items],
       log: [...log],
     }),
     command(c, at, run) {
       if (c.op === 'pause') {
         paused = c.paused;
+        return undefined;
+      }
+      if (c.op === 'morning') {
+        const { failedOff: _f, overCap: _o, ...rest } = morning;
+        morning = c.on
+          ? { ...rest, enabled: true, time: c.time, nextAt: at + DAY }
+          : { ...rest, enabled: false, nextAt: null };
         return undefined;
       }
       if (c.op === 'save') {

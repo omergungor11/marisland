@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { MORNING } from '../content/morning.ts';
 import { applyFleetEvent, createFleetClient, emptyFleetState } from './client.ts';
 import type { FleetSession, ScheduleLogEntry } from './protocol.ts';
 import {
   costText,
   daysText,
   logText,
+  morningLog,
+  morningOff,
+  morningRun,
   needsLook,
   nextText,
   parseTime,
@@ -103,6 +107,60 @@ describe('schedule texts', () => {
   });
 });
 
+describe('the morning summary (TASK-751)', () => {
+  const m = { enabled: true, time: '08:30', capUsd: 0.1, nextAt: null };
+
+  it('its last run: how it ended and what it cost, never an unknown cost as nothing', () => {
+    const last = { turn: 't', at: NOW };
+    expect(morningRun({ ...last, status: 'done', costUsd: 0.021 })).toBe('yazıldı · $0.02');
+    expect(morningRun({ ...last, status: 'done', costUsd: 0.0012 })).toBe('yazıldı · $0.01’den az');
+    expect(morningRun({ ...last, status: 'interrupted' })).toBe(
+      'yarıda kaldı · maliyeti bilinmiyor',
+    );
+    expect(morningRun({ ...last, status: 'running' })).toBe('yazılıyor');
+    expect(morningRun(last)).toBe('maliyeti bilinmiyor');
+  });
+
+  it('switched off by the bridge: says why, and the tab shows a mark', () => {
+    const c = createFleetClient({ mode: 'mock', seed: 1, now: NOW, frozen: true });
+    const s = { ...c.schedules!, items: [] };
+    c.dispose();
+    expect(needsLook({ ...s, morning: m })).toBe(false);
+    expect(needsLook({ ...s, morning: { ...m, failedOff: 3 } })).toBe(true);
+    expect(morningOff({ ...m, failedOff: 3 })).toContain('3 çalışma');
+    expect(morningOff({ ...m, overCap: 0.14 })).toMatch(/\$0\.14.*\$0\.10/);
+  });
+
+  it('log lines: a start is no session; a day without news is told', () => {
+    const e = { at: NOW, id: MORNING.id, island: 'hq', title: MORNING.title } as const;
+    const last = { turn: 't', at: NOW, status: 'done' as const, costUsd: 0.02 };
+    const start = { ...e, kind: 'start' as const, sessionId: 't' };
+    expect(morningLog(start, { ...m, last })).toBe('kendiliğinden başladı → yazıldı · $0.02');
+    expect(morningLog({ ...start, sessionId: 'old' }, { ...m, last })).toBe(
+      'kendiliğinden başladı',
+    );
+    expect(morningLog({ ...e, kind: 'skip', skip: 'nothing' }, m)).toMatch(/atlandı.*harcama yok/);
+    expect(morningLog({ ...e, kind: 'off', reason: 'cap' }, m)).toBe(MORNING.offLog);
+  });
+
+  it('mock: on with a last run; off and on again; its conversation is unread until it is read', () => {
+    const c = createFleetClient({ mode: 'mock', seed: 1, now: NOW, frozen: true });
+    expect(c.schedules!.morning).toMatchObject({ enabled: true, last: { status: 'done' } });
+    c.send({ type: 'schedule', op: 'morning', on: false });
+    expect(c.schedules!.morning).toMatchObject({ enabled: false, nextAt: null });
+    c.send({ type: 'schedule', op: 'morning', on: true, time: '07:15', capUsd: 0.1 });
+    expect(c.schedules!.morning).toMatchObject({ enabled: true, time: '07:15' });
+    const chat = () => c.chat!.chats.find((x) => x.id === MORNING.id)!;
+    expect(chat()).toMatchObject({ title: MORNING.title, unread: true });
+    expect(chat().brand).toBeUndefined();
+    const at = chat().updatedAt;
+    c.send({ type: 'chat', op: 'read', id: MORNING.id });
+    expect(chat().unread).toBeUndefined();
+    expect(chat().updatedAt).toBe(at);
+    c.dispose();
+  });
+});
+
 describe('store and mock', () => {
   it('snapshot and event carry the state; an older bridge leaves it unset', () => {
     const c = createFleetClient({ mode: 'mock', seed: 1001, now: NOW, frozen: true });
@@ -111,7 +169,8 @@ describe('store and mock', () => {
     expect(needsLook(s)).toBe(true);
     // every session the mock's log names exists and is marked
     for (const e of s.log)
-      if (e.sessionId) expect(c.sessions.get(e.sessionId)?.schedule?.id).toBe(e.id);
+      if (e.sessionId && e.id !== MORNING.id)
+        expect(c.sessions.get(e.sessionId)?.schedule?.id).toBe(e.id);
     c.send({ type: 'schedule', op: 'pause', paused: true });
     expect(c.schedules!.paused).toBe(true);
     c.send({ type: 'schedule', op: 'run', id: s.items[1]!.id });

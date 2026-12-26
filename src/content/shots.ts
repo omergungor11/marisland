@@ -2924,6 +2924,21 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
         390,
         844,
       ],
+      // TASK-751: the morning summaries, one of them not opened yet elsewhere in the list (`F-chat`)
+      [
+        'F-morning-talk',
+        'Chat · morning summary',
+        'sohbet:00000000-0000-4000-8000-000000000751',
+        1280,
+        720,
+      ],
+      [
+        'F-morning-talk-phone',
+        'Chat · morning summary, phone',
+        'sohbet:00000000-0000-4000-8000-000000000751',
+        390,
+        844,
+      ],
       // TASK-750: the recipes on the start page, a kept route's card, the name field
       ['F-recipes', 'Chat · recipes', 'sohbet:@new', 1280, 1100],
       ['F-recipes-phone', 'Chat · recipes, phone', 'sohbet:@new', 390, 844],
@@ -3016,6 +3031,10 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
       ['F-sched-form', 'Scheduled tasks · form', '@zamanli,new', 1280, 720],
       ['F-sched-empty', 'Scheduled tasks · none yet', '@zamanli,empty', 960, 540],
       ['F-sched-off', 'Scheduled tasks · feature off', '@zamanli,off', 960, 540],
+      ['F-morning-ask', 'Morning summary · switching on', '@zamanli,sabah', 1280, 720],
+      ['F-morning-chat', 'Morning summary · chat is off', '@zamanli,sabah-sohbet', 960, 540],
+      ['F-morning-cap', 'Morning summary · over the cap', '@zamanli,sabah-sinir', 960, 540],
+      ['F-morning-phone', 'Morning summary · phone, switching on', '@zamanli,sabah', 390, 844],
       ['F-sched-phone', 'Scheduled tasks · phone, switching on', '@zamanli,on,4', 390, 844],
       ['F-sched-phone-form', 'Scheduled tasks · phone, form', '@zamanli,new', 390, 844],
     ] as const

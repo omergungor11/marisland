@@ -13,6 +13,7 @@ import {
   ROUTE_RESEARCH,
   ROUTE_WHY,
 } from '../content/chat.ts';
+import { MORNING } from '../content/morning.ts';
 import {
   draftTitle,
   type ChatCommand,
@@ -25,6 +26,7 @@ import {
   type ChatRoute,
   type RouteRun,
 } from './protocol.ts';
+import { MORNING_AGO, MORNING_MOCK_COST } from './schedule-mock.ts';
 
 const MIN = 60_000;
 const W = CHAT.why;
@@ -46,13 +48,16 @@ export const CHAT_MOCK_IDS = {
   held: id(9),
   /** A brand's agent proposes facts (TASK-747): one is added already. */
   facts: id(0),
+  /** Two morning summaries and an answer to one (TASK-751); the last is not read yet. */
+  morning: MORNING.id,
 } as const;
 
 type Sample = Omit<ChatTurn, 'id' | 'at' | 'endedAt'> & { agoMin: number; tookS?: number };
 const MOCK_NOTE_DAYS = 5;
 /** Keys are for the look only: nothing checks them here. */
 const mockKey = (n: number): string => `${n}`.repeat(64);
-interface Conversation extends Pick<FleetChat, 'id' | 'brand' | 'closed' | 'costOpen'> {
+interface Conversation extends Pick<FleetChat, 'id' | 'brand' | 'closed' | 'costOpen' | 'unread'> {
+  title?: string;
   turns: Sample[];
 }
 
@@ -250,6 +255,37 @@ const factSamples = (): Conversation[] => [
         ],
         factsDropped: 1,
         costUsd: 0.05,
+      },
+    ],
+  },
+];
+
+/** TASK-751. */
+const morningSamples = (): Conversation[] => [
+  {
+    id: CHAT_MOCK_IDS.morning,
+    title: MORNING.title,
+    unread: true,
+    turns: [
+      {
+        agoMin: 2 * 24 * 60 + MORNING_AGO,
+        tookS: 7,
+        status: 'done',
+        auto: true,
+        prompt: MORNING.title,
+        reply:
+          'Seni bekleyen bir şey yok.\n\nDün Örnek Kahve’nin iletişim sayfası düzeltildi ($0.42). Hata veren iş olmadı.\n\nToplam maliyet $0.42.',
+        costUsd: 0.02,
+      },
+      {
+        agoMin: MORNING_AGO,
+        tookS: 9,
+        status: 'done',
+        auto: true,
+        prompt: MORNING.title,
+        reply:
+          'Seni bekleyen iki şey var:\n- Deneme Berber açılış haftası rotası duraklatıldı: ilk adım rotada olmayan bir devir istedi.\n- Marketing’den Design’a giden devir onayını bekliyor.\n\nBir iş hata verdi: Marisland’da zoom kademesi titremesi araması.\n\nÖrnek Kahve’nin şubeler sayfasına yol tarifi düğmesi eklendi ve telefonda denetlendi.\n\nMaliyet: Örnek Kahve $0.82, Deneme Berber $0.31, markasız işler en az $0.40.',
+        costUsd: MORNING_MOCK_COST,
       },
     ],
   },
@@ -471,7 +507,12 @@ export interface ChatMock {
 
 export function createChatMock(now: number, frozen: boolean): ChatMock {
   const chats = new Map<string, { chat: FleetChat; turns: ChatTurn[] }>();
-  for (const { turns: list, ...s } of [...samples(now), ...approvedSamples(), ...factSamples()]) {
+  for (const { turns: list, ...s } of [
+    ...samples(now),
+    ...approvedSamples(),
+    ...factSamples(),
+    ...morningSamples(),
+  ]) {
     const turns = list.map(({ agoMin, tookS, ...t }, i): ChatTurn => {
       const at = now - agoMin * MIN;
       return {
@@ -485,7 +526,7 @@ export function createChatMock(now: number, frozen: boolean): ChatMock {
     chats.set(s.id, {
       chat: {
         ...s,
-        title: draftTitle(turns[0].prompt),
+        title: s.title ?? draftTitle(turns[0].prompt),
         createdAt: turns[0].at,
         updatedAt: last.endedAt ?? last.at,
         turns: turns.length,
@@ -703,6 +744,12 @@ export function createChatMock(now: number, frozen: boolean): ChatMock {
         }
         const x = chats.get(c.id);
         if (!x) throw new Error(W.unknown);
+        if (c.op === 'read') {
+          if (!x.chat.unread) return;
+          const { unread: _u, ...read } = x.chat;
+          x.chat = read;
+          return emit({ type: 'chat', chat: x.chat } satisfies ChatEvent);
+        }
         if (c.op === 'open') return emit({ type: 'chat-turns', id: c.id, turns: x.turns });
         if (c.op === 'fact') {
           const turn = x.turns.find((t) => t.id === c.turn);

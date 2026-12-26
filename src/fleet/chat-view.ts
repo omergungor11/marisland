@@ -52,6 +52,9 @@ export function turnView(t: ChatTurn): TurnView {
   };
 }
 
+/** A conversation has something no page has shown yet (TASK-751): the tab shows a mark. */
+export const hasUnread = (s: ChatState | undefined): boolean => !!s?.chats.some((c) => c.unread);
+
 export type KeyAct = 'send' | 'none' | 'eat';
 
 /**

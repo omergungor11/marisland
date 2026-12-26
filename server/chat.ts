@@ -9,6 +9,10 @@
  *
  * Every turn of a brand's chat gets the brand's finished routes (`brand-history.ts`), and its answer may
  * propose facts that only the user's "Ekle" writes (`chat-facts.ts`, TASK-747).
+ *
+ * One conversation of the general agent is the morning summary's (`MORNING.id`, TASK-751). Its summaries
+ * are turns the scheduler starts through `morning`, with a process and a session of their own; what the
+ * user writes there is an ordinary turn.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -23,6 +27,7 @@ import {
   ROUTE_WHY,
 } from '../src/content/chat.ts';
 import { BRAND } from '../src/content/brand.ts';
+import { MORNING, MORNING_PROMPT } from '../src/content/morning.ts';
 import { SECTION_IDS } from '../src/fleet/brand-file.ts';
 import {
   draftTitle,
@@ -38,11 +43,12 @@ import {
   type FleetSession,
   type RouteRun,
 } from '../src/fleet/protocol.ts';
-import { historyBlock } from './brand-history.ts';
+import { historyBlock, plain } from './brand-history.ts';
 import { readBrandFile } from './brand-knowledge.ts';
-import { readAnswer } from './chat-answer.ts';
+import { readAnswer, type ReadAnswer } from './chat-answer.ts';
 import { addFact, offerFacts } from './chat-facts.ts';
 import { chatSpawn, type ChatDisk, type ChatSpawn } from './chat-spawn.ts';
+import { morningSpawn, type ChatSpend } from './morning.ts';
 import { realPath, type PrivateHome } from './private.ts';
 import {
   readRecipes,
@@ -64,6 +70,7 @@ import {
   type RouteIsland,
 } from './route-rules.ts';
 import type { RouteRunner } from './route-runner.ts';
+import type { MorningRunner } from './scheduler.ts';
 import { clip, newStreamState, reduceEvent, type ResultInfo } from './stream.ts';
 import type { StudioClient } from './studio.ts';
 
@@ -110,6 +117,10 @@ export interface Chat {
   route(run: RouteRun): void;
   /** Brands or projects changed, and with them what a recipe can do: the list to the pages. */
   recipesChanged(): void;
+  /** TASK-751: the summary's turns. Only the scheduler calls `run`. */
+  morning: Pick<MorningRunner, 'busy' | 'run' | 'status'>;
+  /** Every turn that ended, for the cost in the summary. */
+  spent(): ChatSpend[];
   /** A Claude session of a conversation. */
   owns(sessionId: string): boolean;
   /** The bridge goes down: ends what runs. */
@@ -137,6 +148,8 @@ interface Stored {
   seen?: string;
   /** Turn id → the stamp of `BRAND.md` its open facts stand on. */
   bases?: Record<string, string>;
+  /** `FleetChat.unread`. */
+  unread?: true;
 }
 
 interface Run {
@@ -155,6 +168,8 @@ interface Run {
   result?: ResultInfo;
   structured?: unknown;
   over: boolean;
+  /** Set: a morning summary; told once how it ended. */
+  summary?: Parameters<MorningRunner['run']>[3];
 }
 
 export const chatDisk: ChatDisk = {
@@ -243,6 +258,7 @@ export function createChat(o: ChatOptions): Chat {
     costUsd: c.costUsd,
     ...(c.costOpen ? { costOpen: true as const } : {}),
     ...(c.closed?.length ? { closed: c.closed } : {}),
+    ...(c.unread ? { unread: true as const } : {}),
   });
   const publish = (ev: ChatEvent): void => {
     for (const p of pages) p.reply(ev);
@@ -319,13 +335,16 @@ export function createChat(o: ChatOptions): Chat {
     s.length <= max ? s : `${s.slice(0, max - 1)}…`;
   /** What was said so far, for a session that does not know it; the newest part when it is long. */
   function recapOf(c: Stored): string {
-    const said = c.turns.slice(0, -1).flatMap((t) => [
-      `${CHAT_PROMPT.user}: ${t.prompt}`,
-      ...(t.reply ? [`${CHAT_PROMPT.agent}: ${t.reply}`] : []),
-      ...(t.question ? [`${CHAT_PROMPT.agent}: ${t.question.text}`] : []),
-      // "change step 2" needs the steps; a recipe's route was never said by an agent
-      ...(t.route ? [CHAT_PROMPT.recapRoute(t.route.title, t.route.steps)] : []),
-    ]);
+    const said = c.turns.slice(0, -1).flatMap((t) => {
+      if (t.auto) return t.reply ? [`${MORNING_PROMPT.recap}: ${plain(t.reply, L.reply)}`] : [];
+      return [
+        `${CHAT_PROMPT.user}: ${t.prompt}`,
+        ...(t.reply ? [`${CHAT_PROMPT.agent}: ${t.reply}`] : []),
+        ...(t.question ? [`${CHAT_PROMPT.agent}: ${t.question.text}`] : []),
+        // "change step 2" needs the steps; a recipe's route was never said by an agent
+        ...(t.route ? [CHAT_PROMPT.recapRoute(t.route.title, t.route.steps)] : []),
+      ];
+    });
     const text = said.join('\n\n');
     return (
       text && `${CHAT_PROMPT.recap}\n\n${text.length > L.recap ? '…' : ''}${text.slice(-L.recap)}`
@@ -379,7 +398,7 @@ export function createChat(o: ChatOptions): Chat {
     c: Stored,
     turn: ChatTurn,
     plan: ChatSpawn,
-    x: { session: string; context: string; input: string },
+    x: { session: string; context: string; input: string; summary?: Run['summary'] },
   ): void {
     const proc = spawn(o.claude, plan.args, {
       cwd: plan.cwd,
@@ -390,15 +409,16 @@ export function createChat(o: ChatOptions): Chat {
       proc,
       turn,
       session: x.session,
-      resume: c.session !== undefined,
+      resume: c.session !== undefined && !x.summary,
       context: x.context,
+      ...(x.summary ? { summary: x.summary } : {}),
       init: false,
       text: '',
       stderr: '',
       over: false,
     };
     runs.set(c.id, r);
-    r.timer = setTimeout(() => halt(r, 'time'), L.turnMs);
+    r.timer = setTimeout(() => halt(r, 'time'), r.summary ? MORNING.turnMs : L.turnMs);
     const stream = newStreamState();
     let buf = '';
     const line = (raw: string): void => {
@@ -412,7 +432,8 @@ export function createChat(o: ChatOptions): Chat {
       const got = reduceEvent(stream, ev);
       if (got.init && !r.init) {
         r.init = true;
-        if (!r.resume) Object.assign(c, { session: r.session, sessionCost: 0, gap: undefined });
+        if (!r.resume && !r.summary)
+          Object.assign(c, { session: r.session, sessionCost: 0, gap: undefined });
         // on disk now, so that a bridge that dies can go on with this session
         keep(c);
       }
@@ -466,13 +487,25 @@ export function createChat(o: ChatOptions): Chat {
     signals(r, ['SIGINT', 'SIGTERM', 'SIGKILL']);
   }
 
+  const cutShort = (r: Pick<Run, 'summary'>): Partial<Stored> => ({
+    costOpen: true,
+    ...(r.summary ? {} : { gap: true }),
+  });
   function addCost(c: Stored, r: Run): void {
     const total = r.result?.costUsd;
     // an error result can carry a zero instead of the total
     const own =
-      r.result && (r.result.ok || total) ? ownCost(c.sessionCost, r.result).costUsd : undefined;
+      r.result && (r.result.ok || total)
+        ? ownCost(r.summary ? 0 : c.sessionCost, r.result).costUsd
+        : undefined;
     if (own === undefined || total === undefined) {
-      if (r.init || r.result) Object.assign(c, { costOpen: true, gap: true });
+      if (r.init || r.result) Object.assign(c, cutShort(r));
+      return;
+    }
+    if (r.summary) {
+      // a session of its own: the bill of the conversation's session does not change
+      r.turn.costUsd = total;
+      c.costUsd = Math.round((c.costUsd + total) * 1e6) / 1e6;
       return;
     }
     if (!c.gap) r.turn.costUsd = own;
@@ -497,10 +530,11 @@ export function createChat(o: ChatOptions): Chat {
     const noShape = result?.subtype === 'error_max_structured_output_retries' && text.trim();
     // a halted turn counts as answered only when the whole answer was there
     if ((result?.ok && (!r.halted || r.structured !== undefined)) || (noShape && !r.halted)) {
-      const { proposal, facts, ...a } = readAnswer(
-        result?.ok ? r.structured : undefined,
-        result?.text.trim() || text,
-      );
+      const prose = result?.text.trim() || text;
+      // a summary is text and nothing else, whatever it looks like
+      const { proposal, facts, ...a }: ReadAnswer = r.summary
+        ? { reply: clipEnd(prose, MORNING.limits.reply) }
+        : readAnswer(result?.ok ? r.structured : undefined, prose);
       if (a.reply.trim()) {
         Object.assign(
           turn,
@@ -510,6 +544,8 @@ export function createChat(o: ChatOptions): Chat {
           factsOf(c, turn, facts),
         );
         c.seen = r.context;
+        // the session does not know it: the next message opens a new one, which is told
+        if (r.summary) Object.assign(c, { session: undefined, seen: undefined, unread: true });
       } else fail('failed');
     } else {
       if (r.halted === 'stopped') turn.status = 'stopped';
@@ -526,7 +562,61 @@ export function createChat(o: ChatOptions): Chat {
     }
     changed(c, turn);
     keep(c);
+    r.summary?.({
+      status: turn.status,
+      ...(turn.costUsd !== undefined ? { costUsd: turn.costUsd } : {}),
+    });
   }
+
+  /* -------------------------------------------------------------- the morning summary (TASK-751) */
+
+  const morning: Chat['morning'] = {
+    busy: () => runs.has(MORNING.id) || runs.size >= L.running,
+    status: (turn) => chats.get(MORNING.id)?.turns.find((t) => t.id === turn)?.status,
+    run(id, input, capUsd, over) {
+      if (!o.enabled) throw new Error(W.off);
+      if (morning.busy()) throw new Error(W.busy);
+      const old = chats.get(MORNING.id);
+      // a file that could not be read is not written over
+      if (!old && o.home.has(`${DIR}/${MORNING.id}.json`)) throw new Error(W.unread);
+      if (!old && chats.size >= L.chats) throw new Error(W.full(L.chats));
+      if (old?.brand !== undefined) throw new Error(W.input);
+      const now = o.now();
+      const c: Stored = old ?? {
+        id: MORNING.id,
+        title: MORNING.title,
+        createdAt: now,
+        updatedAt: now,
+        turns: [],
+        costUsd: 0,
+        sessionCost: 0,
+      };
+      // it comes every day: the oldest summary makes room, never something the user wrote
+      const oldest = c.turns.length >= L.turns ? c.turns.findIndex((t) => t.auto) : -1;
+      const turns = c.turns.filter((_, i) => i !== oldest);
+      if (turns.length >= L.turns) throw new Error(W.turns(L.turns));
+      const session = randomUUID();
+      const plan = morningSpawn({ home: o.home.dir, session, capUsd, disk: chatDisk });
+      const turn: ChatTurn = {
+        id,
+        prompt: MORNING.title,
+        auto: true,
+        status: 'running',
+        at: now,
+      };
+      const next: Stored = { ...c, turns: [...turns, turn], updatedAt: now };
+      try {
+        mkdirSync(plan.cwd, { recursive: true, mode: 0o700 });
+        save(next);
+      } catch {
+        throw new Error(W.disk);
+      }
+      Object.assign(c, next);
+      chats.set(c.id, c);
+      run(c, turn, plan, { session, context: '', input, summary: over });
+      changed(c, turn);
+    },
+  };
 
   /* -------------------------------------------------------------- facts (TASK-747) */
 
@@ -604,7 +694,7 @@ export function createChat(o: ChatOptions): Chat {
    * no cost, nothing approved: the card waits, and a next message opens a session as anywhere else.
    */
   function fromRecipe(v: Record<string, unknown>): void {
-    if (typeof v.id !== 'string' || !UUID.test(v.id)) throw new Error(W.input);
+    if (!isNewId(v.id)) throw new Error(W.input);
     const r = readRecipes(o.home).find((x) => x.id === v.recipe);
     if (!r) throw new Error(RECIPE_WHY.unknown);
     if (chats.has(v.id) || o.home.has(`${DIR}/${v.id}.json`)) throw new Error(W.exists);
@@ -647,6 +737,9 @@ export function createChat(o: ChatOptions): Chat {
 
   /* -------------------------------------------------------------- commands */
 
+  /** An id for a new conversation; the summary's is taken, whether there is one yet or not. */
+  const isNewId = (id: unknown): id is string =>
+    typeof id === 'string' && UUID.test(id) && id !== MORNING.id;
   const find = (v: Record<string, unknown>): Stored => {
     const c = typeof v.id === 'string' ? chats.get(v.id) : undefined;
     if (!c) throw new Error(W.unknown);
@@ -660,7 +753,7 @@ export function createChat(o: ChatOptions): Chat {
   };
 
   function create(v: Record<string, unknown>): void {
-    if (typeof v.id !== 'string' || !UUID.test(v.id)) throw new Error(W.input);
+    if (!isNewId(v.id)) throw new Error(W.input);
     if (v.brand !== undefined && typeof v.brand !== 'string') throw new Error(W.input);
     const prompt = promptOf(v);
     // a file that could not be read is not written over either
@@ -744,7 +837,7 @@ export function createChat(o: ChatOptions): Chat {
         const last = c.turns[c.turns.length - 1];
         if (last.status === 'running') {
           Object.assign(last, { status: 'interrupted', endedAt: o.now() });
-          Object.assign(c, { costOpen: true, gap: true });
+          Object.assign(c, { costOpen: true, ...(last.auto ? {} : { gap: true }) });
           keep(c);
         }
       }
@@ -767,6 +860,13 @@ export function createChat(o: ChatOptions): Chat {
           return create(v);
         case 'send':
           return begin(find(v), promptOf(v));
+        case 'read': {
+          const c = find(v);
+          if (!c.unread) return;
+          c.unread = undefined;
+          keep(c);
+          return publish({ type: 'chat', chat: view(c) });
+        }
         case 'stop': {
           const r = runs.get(find(v).id);
           if (!r) throw new Error(W.idle);
@@ -801,6 +901,17 @@ export function createChat(o: ChatOptions): Chat {
     },
     route: (run) => publish({ type: 'route', run }),
     recipesChanged,
+    morning,
+    spent: () =>
+      [...chats.values()].flatMap((c) =>
+        c.turns
+          .filter((t) => t.endedAt !== undefined && t.endedAt > t.at && t.reason !== 'spawn')
+          .map((t) => ({
+            ...(c.brand !== undefined ? { brand: c.brand } : {}),
+            at: t.endedAt!,
+            ...(t.costUsd !== undefined ? { costUsd: t.costUsd } : {}),
+          })),
+      ),
     owns: (sessionId) =>
       [...chats.values()].some((c) => c.session === sessionId) ||
       [...runs.values()].some((r) => r.session === sessionId),
@@ -813,7 +924,7 @@ export function createChat(o: ChatOptions): Chat {
         if (!c) continue;
         delete r.turn.doing;
         Object.assign(r.turn, { status: 'interrupted', endedAt: o.now() });
-        Object.assign(c, { costOpen: true, gap: true });
+        Object.assign(c, cutShort(r));
         keep(c);
       }
       runs.clear();

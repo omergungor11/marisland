@@ -3,6 +3,10 @@
  * directory (git-ignored: prompts are private), asks `schedule.ts` what is due on every tick, and
  * hands a start to the bridge's own start path. Exists only while the feature is switched on.
  *
+ * The morning summary (TASK-751) is one more task here: same clock, same decision, same log, same cap.
+ * It differs in what a start is (a turn of a conversation instead of an island session) and in a few
+ * more reasons not to start (`refuse`).
+ *
  * It fails closed: a file it cannot read or write sets `problem`, and nothing starts by itself until
  * the bridge is restarted. A start is on disk before the session is created.
  */
@@ -18,15 +22,20 @@ import {
   writeSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { MORNING } from '../src/content/morning.ts';
 import { SCHEDULE } from '../src/content/schedule.ts';
 import {
   draftTitle,
   isLive,
+  type ChatTurn,
+  type ChatTurnStatus,
   type FleetIsland,
   type FleetSchedule,
   type FleetSession,
+  type MorningState,
   type ScheduleLogEntry,
   type ScheduleProblem,
+  type ScheduleSkip,
   type ScheduleState,
 } from '../src/fleet/protocol.ts';
 import type { ScheduleConfig } from './config.ts';
@@ -34,14 +43,35 @@ import {
   dayOf,
   decide,
   failuresInARow,
+  isTime,
   nextDue,
   parseSchedule,
   parseScheduleFile,
   parseScheduleLog,
   startsOn,
+  type MorningTask,
   type Outcome,
   type ScheduleFile,
 } from './schedule.ts';
+
+/** What the scheduler needs of the conversations for the morning summary (TASK-751). */
+export interface MorningRunner {
+  /** `FLEET_CHAT`. */
+  enabled: boolean;
+  /** Its conversation is answering, or as many answers as are allowed are on their way. */
+  busy(): boolean;
+  /** What the model gets: everything new since then (unset: the first one). '' = nothing is new. */
+  input(since: number | undefined): string;
+  /** Starts the one process; throws when it does not. `over` is not called when the bridge goes down. */
+  run(
+    turn: ChatTurn['id'],
+    input: string,
+    capUsd: number,
+    over: (end: { status: ChatTurnStatus; costUsd?: number }) => void,
+  ): void;
+  /** Undefined: there is no such turn (any more). */
+  status(turn: ChatTurn['id']): ChatTurnStatus | undefined;
+}
 
 export interface SchedulerOptions {
   dir: string;
@@ -58,12 +88,13 @@ export interface SchedulerOptions {
     mark: { sessionId: string; schedule: NonNullable<FleetSession['schedule']> },
   ): Promise<unknown>;
   publish(state: ScheduleState): void;
+  morning?: MorningRunner;
 }
 
 export interface Scheduler {
   state(): ScheduleState;
   /** A `schedule` command, not validated yet; throws with the message the panel shows. */
-  command(v: Record<string, unknown>): void;
+  command(v: Record<string, unknown>, page?: boolean): void;
   tick(): void;
   start(): void;
   stop(): void;
@@ -158,6 +189,32 @@ export function createScheduler(o: SchedulerOptions): Scheduler {
     ...more,
   });
 
+  /** The summary as the task it is for `schedule.ts`. */
+  const morningTask = (): FleetSchedule | undefined =>
+    data.morning && {
+      id: MORNING.id,
+      island: 'hq',
+      prompt: MORNING.title,
+      days: SCHEDULE.days.order.slice(),
+      time: data.morning.time,
+      enabled: data.morning.enabled,
+      enabledAt: data.morning.enabledAt,
+      createdAt: data.morning.createdAt,
+    };
+  const tasks = (): FleetSchedule[] => [...data.items, ...[morningTask() ?? []].flat()];
+  /** How a turn of the summary ended, as far as anybody knows. */
+  const turnStatus = (turn: string): ChatTurnStatus | undefined =>
+    data.morning?.last?.turn === turn
+      ? data.morning.last.status
+      : log.some((e) => e.kind === 'fail' && e.sessionId === turn)
+        ? 'error'
+        : o.morning?.status(turn);
+  const turnOutcome = (turn: string): Outcome => {
+    const s = turnStatus(turn);
+    if (s === 'done') return 'ok';
+    return s === 'error' || s === 'interrupted' ? 'bad' : 'none';
+  };
+
   const outcome = (sessionId: string): Outcome => {
     if ([...starting.values()].includes(sessionId)) return 'none';
     const s = o.sessions().find((x) => x.id === sessionId);
@@ -180,7 +237,35 @@ export function createScheduler(o: SchedulerOptions): Scheduler {
       startsToday: startsOn(log, dayOf(now, tz), now),
       items: data.items.map((s) => ({ ...s, nextAt: nextDue(s, now, tz, log) })),
       log: log.slice(-SCHEDULE.logSent).reverse(),
+      ...(o.morning ? { morning: morningState(o.morning, now, tz) } : {}),
       ...(problem ? { problem } : {}),
+    };
+  }
+  function morningState(r: MorningRunner, now: number, tz: string): MorningState {
+    const m = data.morning;
+    const task = morningTask();
+    const start = log.filter((e) => e.id === MORNING.id && e.kind === 'start').at(-1);
+    const turn = start?.sessionId ?? '';
+    const status = turnStatus(turn);
+    const cost = m?.last?.turn === turn ? m.last.costUsd : undefined;
+    return {
+      enabled: m?.enabled ?? false,
+      time: m?.time ?? MORNING.time,
+      capUsd: m?.enabled ? capOf(m) : MORNING.capUsd,
+      nextAt: task ? nextDue(task, now, tz, log) : null,
+      ...(r.enabled ? {} : { why: 'chat' as const }),
+      ...(m?.failedOff !== undefined ? { failedOff: m.failedOff } : {}),
+      ...(m?.overCap !== undefined ? { overCap: m.overCap } : {}),
+      ...(start
+        ? {
+            last: {
+              turn,
+              at: start.at,
+              ...(status ? { status } : {}),
+              ...(cost !== undefined ? { costUsd: cost } : {}),
+            },
+          }
+        : {}),
     };
   }
   const publish = (force = false): void => {
@@ -213,14 +298,64 @@ export function createScheduler(o: SchedulerOptions): Scheduler {
     })();
   }
 
+  /** Never above what the user agreed to, nor above what this version allows. */
+  const capOf = (m: MorningTask): number => Math.min(m.capUsd, MORNING.capUsd);
+  /** What the next summary would be about; filled by `refuse`, used by the start right after it. */
+  let morningInput = '';
+  function refuse(s: FleetSchedule): ScheduleSkip | undefined {
+    const m = data.morning;
+    if (s.id !== MORNING.id || !m) return undefined;
+    if (!o.morning?.enabled) return 'chat';
+    const now = o.now();
+    // the clock was set back past a run: the days until then have had theirs
+    if (log.some((e, i) => i >= m.from && e.id === s.id && e.kind === 'start' && e.at > now))
+      return 'back';
+    if (o.morning.busy()) return 'busy';
+    try {
+      morningInput = o.morning.input(m.upTo);
+    } catch {
+      return 'data'; // the message may quote a private file
+    }
+    return morningInput ? undefined : 'nothing';
+  }
+  /** As `launch`: the entry is on disk before the process exists. */
+  function launchMorning(s: FleetSchedule, at: Partial<ScheduleLogEntry>): void {
+    const turn = randomUUID();
+    const upTo = o.now();
+    if (!append(entry(s, 'start', { ...at, sessionId: turn }))) return;
+    const cap = capOf(data.morning!);
+    try {
+      o.morning!.run(turn, morningInput, cap, ({ status, costUsd }) => {
+        if (problem || !data.morning) return;
+        const over = costUsd !== undefined && costUsd > cap;
+        data = {
+          ...data,
+          morning: {
+            ...data.morning,
+            last: { turn, status, ...(costUsd !== undefined ? { costUsd } : {}) },
+            ...(status === 'done' ? { upTo } : {}),
+            ...(over ? { enabled: false, overCap: costUsd } : {}),
+          },
+        };
+        if (saveData() && over) append(entry(s, 'off', { reason: 'cap' }));
+        publish();
+      });
+    } catch (e) {
+      append(entry(s, 'fail', { sessionId: turn, reason: (e as Error).message.slice(0, 200) }));
+    }
+  }
+
   /** Repeated failures switch a schedule off. */
   function switchOffFailing(): void {
-    for (const s of data.items) {
+    for (const s of tasks()) {
       if (!s.enabled) continue;
-      const n = failuresInARow(s, log, outcome);
+      const mine = s.id === MORNING.id;
+      const n = failuresInARow(s, log, mine ? turnOutcome : outcome);
       if (n < o.cfg.maxFailures) continue;
       const off: FleetSchedule = { ...s, enabled: false, failedOff: n };
-      data = { ...data, items: data.items.map((x) => (x.id === s.id ? off : x)) };
+      data = mine
+        ? { ...data, morning: { ...data.morning!, enabled: false, failedOff: n } }
+        : { ...data, items: data.items.map((x) => (x.id === s.id ? off : x)) };
       if (!saveData()) return;
       append(entry(s, 'off', { reason: String(n) }));
       console.warn(`fleet schedule: ${s.id} switched off after ${n} failed runs`);
@@ -242,14 +377,16 @@ export function createScheduler(o: SchedulerOptions): Scheduler {
       maxPerDay: o.cfg.maxPerDay,
       graceMinutes: o.cfg.graceMinutes,
       paused: data.paused,
-      schedules: data.items,
+      schedules: tasks(),
       log,
       live: liveIds(),
       projectOk: (id) => o.project(id) === 'ok',
+      refuse,
     });
     for (const d of due) {
       const at = { day: d.day, time: d.schedule.time, dueAt: d.dueAt };
       if (d.skip) append(entry(d.schedule, 'skip', { ...at, skip: d.skip }));
+      else if (d.schedule.id === MORNING.id) launchMorning(d.schedule, at);
       else launch(d.schedule, at);
       if (problem) return;
     }
@@ -261,23 +398,58 @@ export function createScheduler(o: SchedulerOptions): Scheduler {
     return s;
   };
   const put = (items: FleetSchedule[], paused = data.paused): void => {
-    data = { paused, items };
+    save({ ...data, paused, items });
+  };
+  const save = (next: ScheduleFile): void => {
+    data = next;
     if (!saveData()) throw new Error('kaydedilemedi: zamanlayıcı durdu');
   };
+  /** The user's yes covers a run a day, at this time, up to this cost; anything else asks again. */
+  function switchMorning(v: Record<string, unknown>, page: boolean): void {
+    const old = data.morning;
+    if (typeof v.on !== 'boolean') throw new Error('on gerekli');
+    if (!v.on) {
+      if (!old) return;
+      const { failedOff: _f, overCap: _o, enabledAt: _e, ...rest } = old;
+      return save({ ...data, morning: { ...rest, enabled: false } });
+    }
+    if (!page) throw new Error(MORNING.why.page);
+    if (!o.morning?.enabled) throw new Error(MORNING.why.chat);
+    if (!isTime(v.time)) throw new Error('saat SS:DD olmalı');
+    if (v.capUsd !== MORNING.capUsd) throw new Error(MORNING.why.cap);
+    // a second page that says the same changes nothing
+    if (old?.enabled && old.time === v.time && old.capUsd === v.capUsd) return;
+    const now = o.now();
+    save({
+      ...data,
+      morning: {
+        time: v.time,
+        enabled: true,
+        enabledAt: now,
+        createdAt: old?.createdAt ?? now,
+        capUsd: v.capUsd,
+        from: log.length,
+        ...(old?.upTo !== undefined ? { upTo: old.upTo } : {}),
+        ...(old?.last ? { last: old.last } : {}),
+      },
+    });
+  }
 
-  function command(v: Record<string, unknown>): void {
+  function command(v: Record<string, unknown>, page = false): void {
     // stopped: nothing starts by itself, and a file that could not be read is not overwritten
     if (problem) throw new Error('zamanlayıcı durdu, bridge’i yeniden başlat');
     try {
-      run(v);
+      run(v, page);
     } catch (e) {
       publish();
       throw e;
     }
     publish(true);
   }
-  function run(v: Record<string, unknown>): void {
+  function run(v: Record<string, unknown>, page: boolean): void {
     switch (v.op) {
+      case 'morning':
+        return switchMorning(v, page);
       case 'save': {
         const input = parseSchedule(v.schedule);
         const old = data.items.find((x) => x.id === input.id);

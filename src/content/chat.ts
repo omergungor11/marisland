@@ -92,6 +92,8 @@ export const CHAT = {
     full: (n: number): string => `En çok ${n} sohbet saklanır. Önce eskilerden sil.`,
     turns: (n: number): string => `Bu sohbet ${n} mesaja ulaştı. Yeni bir sohbet aç.`,
     disk: 'Sohbet diske yazılamadı.',
+    /** The morning summary's file (TASK-751). */
+    unread: 'Sohbet dosyası okunamıyor, dokunulmadı.',
     /** "Ekle" / "Geç" on a proposed fact (TASK-747). */
     fact: {
       unknown: 'Bu bilgi bulunamadı.',

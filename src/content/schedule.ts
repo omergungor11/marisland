@@ -152,6 +152,12 @@ export const SCHEDULE = {
     live: 'önceki çalışması hâlâ sürüyordu',
     project: 'proje dizini yok, yazılamıyor ya da proje kayıtlı değil',
     cap: 'günlük otomatik başlatma sınırı doldu',
+    /* the morning summary (TASK-751) */
+    chat: 'sohbet kapalıydı (FLEET_CHAT)',
+    back: 'saat geri alınmış, kayıtta daha ileri tarihli bir özet var; yeniden açarsan sürer',
+    busy: 'o sırada başka cevaplar hazırlanıyordu',
+    data: 'kayıtlar okunamadı',
+    nothing: 'son özetten beri yeni bir şey olmadı, harcama yok',
   },
 
   /** The feature is off: how to switch it on. */

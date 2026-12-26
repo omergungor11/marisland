@@ -29,6 +29,11 @@ export const SCHEDULE_CSS = `
 .mar-sch-note[data-n="bad"]{background:#E2574C14;box-shadow:none;color:#9A2F22;}
 .mar-sch-list{display:flex;flex-direction:column;gap:8px;}
 .mar-sch-item{padding:9px 12px 10px 15px;border-radius:14px;background:#FFFFFF;box-shadow:inset 4px 0 0 var(--acc),0 2px 0 #3B3A5A14;}
+.mar-sch-morning{--acc:${UI.ink};margin-bottom:8px;}
+.mar-sch p.mar-sch-about{margin-top:5px;font:600 12px/1.45 ${nun};color:${muted(0.2)};}
+.mar-sch-switch[aria-disabled="true"]{opacity:.5;cursor:default;}
+.mar-sch p.mar-sch-warn span{overflow-wrap:anywhere;}
+.mar-sch-mtime{width:96px;margin:9px 0 0!important;}
 .mar-sch-top{display:flex;align-items:flex-start;gap:10px;}
 .mar-sch-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere;}
 .mar-sch-main b{font:800 13.5px/1.3 ${nun};}

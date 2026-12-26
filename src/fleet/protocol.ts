@@ -286,7 +286,20 @@ export interface FleetSchedule extends ScheduleInput {
   failedOff?: number;
 }
 
-export type ScheduleSkip = 'missed' | 'clock' | 'paused' | 'twice' | 'live' | 'project' | 'cap';
+export type ScheduleSkip =
+  | 'missed'
+  | 'clock'
+  | 'paused'
+  | 'twice'
+  | 'live'
+  | 'project'
+  | 'cap'
+  /** TASK-751, the morning summary only. */
+  | 'chat'
+  | 'back'
+  | 'busy'
+  | 'data'
+  | 'nothing';
 
 /** One line of `schedule-log.jsonl`. `start` is written before the session exists. */
 export interface ScheduleLogEntry {
@@ -301,11 +314,11 @@ export interface ScheduleLogEntry {
   day?: string;
   time?: string;
   dueAt?: number;
-  /** `start`, `fail`. */
+  /** `start`, `fail`. Of the morning summary (`MORNING.id`): the turn in its conversation. */
   sessionId?: string;
   /** `skip`. */
   skip?: ScheduleSkip;
-  /** `fail`: the error; `off`: the number of failed runs. */
+  /** `fail`: the error; `off`: the number of failed runs, or `cap` (the morning summary cost too much). */
   reason?: string;
 }
 
@@ -326,8 +339,27 @@ export interface ScheduleState {
   items: (FleetSchedule & { nextAt: number | null })[];
   /** Newest first. */
   log: ScheduleLogEntry[];
+  /** TASK-751; unset: the feature is off, or an older bridge. */
+  morning?: MorningState;
   /** Set: nothing starts by itself until the bridge is restarted. */
   problem?: ScheduleProblem;
+}
+
+/** The morning summary (TASK-751): one task that writes into one conversation (`MORNING.id`). */
+export interface MorningState {
+  enabled: boolean;
+  /** `HH:MM`. */
+  time: string;
+  /** Dollars a run may cost: while it is on, what the user agreed to. */
+  capUsd: number;
+  nextAt: number | null;
+  /** Conversations are switched off (`FLEET_CHAT`): it cannot run or be turned on. */
+  why?: 'chat';
+  /** The bridge switched it off: after so many failed runs, or because a run cost this much. */
+  failedOff?: number;
+  overCap?: number;
+  /** The newest run. `status` unset: not known (its conversation was deleted). */
+  last?: { turn: ChatTurn['id']; at: number; status?: ChatTurnStatus; costUsd?: number };
 }
 
 export type StudioKind = 'agent' | 'skill';
@@ -581,6 +613,8 @@ export interface ChatTurn extends Partial<ChatAnswer> {
   detail?: string;
   /** What this turn cost; unset: not known. */
   costUsd?: number;
+  /** TASK-751: a morning summary. Nobody typed `prompt`; no question, route or fact comes with it. */
+  auto?: true;
 }
 
 /** A registered project of the brand its agent may not read, and why (`CHAT.closed`). */
@@ -608,6 +642,8 @@ export interface FleetChat {
   costOpen?: true;
   /** As of the last turn. */
   closed?: ChatClosed[];
+  /** TASK-751: a morning summary came that no page has shown yet. */
+  unread?: true;
 }
 
 /**
@@ -673,6 +709,8 @@ export type ChatCommand = { type: 'chat' } & (
   | { op: 'new'; id: string; brand?: FleetBrand['id']; prompt: string }
   | { op: 'send'; id: string; prompt: string }
   | { op: 'stop'; id: string }
+  /** TASK-751: the conversation is on screen; clears `unread`. */
+  | { op: 'read'; id: string }
   /** Refused while a turn runs. */
   | { op: 'remove'; id: string }
   /** The one approval of the route in that turn: starts it, once, and only with the key on its card. */
@@ -784,6 +822,9 @@ export type ScheduleCommand = { type: 'schedule' } & (
   | { op: 'remove'; id: string }
   | { op: 'run'; id: string }
   | { op: 'pause'; paused: boolean }
+  /** TASK-751: the approval for one run a day; `time` and `capUsd` as the user read them. Pages only. */
+  | { op: 'morning'; on: true; time: string; capUsd: number }
+  | { op: 'morning'; on: false }
 );
 
 /** A longer prompt is not kept on the record (every snapshot carries all sessions). */

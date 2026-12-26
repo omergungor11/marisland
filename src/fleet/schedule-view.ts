@@ -3,6 +3,7 @@
  * in. The decisions themselves are the bridge's (`server/schedule.ts`).
  */
 import { ADMIN, FLEET_TERM } from '../content/fleet.ts';
+import { MORNING as M } from '../content/morning.ts';
 import { SCHEDULE as S } from '../content/schedule.ts';
 import { WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
@@ -10,6 +11,7 @@ import {
   isLive,
   type FleetIsland,
   type FleetSession,
+  type MorningState,
   type ScheduleLogEntry,
   type ScheduleState,
 } from './protocol.ts';
@@ -113,6 +115,33 @@ export function logText(e: ScheduleLogEntry, session: FleetSession | undefined):
   return `${how} → ${session ? WORK_STATE.label[workState(session, 0)] : S.log.noSession}`;
 }
 
+/* ---- the morning summary (TASK-751) ---- */
+
+/** "yazıldı · $0.02"; its last run, whatever became of it. */
+export function morningRun(l: NonNullable<MorningState['last']>): string {
+  if (l.status === undefined) return M.costUnknown;
+  if (l.status === 'running') return M.status.running;
+  const cost = l.costUsd === undefined ? M.costUnknown : M.cost(l.costUsd);
+  return `${M.status[l.status]} · ${cost}`;
+}
+
+/** Why the bridge switched it off; '' = it did not. */
+export function morningOff(m: MorningState): string {
+  if (m.overCap !== undefined) return M.off.cap(m.overCap, m.capUsd);
+  return m.failedOff !== undefined ? M.off.failed(m.failedOff) : '';
+}
+
+/** A line of the log that is the summary's; its starts are turns, no sessions. */
+export function morningLog(e: ScheduleLogEntry, m: MorningState | undefined): string {
+  if (e.kind === 'off' && e.reason === 'cap') return M.offLog;
+  if (e.kind !== 'start') return logText(e, undefined);
+  const last = m?.last?.turn === e.sessionId ? m?.last : undefined;
+  return last?.status ? `${S.log.auto} → ${morningRun(last)}` : S.log.auto;
+}
+
 /** A schedule the bridge switched off, or a stopped scheduler: the tab shows a mark. */
 export const needsLook = (s: ScheduleState | undefined): boolean =>
-  !!s && (s.problem !== undefined || s.items.some((x) => x.failedOff !== undefined));
+  !!s &&
+  (s.problem !== undefined ||
+    s.items.some((x) => x.failedOff !== undefined) ||
+    (s.morning !== undefined && morningOff(s.morning) !== ''));
