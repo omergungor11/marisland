@@ -234,3 +234,10 @@ export const WATER_SHADER = {
     nearFade: [0.03, 0.1] as const,
   },
 } as const;
+
+/**
+ * Seabed under opaque water is not shaded (render/terrain/seabed-skip.ts). `slope`: upper bound of
+ * the change of the banded shore distance (distance / ring scale) per u, checked by a test on the
+ * worlds' SDF textures (measured 2.24 over seeds 1001, 42, 3003, 2024).
+ */
+export const SEABED_SKIP = { slope: 2.5 } as const;

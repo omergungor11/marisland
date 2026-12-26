@@ -35,6 +35,7 @@ import {
   GROUND_ART_PARS_GLSL,
   groundArtUniforms,
 } from './ground-art.ts';
+import { SEABED_SKIP_GLSL, SEABED_SKIP_PARS_GLSL } from './seabed-skip.ts';
 import { LAVA_COLOR_GLSL, LAVA_EMISSIVE_GLSL, LAVA_PARS_GLSL, lavaUniforms } from '../lava.ts';
 import { LAKE_COLOR_GLSL, LAKE_EMISSIVE_GLSL, LAKE_PARS_GLSL, lakeUniforms } from '../lake.ts';
 
@@ -95,6 +96,7 @@ export function createTerrainMaterial(
   }
   const uniforms: Record<string, THREE.IUniform> = {
     uTime: SHARED.uTime,
+    uSwell: SHARED.uSwell,
     uHorizon: SHARED.uHorizon,
     uDebugMask: SHARED.uDebugMask,
     uCloudShadow: SHARED.uCloudShadow,
@@ -184,6 +186,7 @@ uniform sampler2D uTerrainSdf;
 uniform sampler2D uTerrainZone;
 uniform sampler2D uTerrainHeight;
 uniform vec4 uTerrainGrid;
+${SEABED_SKIP_PARS_GLSL}
 ${groundGlsl()}
 uniform vec4 uBrush;
 uniform vec3 uBrushCol;
@@ -230,6 +233,10 @@ float marCausticOct(vec2 p, float t, float cpx) {
              * smoothstep(${f(F.caustic.edge.drop[0])}, ${f(F.caustic.edge.drop[1])}, e.y) * ${f(F.caustic.edge.norm)};
   return mix(line, ${f(F.caustic.farLift)}, smoothstep(${f(F.caustic.fade[0])}, ${f(F.caustic.fade[1])}, cpx));
 }`,
+      )
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `${SEABED_SKIP_GLSL}#include <clipping_planes_fragment>`,
       )
       .replace(
         '#include <color_fragment>',
