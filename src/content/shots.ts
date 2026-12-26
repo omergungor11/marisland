@@ -2930,7 +2930,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
         'Chat · morning summary not opened yet',
         'sohbet:00000000-0000-4000-8000-000000000750',
         1280,
-        1300,
+        1700,
       ],
       [
         'F-morning-talk',
