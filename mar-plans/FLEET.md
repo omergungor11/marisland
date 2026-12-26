@@ -122,6 +122,38 @@ Marketing final: ## Özet (kullanıcıya teslim)
 - **Allowlist kapıyı atlar**: `fleet.config.json`'da "marketing → design" gibi kalıcı izin. Kapı
   güvenliğini zayıflatır; kullanıcının isteyip istemediği açık değil.
 
+## Özel veri evi ve markalar (TASK-737)
+
+Repo herkese açık; kullanıcının projeleri ve markaları repo kökündeki **`fleet-private/`** altında durur (git yok sayar,
+yalnız `.gitkeep` izlenir). `fleet/` altında değildir: HQ'nun çalışma dizini `fleet/`'tir ve deny kuralı Grep / Glob'u
+kesin durdurmaz. `FLEET_PRIVATE_DIR` test bridge'i için yeri değiştirir. **Yedeği git'te yoktur.**
+
+```
+fleet-private/
+  projects.json    { "projects": FleetProject[] }
+  brands.json      { "brands": FleetBrand[] }     id, name, color?, note?, projects[], createdAt
+  brands/<id>/     tek markanın her şeyi (bilgi, sohbet: 738, 739); marka agent'ına yalnız bu dizin verilir
+```
+
+- **Marka** bir ya da birkaç projeyi toplar; proje en çok bir markadadır, başka markaya yazılınca eskisinden çıkar.
+  Markasız proje bugünkü gibi çalışır. Panelde: Projeler → karttaki "Marka". Ad değiştirme ve kaldırma şimdilik yalnız
+  bridge'de (`PATCH` / `DELETE /api/brands/<id>`). Kaldırmak yalnız kaydı siler: `brands/<id>/` kalır ve id'si yeni
+  bir markaya verilmez.
+- **Taşıma**: bridge her açılışta eski `fleet/projects.json`'a bakar; geçici dosyaya yazar, rename eder, geri okur, sonra
+  eskisini siler. İkisi de varsa özel dosya kazanır, eksik kayıt eklenir. Eski dosya merge ile silindiyse son hâli git
+  geçmişinden alınır (yalnız ilk açılışta, dizini bu makinede duran projeler).
+- **Okunamayan dosya** boş görünür ve üstüne yazılmaz; her değişiklik "dokunulmadı" hatası verir.
+- **Ada session'ları giremez**: (1) hiçbir `addDirs` bu dizini içeremez ya da içinde olamaz (`.`, `..`, symlink dahil);
+  bridge o adayı başlatmaz, `fleet:lint` kırmızı olur. (2) Deny: her adanın settings'inde ve bridge'in verdiği mutlak
+  yolda. (3) Session sırasında bridge dışında biri burada bir dosya değiştirirse session `error` olur.
+- **Kalan açık**: izinli bir komutun çalıştırdığı kod (`pnpm test`) her dosyayı okuyabilir ve yazabilir; yazma sonradan
+  görülür, okuma görülmez. Bash kuralları yalnız komutun metnine bakar. Dizini bu evi içeren bir projede (Marisland'ın
+  kendisi) ev çalışma dizininin içindedir; orada yalnız (2) ve (3) korur. `fleet/runs/` prompt'ları taşır ve HQ okuyabilir.
+- `permissions.blockReadsOutsideWorkingDirectories` adalarda **kullanılmaz**: `addDirs` dışından okurlar (QA
+  `mar-docs/VISUAL_QA.md`, Coding `mar-config/`). Sohbet agent'ları (739) için uygundur.
+- **Kod**: ev `server/private.ts`, taşıma `server/projects.ts`, markalar `server/brands.ts`, git denetimi
+  `scripts/fleet-lint.ts` (`trackedPrivate`).
+
 ## Terminal session'ları (TASK-730)
 
 `FLEET_TERMINAL=1 pnpm bridge` (ya da `fleet.config.json → "terminal": {"enabled": true}`): bridge
@@ -234,6 +266,7 @@ fleet/
     reports/YYYY-MM-DD.md      günlük rapor; haftalık / aylık HQ derler (M44)
   kb/                          filo geneli knowledge base (M43)
   runs/                        *.jsonl + index.json (gitignore)
+fleet-private/                 projeler ve markalar (gitignore, adalara kapalı; TASK-737)
 server/bridge.ts               Node bridge (ws + http, tsx)
 scripts/fleet-lint.ts          `pnpm fleet:lint`: yapı + şema + frontmatter + deny bloğu; vitest'ten de çağrılır
 src/fleet/protocol.ts          paylaşılan tipler (saf)
