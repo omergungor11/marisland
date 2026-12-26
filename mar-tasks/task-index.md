@@ -687,5 +687,5 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 | TASK-732 | Reports | engine + devops | M | COMPLETED (D-215) | TASK-730 |
 | TASK-733 | Scheduled tasks | devops + engine | M | COMPLETED (D-216) | TASK-722 |
 | TASK-734 | Agent and skill studio | engine + devops | L | COMPLETED (D-217) | TASK-722 |
-| TASK-735 | Terrain GPU cost: skip the seabed under opaque water (D-211 open point), same pixels | shader | S | IN_PROGRESS | TASK-707 |
+| TASK-735 | Terrain GPU cost: skip the seabed under opaque water (D-211 open point), same pixels | shader | S | COMPLETED (D-220) | TASK-707 |
 | TASK-736 | Boot garbage: typed arrays in `geo/kit.ts`, so low stays clear of its 120 MB heap budget (D-219 open point) | props | M | PENDING | TASK-709 |

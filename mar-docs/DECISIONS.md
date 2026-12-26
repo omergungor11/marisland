@@ -2,6 +2,33 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-220: Seabed under opaque water is not shaded (TASK-735) — 2026-12-26
+
+**Finding.** Depth alone never makes the water opaque: its alpha stops at 0.97. It is exactly 1 past the mid ring of the banded shore distance (about 37 u) or on
+a long underwater view ray. A cut-off by depth would be wrong: opaque water starts over seabed only 1 to 3.6 u deep.
+
+**Decision.** The terrain shader looks where its view ray crosses the water, reads the shore distance texel the water reads there, and returns before any ground,
+light or shadow work when that water is opaque (`render/terrain/seabed-skip.ts`, with a CPU twin for the test). The fragment still writes its depth, so AO, depth
+of field, the sky and the draw order do not change; the rule follows an edit because it reads the live texture. Three terms with weight 0 are skipped as well:
+caustics already folded to their mean, the border search inside one zone, prism pools away from the arches.
+
+**Result.** GPU ms, main → branch, 1920×1080, Chrome on Metal, minimum of 5 alternating rounds:
+
+| pose | medium | high |
+|---|---|---|
+| day | 4.94 → 4.23 | 6.82 → 5.61 |
+| close | 7.29 → 7.35 (none) | 10.53 → 10.39 (noise) |
+| night | 4.25 → 3.99 | 6.26 → 5.46 |
+| far | 4.22 → 3.63 | 5.75 → 5.01 |
+| dusk | 3.93 → 3.72 | 5.48 → 5.09 |
+
+**Pixels.** 158 of 160 frames differ by at most 1/255 on 2 pixels, two by up to 3/255 on 14. That is compiler rounding, not the rule: switched on and off inside
+one program, on the seeds and settings of those two and 12 poses each, no pixel changes.
+
+**Rejected.** Cutting seabed triangles or chunks: their depth would go, and the sky would be drawn there.
+
+**Open.** Close views gain nothing. The rest of the seabed shows through at 3 %, so making it cheaper would be visible and needs the user.
+
 ## D-219: Static vertex data leaves the JS heap once it is on the GPU (TASK-709) — 2026-12-26
 
 **Decision.** three keeps the typed array of every attribute for the life of its geometry. `render/free-after-upload.ts` nulls it after `bufferData` and frees the
