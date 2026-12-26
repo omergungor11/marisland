@@ -1,12 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { attributeBytes, freeAfterUpload, geometryBytes, hasCpuCopy } from './free-after-upload.ts';
+import {
+  attributeBytes,
+  freeAfterUpload,
+  geometryBytes,
+  hasCpuCopy,
+  releaseArray,
+} from './free-after-upload.ts';
 import { createPropBatcher } from './props/batcher.ts';
 import { createPropMaterials } from './materials/prop-materials.ts';
 import { createWorldTextures } from './world-textures.ts';
 import { buildTerrain } from './terrain/terrain.ts';
 import { TERRAIN_LOD } from '../content/terrain.ts';
-import { PROP_DEF_INDEX } from '../content/props.ts';
+import { PROP_DEFS, PROP_DEF_INDEX } from '../content/props.ts';
+import { buildProp } from '../geo/index.ts';
+import { buildAirshipGeometry } from '../geo/sky-craft.ts';
 import { biomeCanopy } from '../content/biome-scatter.ts';
 import { createPropStore, PropFlag } from '../world/prop-store.ts';
 import { generateWorld } from '../world/index.ts';
@@ -77,6 +85,32 @@ describe('freeAfterUpload (TASK-709)', () => {
     const left = ['position', 'normal', 'uv'].filter((n) => hasCpuCopy(g.getAttribute(n)));
     expect(left).toEqual(['position', 'normal']);
     expect(hasCpuCopy(g.index!)).toBe(true);
+  });
+});
+
+describe('released buffers', () => {
+  it('are given back at once, a window into a larger buffer is not', () => {
+    const own = new Float32Array(8);
+    releaseArray(own);
+    expect(own.buffer.byteLength).toBe(0);
+    const pool = new Float32Array(8);
+    releaseArray(pool.subarray(2, 4));
+    expect(pool.buffer.byteLength).toBe(32);
+  });
+
+  it('belong to one attribute only: no two built props share one', () => {
+    const seen = new Map<ArrayBufferLike, string>();
+    const check = (name: string, g: THREE.BufferGeometry): void => {
+      for (const [k, a] of Object.entries(g.attributes)) {
+        const { buffer } = (a as THREE.BufferAttribute).array;
+        expect(seen.get(buffer), `${name} ${k}`).toBeUndefined();
+        seen.set(buffer, `${name} ${k}`);
+      }
+    };
+    for (const d of PROP_DEFS)
+      for (const lod of [0, 1] as const)
+        for (const again of [0, 1]) check(`${d.id} L${lod} #${again}`, buildProp(d.geo, 1, 0, lod));
+    for (const again of [0, 1]) check(`airship #${again}`, buildAirshipGeometry());
   });
 });
 

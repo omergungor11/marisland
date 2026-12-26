@@ -15,11 +15,23 @@ import * as THREE from 'three';
  */
 const BYTES = new WeakMap<object, number>();
 
+/**
+ * Give an array's memory back now. Dropping the reference is not enough: a small wrapper is all V8 sees,
+ * so tens of MB of dead buffers wait for its next full GC (over 40 MB after boot). Moving the buffer
+ * to one of size 0 frees it at once. Only for an array nobody else holds; one that is a window into
+ * a larger buffer is left to the GC, and so is every array in a browser without `transfer`.
+ */
+export function releaseArray(a: ArrayBufferView): void {
+  const b = a.buffer as ArrayBuffer & { transfer?: (size: number) => ArrayBuffer };
+  if (a.byteLength === b.byteLength) b.transfer?.(0);
+}
+
 type AnyAttribute = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 
 /** three calls it as a method of the attribute, right after `bufferData`. */
 function release(this: THREE.BufferAttribute): void {
   BYTES.set(this, this.array.byteLength);
+  releaseArray(this.array);
   (this as { array: unknown }).array = null;
 }
 

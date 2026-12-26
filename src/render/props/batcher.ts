@@ -38,7 +38,7 @@ import {
 import { ALWAYS_APPEAR, APPEAR_OUT_SECONDS, HIDDEN_APPEAR, encodeAppearOut } from './appear.ts';
 import { createFarMerge, type FarMerge } from './far-merge.ts';
 import { bakeCreases } from './creases.ts';
-import { freeAfterUpload, hasCpuCopy } from '../free-after-upload.ts';
+import { freeAfterUpload, hasCpuCopy, releaseArray } from '../free-after-upload.ts';
 import { NEAR_MERGE } from '../../content/budgets.ts';
 import {
   armTier,
@@ -741,12 +741,16 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
   const gcRadius = d.groundCoverRadius ?? 60;
   /** Camera of the last `update(cam)`; null before the first one. */
   let lastCam: THREE.Vector3 | null = null;
-  /** The dither band of a group's material (null: no distance fade). */
-  const bandOf = (g: Group): [number, number] | null => {
+  const _band: [number, number] = [0, 0];
+  /** The dither band of a group's material (null: no distance fade); valid until the next call. */
+  const bandOf = (g: Group): readonly [number, number] | null => {
     const f = (
       g.mesh.material as { fade?: { uFadeNear: { value: number }; uFadeFar: { value: number } } }
     ).fade;
-    return f ? [f.uFadeNear.value, f.uFadeFar.value] : null;
+    if (!f) return null;
+    _band[0] = f.uFadeNear.value;
+    _band[1] = f.uFadeFar.value;
+    return _band;
   };
   /**
    * TASK-678: camera distance of a group's nearest / farthest live instance origin (the point the
@@ -759,21 +763,21 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
     const w = g.mesh.matrixWorld.elements;
     let lo = Infinity;
     let hi = 0;
+    // squares, not Math.hypot: that call boxes every number, 60 KB a frame here (TASK-709)
     for (let i = 0, o = 0; i < g.mesh.count; i++, o += 16) {
       if (e[o] === 0 && e[o + 1] === 0 && e[o + 2] === 0) continue;
       const x = e[o + 12];
       const y = e[o + 13];
       const z = e[o + 14];
-      const dd = Math.hypot(
-        w[0] * x + w[4] * y + w[8] * z + w[12] - cam.x,
-        w[1] * x + w[5] * y + w[9] * z + w[13] - cam.y,
-        w[2] * x + w[6] * y + w[10] * z + w[14] - cam.z,
-      );
-      if (dd < lo) lo = dd;
-      if (dd > hi) hi = dd;
+      const dx = w[0] * x + w[4] * y + w[8] * z + w[12] - cam.x;
+      const dy = w[1] * x + w[5] * y + w[9] * z + w[13] - cam.y;
+      const dz = w[2] * x + w[6] * y + w[10] * z + w[14] - cam.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < lo) lo = d2;
+      if (d2 > hi) hi = d2;
     }
-    out[0] = lo;
-    out[1] = hi;
+    out[0] = Math.sqrt(lo);
+    out[1] = Math.sqrt(hi);
   };
   const range: [number, number] = [0, 0];
   const _c = new THREE.Vector3();
@@ -1214,8 +1218,10 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
         const b = g.blobs;
         if (!b || !blobDraws(g, lod)) continue;
         src = b;
-        for (const v of [b.id, b.count, b.instanceMatrix.version, g.appear.version])
-          sig = (Math.imul(sig, 31) + v) | 0;
+        sig = (Math.imul(sig, 31) + b.id) | 0;
+        sig = (Math.imul(sig, 31) + b.count) | 0;
+        sig = (Math.imul(sig, 31) + b.instanceMatrix.version) | 0;
+        sig = (Math.imul(sig, 31) + g.appear.version) | 0;
         total += b.count;
       }
       sig = (Math.imul(sig, 31) + total) | 0;
@@ -1367,10 +1373,22 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
   };
   /** Attribute versions of the LOD1 groups after the batcher's own writes. */
   const seen = new Map<Group, { mesh: THREE.InstancedMesh; m: number; a: number }>();
+  const note = (list: readonly Group[]): void => {
+    for (const g of list) {
+      const m = g.mesh.instanceMatrix.version;
+      const a = g.appear.version;
+      const s = seen.get(g);
+      if (!s) seen.set(g, { mesh: g.mesh, m, a });
+      else {
+        s.mesh = g.mesh;
+        s.m = m;
+        s.a = a;
+      }
+    }
+  };
   const snapshot = (): void => {
-    for (const list of [far ? farGroups() : [], nearGroups()])
-      for (const g of list)
-        seen.set(g, { mesh: g.mesh, m: g.mesh.instanceMatrix.version, a: g.appear.version });
+    if (far) note(farGroups());
+    note(nearGroups());
   };
   /** True when someone else (click reactions) wrote a group of `list` since `snapshot`. */
   const touchedOutside = (list: readonly Group[]): boolean => {
@@ -1520,7 +1538,8 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
             c + r > Math.min(band[0], band[1])
           )
             instanceRange(g, cam, range);
-          const [nearest, farthest] = range;
+          const nearest = range[0];
+          const farthest = range[1];
           // `inReach` keeps the sphere test: it gates the group's contact blobs (merged, not
           // faded), which TASK-678 leaves as they were
           g.inReach = !band || bandReaches(c - r, c + r, band);
@@ -1677,6 +1696,7 @@ export function compactAttributes(g: THREE.BufferGeometry, color = false): THREE
     for (let k = 0; k < src.length; k++)
       dst[k] = Math.round(Math.max(-1, Math.min(1, src[k])) * 32767);
     g.setAttribute('normal', new THREE.BufferAttribute(dst, n.itemSize, true));
+    releaseArray(src);
   }
   for (const name of color ? ['emissive', 'ao', 'wind', 'color'] : ['emissive', 'ao', 'wind']) {
     const a = g.getAttribute(name);
@@ -1688,6 +1708,7 @@ export function compactAttributes(g: THREE.BufferGeometry, color = false): THREE
     const dst = new Uint16Array(src.length);
     for (let k = 0; k < src.length; k++) dst[k] = Math.round(src[k] * 65535);
     g.setAttribute(name, new THREE.BufferAttribute(dst, a.itemSize, true));
+    releaseArray(src);
   }
   return g;
 }
