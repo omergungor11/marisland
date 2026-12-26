@@ -106,7 +106,9 @@ export const CHAT_VIEW = {
   back: 'Sohbetler',
   untitled: '(başlıksız)',
   message: 'Mesaj',
-  placeholder: (who: string): string => `${who} agent’ına yaz…`,
+  /** `''`: the general agent. */
+  placeholder: (brand: string): string =>
+    brand ? `${brand} agent’ına yaz…` : 'Genel agent’a yaz…',
   send: 'Gönder',
   stop: 'Durdur',
   keys: 'Enter gönderir, Shift+Enter satır ekler. Her mesaj kotandan harcar.',

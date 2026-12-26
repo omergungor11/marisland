@@ -506,7 +506,7 @@ export function createChatTab(
     stopBtn.hidden = !running;
     sendBtn.setAttribute('aria-disabled', String(a !== 'ok' || running || readOnly || !!pending));
     field.readOnly = readOnly;
-    const ph = V.placeholder(who(c ? c.brand : brandPick || undefined));
+    const ph = V.placeholder((c ? c.brand : brandPick) ? who(c ? c.brand : brandPick) : '');
     if (field.placeholder !== ph) field.placeholder = ph;
     // a reason that no longer holds goes
     if (
