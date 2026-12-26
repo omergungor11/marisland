@@ -3,6 +3,7 @@ import { CURTAIN_CSS } from './curtain.ts';
 import { DESK_CSS } from './desk-styles.ts';
 import { INBOX_CSS } from './inbox-styles.ts';
 import { REPORT_CSS } from './report-styles.ts';
+import { CHAT_CSS } from './chat-styles.ts';
 import { SCHEDULE_CSS } from './schedule-styles.ts';
 import { STUDIO_CSS } from './studio-styles.ts';
 import { JOB_CSS, SESSION_CSS } from './session-styles.ts';
@@ -554,6 +555,7 @@ export const ADMIN_CSS = `
 .mar-md a.mar-md-dead{color:${muted(0.5)};background:#3B3A5A0A;border-bottom:0;cursor:help;text-decoration:line-through;text-decoration-color:#3B3A5A55;}
 .mar-md .mar-md-hit{background:#FFE9A8;border-radius:6px;box-shadow:0 0 0 4px #FFE9A8;}
 ${JOB_CSS}
+${CHAT_CSS}
 ${REPORT_CSS}
 ${SCHEDULE_CSS}
 ${STUDIO_CSS}

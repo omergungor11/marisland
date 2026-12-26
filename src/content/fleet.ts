@@ -624,11 +624,12 @@ export const FLEET_GATE = {
  * Wide mode of the inspector (the admin window of M43, TASK-585; `ui/board.ts` since TASK-720): the
  * fleet's projects, sessions and the knowledge base (read-only, searchable).
  */
-export type AdminTab = 'projeler' | 'sessionlar' | 'hafiza' | 'bilgi' | 'raporlar';
+export type AdminTab = 'sohbet' | 'projeler' | 'sessionlar' | 'hafiza' | 'bilgi' | 'raporlar';
 export const ADMIN = {
   title: 'Admin',
   /** Tab ids (URL `admin=<tab>:<path>`) and labels, in bar order. */
   tabs: [
+    ['sohbet', 'Sohbet'],
     ['projeler', 'Projeler'],
     ['sessionlar', 'İşler'],
     ['hafiza', 'Hafıza'],
