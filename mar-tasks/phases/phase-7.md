@@ -54,8 +54,8 @@ From the official docs (2026-12-26, CLI 2.1.358). Nothing here was tried with a 
 ## Wave 2
 
 What TASK-737 left for both (`server/private.ts`, D-223):
-- `PrivateHome.save` writes only the top-level list files. Files under `brands/<id>/` need a sibling that writes the same way (one-step replace, 0600) and
-  records the bridge's own stamp; without it every running session is ended for a change the bridge made.
+- Every write and delete below the home goes through `PrivateHome.write` / `remove`: one-step replace, 0600, and the bridge's own stamp. A write past
+  them ends every running session for a change the bridge made.
 - Never start these runs through `islandSpawn`: it denies the whole home. Give a brand agent `brands/<id>/` only, never the home itself.
 - Raw chat streams do not go to `fleet/runs/`: HQ can read that directory.
 - Reasons, logs and errors that reach other sessions or the terminal name no brand, project or path.

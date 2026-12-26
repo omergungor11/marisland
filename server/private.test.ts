@@ -177,6 +177,31 @@ describe('the private home', () => {
     expect(home.changed(before)).toBe('brands.json');
   });
 
+  it('writes and removes a file of a brand as its own, and nothing outside the home', () => {
+    const { root, home } = repo();
+    const note = 'brands/x/BRAND.md';
+    const before = home.state();
+    home.write(note, 'bir');
+    home.write(note, 'iki');
+    expect(readFileSync(join(home.dir, note), 'utf8')).toBe('iki');
+    expect(statSync(join(home.dir, note)).mode & 0o777).toBe(0o600);
+    expect([...home.state().keys()]).toEqual([note]);
+    expect(home.changed(before)).toBeUndefined();
+    const full = home.state();
+    home.remove(note);
+    home.remove(note);
+    expect(home.changed(full)).toBeUndefined();
+    writeFileSync(join(home.dir, note), 'yabancı');
+    expect(home.changed(full)).toBe(note);
+
+    symlinkSync(root, join(home.dir, 'brands/out'));
+    for (const bad of ['', '.', '../x', 'brands/../../x', join(root, 'x'), 'brands/out/x']) {
+      expect(() => home.write(bad, 'x')).toThrow('outside');
+      expect(() => home.remove(bad)).toThrow('outside');
+    }
+    expect(existsSync(join(root, 'x'))).toBe(false);
+  });
+
   it('no directory of an island may contain it or lie in it', () => {
     const { root, home } = repo();
     mkdirSync(join(root, 'src'));

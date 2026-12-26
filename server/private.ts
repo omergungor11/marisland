@@ -28,7 +28,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
 export const PRIVATE_DIR = 'fleet-private';
 
@@ -72,14 +72,18 @@ export interface PrivateHome {
   /** The list under `key` in a file (no file: empty). Throws when the file does not hold a valid one. */
   list<T>(name: string, key: string, valid: (v: unknown) => boolean): T[];
   save(name: string, key: string, items: readonly unknown[]): void;
+  /** Replaces one file below the home (`brands/<id>/BRAND.md`) in one step. Throws for a path outside it. */
+  write(rel: string, text: string): void;
+  /** Removes one file below the home; a missing one is fine. */
+  remove(rel: string): void;
   state(): PrivateState;
   /** First file that is not as it was at `before`, unless it holds what the bridge itself wrote last. */
   changed(before: PrivateState): string | undefined;
 }
 
 export function createPrivateHome(dir: string): PrivateHome {
-  /** What this process wrote last, per file. */
-  const own = new Map<string, string>();
+  /** What this process wrote last, per file; undefined: it removed the file. */
+  const own = new Map<string, string | undefined>();
 
   const state = (): PrivateState => {
     const out = new Map<string, string>();
@@ -94,8 +98,42 @@ export function createPrivateHome(dir: string): PrivateHome {
     return out;
   };
 
+  /** The file and its key, spelled as `state` spells it. A link on the way must not lead out of the home. */
+  const place = (rel: string): [file: string, key: string] => {
+    const file = resolve(dir, rel);
+    if (file === resolve(dir) || !within(realPath(resolve(dir)), realPath(file)))
+      throw new Error('path outside the private home');
+    return [file, relative(dir, file).split(sep).join('/')];
+  };
+  const write = (rel: string, text: string): void => {
+    const [file, key] = place(rel);
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    const tmp = `${file}.${process.pid}.tmp`;
+    try {
+      const fd = openSync(tmp, 'w', 0o600);
+      try {
+        writeFileSync(fd, text);
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+      renameSync(tmp, file);
+    } catch (e) {
+      rmSync(tmp, { force: true });
+      throw e;
+    }
+    own.set(key, stampFile(file));
+  };
+  const remove = (rel: string): void => {
+    const [file, key] = place(rel);
+    rmSync(file, { force: true });
+    own.set(key, undefined);
+  };
+
   return {
     dir,
+    write,
+    remove,
     has: (name) => existsSync(join(dir, name)),
     list<T>(name: string, key: string, valid: (v: unknown) => boolean): T[] {
       const file = join(dir, name);
@@ -110,26 +148,7 @@ export function createPrivateHome(dir: string): PrivateHome {
         throw new Error(`${name} okunamıyor, dokunulmadı: ${file}`);
       return items as T[];
     },
-    save(name, key, items) {
-      mkdirSync(dir, { recursive: true, mode: 0o700 });
-      const file = join(dir, name);
-      const tmp = `${file}.${process.pid}.tmp`;
-      const text = `${JSON.stringify({ [key]: items }, null, 2)}\n`;
-      try {
-        const fd = openSync(tmp, 'w', 0o600);
-        try {
-          writeFileSync(fd, text);
-          fsyncSync(fd);
-        } finally {
-          closeSync(fd);
-        }
-        renameSync(tmp, file);
-      } catch (e) {
-        rmSync(tmp, { force: true });
-        throw e;
-      }
-      own.set(name, stampFile(file));
-    },
+    save: (name, key, items) => write(name, `${JSON.stringify({ [key]: items }, null, 2)}\n`),
     state,
     changed(before) {
       const now = state();
