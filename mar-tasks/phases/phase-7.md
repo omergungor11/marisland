@@ -91,5 +91,27 @@ The chat agent proposes a route with its answer (no extra model call); code deci
 - `routeKey(route)`: a hash over everything the user sees and approves. TASK-741 starts only the route whose key was approved.
 - A table of 30 invented requests with the model answer a fake gives and the card that must come out, ten of them broken or hostile.
 
-### TASK-741: route runner (engine) · TASK-743: chat screen and route card (general-purpose)
-Briefs follow when TASK-740 is merged.
+The contract between the next two is in `src/fleet/protocol.ts` (`RouteRun`, the ops `approve`, `route-stop`, `route-go`, the event `route`, `ChatState.routes`) and applied in
+`client.ts`. Neither task changes it without saying so in its report.
+
+### TASK-741: route runner (engine)
+- `approve` names chat, turn and key. The bridge takes the route from its own stored turn, computes the key again, and starts it once: a second approval, another key,
+  an edited file, an older route or a chat without that turn start nothing. Only from a page, only with `FLEET_CHAT=1`.
+- Before every step brand, project, island and its permissions are checked again. The island manifests and agent definitions are stamped at the approval; one that
+  changed since pauses the route.
+- Steps run one after the other through the ordinary start of an island session, with one `requestId` (one job in İşler), the island's own permissions and nothing more.
+  The task text and the previous step's `## Özet` go in as marked data; a task that starts with `/` or `-` or holds a `## →` line does nothing special.
+- A hand-off that a step asks for and the route does not contain opens a gate as today and pauses the route. A failed or stopped step, the cost cap and "Durdur" stop it.
+  The cap is also given to each run as its budget, so one step cannot run past it.
+- The record (`fleet-private/routes/<id>.json`) is written before anything starts. After a bridge restart a running route is `interrupted`; `route-go` continues with the
+  step that did not finish. Never by itself, and a finished step never twice.
+- One route at a time per project, two overall. A route's sessions count in the limits that exist for sessions today.
+
+### TASK-743: chat screen and route card (general-purpose)
+- New tab "Sohbet", first in the row: a list of conversations (brand or general), the conversation, the message field. New conversation: choose a brand or the general agent.
+- Every state of a turn, with the words that exist in `CHAT`: running (what it reads), done, plain, stopped, error with reason, interrupted; closed projects; cost.
+- Route card: title, brand, project ("proje yok" when unset), steps in order with island, task and what it hands over, research (planned, added and why, skipped and why with the
+  note's title and date), estimate or "bilinmiyor", the cap as "en çok … $", then one approve button that says what happens. Approving needs a deliberate press as in the inbox
+  (D-209). After it the same card shows the run: step states, cost, stop, continue, link to the job in İşler.
+- Off (`FLEET_CHAT` not set), old bridge, offline and empty each say what to do. The mock plays a route run.
+- All model text escaped, line breaks kept. Keyboard, focus, screen reader and reduced motion as in the rest of the panel; wide, narrow and phone.

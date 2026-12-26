@@ -699,8 +699,8 @@ Plan `mar-plans/PHASE7.md`, briefs `phases/phase-7.md`, decision D-221.
 | TASK-737 | Private data home `fleet-private/`, projects move there, brands | engine | M | IN_PROGRESS | – |
 | TASK-738 | Brand knowledge: `BRAND.md`, "Markayı tanı", preview and approval | engine | M | DONE | TASK-737 |
 | TASK-739 | Chat, bridge side: per brand and general, read-only | engine | L | DONE | TASK-737 |
-| TASK-740 | Router: route schema, rules, research first, limits | engine | M | IN_PROGRESS | TASK-739 |
-| TASK-741 | Route runner: one approval, ordered steps, stop, recovery | engine | L | PENDING | TASK-740 |
+| TASK-740 | Router: route schema, rules, research first, limits | engine | M | DONE | TASK-739 |
+| TASK-741 | Route runner: one approval, ordered steps, stop, recovery | engine | L | IN_PROGRESS | TASK-740 |
 | TASK-742 | Limited web access for Research | engine | M | PENDING | TASK-741 |
 | TASK-743 | Chat screen and route card | general-purpose | M | IN_PROGRESS | TASK-739 |
 | TASK-744 | İşler: jobs, live board, results first | general-purpose | L | IN_PROGRESS | – |

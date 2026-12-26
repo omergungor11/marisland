@@ -2,6 +2,18 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-226: What a route is, and what one approval covers (TASK-740) — 2026-12-26
+
+**Decision.** The chat agent writes a proposal, the bridge makes a route of it or says in words why not. Only the route reaches the panel. It holds title, brand,
+project, steps (island, task, what it hands over), what became of "research first", an estimate from past sessions and a cost cap ($2 per step). Its key is a hash over all of
+that; an approval names chat, turn and key. Hidden or misleading characters are refused in everything the user approves.
+
+**Research first** is put in front by code unless a reason holds: small (at most 2 steps), known (`BRAND.md` says something), note (a research note younger than 14
+days, from the bridge's own list), asked (the user's own words). Whether a job really is small or the note fits is the model's word; the card shows the reason.
+
+**HQ cannot be a step**: it may write below `fleet/`, so it could change what the other islands are allowed to do. Two follow-ups: the island roles describe work on
+Marisland and may need other words for brand jobs; the model does not learn that its proposal was refused.
+
 ## D-225: Brand knowledge is a fixed form, learned by a read-only run, written after approval (TASK-738) — 2026-12-26
 
 **Decision.** `brands/<id>/BRAND.md` has eight fixed sections; a file that does not render back to the same bytes is shown and never changed. "Markayı tanı" (switch
