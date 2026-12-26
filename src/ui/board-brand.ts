@@ -15,7 +15,7 @@ import type {
 import type { BoardContext } from './board-context.ts';
 import { diffHtml } from './board-studio.ts';
 import { put, setHtml, typedIn } from './dom.ts';
-import { escHtml as esc } from './md.ts';
+import { escHtml as esc, renderMd } from './md.ts';
 
 /**
  * Projeler → a brand's knowledge (TASK-738): its sections, "Markayı tanı", the form and the bridge's
@@ -43,6 +43,9 @@ interface Draft {
   sections: BrandSections;
   proposal?: string;
 }
+
+/** A section's own line breaks stay: only its "- " lines are a list. */
+const lineByLine = (text: string): string => text.replace(/\n(?!\s*[-*] )/g, '\n\n');
 
 export function createBrandView(
   o: BoardContext,
@@ -188,7 +191,7 @@ export function createBrandView(
     const body = k.text
       ? `<div class="mar-brand-secs">${SECTION_IDS.map(
           (id) =>
-            `<section><h4>${esc(B.sections[id].heading)}</h4><p${s[id] ? '' : ' data-none'}>${esc(s[id] || B.unknown)}</p></section>`,
+            `<section><h4>${esc(B.sections[id].heading)}</h4>${s[id] ? `<div class="mar-md">${renderMd(lineByLine(s[id]))}</div>` : `<p data-none>${esc(B.unknown)}</p>`}</section>`,
         ).join('')}</div>`
       : `<p class="mar-stu-none">${esc(B.empty)}</p>`;
     return `${body}${acts}${how}${jobsHtml(k)}`;

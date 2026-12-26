@@ -567,6 +567,10 @@ export function createJobsTab(
     const { main } = actionsOf(job);
     // what waits has its button above
     setHtml(jobMain, job.waits.length || !main ? '' : mainButton(job, main));
+    // "…" stands beside the job's actions: under a waiting box they are in that box
+    const box = jobWaits.querySelector<HTMLElement>('.mar-jwait:last-child');
+    if (box && jobActs.parentElement !== box) box.append(jobActs);
+    else if (!box && jobActs.nextElementSibling !== jobReply) jobReply.before(jobActs);
     setMore(jobMore, job);
     setNote(jobNote, noteOf(job));
     stepsHead.textContent = J.stepsHead(job.steps.length);

@@ -212,6 +212,9 @@ export const JOB_CSS = `
 .mar-jobs .mar-jreply textarea,.mar-jobs .mar-jredo textarea{box-sizing:border-box;width:100%;}
 .mar-job-acts{position:relative;width:100%;display:flex;align-items:center;gap:8px;}
 .mar-job-acts>span:empty{display:none;}
+.mar-jwait>.mar-job-acts{width:auto;}
+.mar-jwait>.mar-job-acts>.mar-jmenu{left:auto;right:0;}
+.mar-jwait:has(.mar-job-acts) p{flex-basis:150px;}
 .mar-job-acts>.mar-jmenu{right:auto;left:0;}
 .mar-job-reply{width:100%;}
 .mar-job-reply:empty{display:none;}
