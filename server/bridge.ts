@@ -50,6 +50,7 @@ import {
   maxPerMessage,
   parseConfig,
   withEnvPort,
+  scheduleConfig,
   terminalConfig,
   parseConfigText,
   parseManifestText,
@@ -68,6 +69,7 @@ import {
   onlyCurrent,
 } from './resume.ts';
 import { allowedRequest } from './origin.ts';
+import { createScheduler, offState } from './scheduler.ts';
 import { createTerminalWatcher } from './terminal.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
 import { addProject, loadProjects, removeProject, writableDir } from './projects.ts';
@@ -101,6 +103,8 @@ const MEM_LINES = 2000;
 const KILL_GRACE_MS = 5000;
 /** Loopback only, and only for local pages (`origin.ts`): the feed carries the user's work. */
 const HOST = '127.0.0.1';
+/** One HTTP body or WebSocket message (bytes). */
+const MAX_BODY = 1_000_000;
 const VIEW_ONLY = 'terminal session is view-only';
 /** Partial-message `lastLine` updates are broadcast at most this often. */
 const LAST_LINE_MS = 300;
@@ -540,8 +544,12 @@ function loadManifest(island: FleetIsland): IslandManifest {
   return parseManifestText(readFileSync(file, 'utf8'), island, cfg);
 }
 
-async function startSession(cmd: Extract<FleetCommand, { type: 'start' }>): Promise<FleetSession> {
-  const id = randomUUID();
+/** `mark`: started by a schedule (TASK-733). Never read from a command. */
+async function startSession(
+  cmd: Extract<FleetCommand, { type: 'start' }>,
+  mark?: { sessionId: string; schedule: NonNullable<FleetSession['schedule']> },
+): Promise<FleetSession> {
+  const id = mark?.sessionId ?? randomUUID();
   const now = Date.now();
   const manifest = loadManifest(cmd.island);
   const project = cmd.project ? loadProjects(ROOT).find((p) => p.id === cmd.project) : undefined;
@@ -567,6 +575,7 @@ async function startSession(cmd: Extract<FleetCommand, { type: 'start' }>): Prom
     cwd: sp.cwd,
     ...(project ? { project: project.id } : {}),
     ...(cmd.parentId ? { parentId: cmd.parentId } : {}),
+    ...(mark ? { schedule: mark.schedule } : {}),
     model: manifest.model,
   };
   const run: Run = {
@@ -773,6 +782,25 @@ function stopSession(id: string): boolean {
   return true;
 }
 
+/* ---------------------------------------------------------------- scheduled tasks (TASK-733) */
+
+const schedCfg = scheduleConfig(cfg, process.env);
+const scheduler = schedCfg.enabled
+  ? createScheduler({
+      dir: RUNS,
+      cfg: schedCfg,
+      now: () => Date.now(),
+      tz: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+      sessions: () => index.sessions,
+      project: (id) => {
+        const p = loadProjects(ROOT).find((x) => x.id === id);
+        return !p ? 'unknown' : writableDir(p.dir) ? 'ok' : 'known';
+      },
+      start: (cmd, mark) => startSession({ type: 'start', ...cmd }, mark),
+      publish: (schedules) => broadcast({ type: 'schedules', schedules }),
+    })
+  : undefined;
+
 /* ---------------------------------------------------------------- commands + http */
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -853,6 +881,14 @@ function handleCommand(ws: WebSocket, raw: string): void {
         );
       }
       return;
+    case 'schedule':
+      try {
+        if (!scheduler) throw new Error('zamanlanmış görevler kapalı');
+        scheduler.command(v);
+      } catch (e) {
+        reply({ type: 'error', message: (e as Error).message, command: 'schedule' });
+      }
+      return;
     default:
       return reply({ type: 'error', message: `unknown command "${v.type}"` });
   }
@@ -874,7 +910,7 @@ function readBody(req: IncomingMessage): Promise<string> {
     let s = '';
     req.on('data', (d: Buffer) => {
       s += d.toString();
-      if (s.length > 1_000_000) {
+      if (s.length > MAX_BODY) {
         fail(new Error('body too large'));
         req.destroy();
       }
@@ -975,12 +1011,15 @@ const server = createServer((req, res) => {
 
 const wss = new WebSocketServer({
   server,
+  maxPayload: MAX_BODY,
   path: FLEET_WS_PATH,
   verifyClient: ({ req }: { req: IncomingMessage }) => allowedRequest(req.headers),
 });
 wss.on('connection', (ws) => {
   clients.add(ws);
   ws.on('close', () => clients.delete(ws));
+  // a message over the limit ends its own connection, not the bridge
+  ws.on('error', () => clients.delete(ws));
   ws.on('message', (d) => handleCommand(ws, d.toString()));
   const snap: FleetEvent = {
     type: 'snapshot',
@@ -996,12 +1035,18 @@ wss.on('connection', (ws) => {
     requests: index.requests,
     gates: index.gates.map(publicGate),
     projects: loadProjects(ROOT),
+    schedules: scheduler?.state() ?? offState(schedCfg),
   };
   ws.send(JSON.stringify(snap));
 });
 
 server.listen(cfg.port, HOST, () => {
   console.info(`fleet bridge: http://localhost:${cfg.port}  ws ${FLEET_WS_PATH}`);
+  // only now: a second bridge that could not take the port must not start anything
+  if (scheduler) {
+    scheduler.start();
+    console.info(`fleet schedule: on, at most ${schedCfg.maxPerDay} automatic starts a day`);
+  }
   if (!terminal) return;
   const t0 = performance.now();
   terminal.start();
@@ -1011,6 +1056,7 @@ server.listen(cfg.port, HOST, () => {
 });
 
 const shutdown = (): void => {
+  scheduler?.stop();
   terminal?.stop();
   for (const id of runs.keys()) stopSession(id);
   setTimeout(() => process.exit(0), 300);

@@ -1,0 +1,424 @@
+import { FLEET_TERM } from '../content/fleet.ts';
+import { INBOX } from '../content/inbox.ts';
+import { SCHEDULE as S } from '../content/schedule.ts';
+import { THEMES } from '../content/themes.ts';
+import type {
+  FleetProject,
+  FleetSession,
+  ScheduleCommand,
+  ScheduleInput,
+  ScheduleLogEntry,
+  ScheduleState,
+} from '../fleet/protocol.ts';
+import { draftTitle } from '../fleet/protocol.ts';
+import {
+  costText,
+  daysText,
+  logText,
+  nextText,
+  parseTime,
+  pastCost,
+} from '../fleet/schedule-view.ts';
+import { relTime } from '../fleet/sessions.ts';
+import { stateGlyph, workState } from '../fleet/state.ts';
+import { THEME_IDS, type ThemeId } from '../world/types.ts';
+import type { BoardContext } from './board-context.ts';
+import { put, setHtml } from './dom.ts';
+import { escHtml as esc } from './md.ts';
+
+/**
+ * Session'lar → Zamanlanmış (TASK-733): the schedules, what they did, and the form of a new one.
+ * The bridge decides and enforces; this view sends `schedule` commands and shows its state. Every
+ * step that lets something run without the user, spends quota or deletes asks first, in the row.
+ */
+export interface ScheduleView {
+  el: HTMLElement;
+  render(): void;
+  /** `new`, `on,<n>`, `run,<n>`, `del,<n>` (n-th schedule); with the mock also `off`, `empty`. */
+  show(arg: string): void;
+  dispose(): void;
+}
+
+type Item = ScheduleState['items'][number];
+type AskKind = 'on' | 'run' | 'del';
+const ASK = { on: S.askOn, run: S.askRun, del: S.askDel } as const;
+
+/** What the user reads before a yes: changed underneath, the question is withdrawn. */
+const signature = (s: ScheduleInput): string =>
+  JSON.stringify([s.island, s.project ?? '', s.prompt, s.time, s.days]);
+
+export function createScheduleView(o: BoardContext, projects: () => FleetProject[]): ScheduleView {
+  const { store } = o;
+  const el = document.createElement('div');
+  el.className = 'mar-sch';
+  el.setAttribute('role', 'region');
+  el.setAttribute('aria-label', S.title);
+  el.innerHTML = `
+    <div class="mar-sch-how"></div>
+    <div class="mar-sch-on">
+      <div class="mar-sch-bar">
+        <b class="mar-sch-used"></b>
+        <button class="mar-abtn" type="button" data-act="pause"></button>
+        <button class="mar-abtn mar-sch-add" type="button" data-act="new">${esc(S.add)}</button>
+      </div>
+      <div class="mar-sch-notes" role="status"></div>
+      <div class="mar-sch-form"></div>
+      <ul class="mar-sch-list"></ul>
+      <p class="mar-sch-rules"></p>
+      <section class="mar-sch-log"></section>
+    </div>`;
+  const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
+  const how = q<HTMLElement>('.mar-sch-how');
+  const main = q<HTMLElement>('.mar-sch-on');
+  const used = q<HTMLElement>('.mar-sch-used');
+  const pauseBtn = q<HTMLButtonElement>('[data-act="pause"]');
+  const notes = q<HTMLElement>('.mar-sch-notes');
+  const formEl = q<HTMLElement>('.mar-sch-form');
+  const list = q<HTMLElement>('.mar-sch-list');
+  const rules = q<HTMLElement>('.mar-sch-rules');
+  const logEl = q<HTMLElement>('.mar-sch-log');
+
+  let ask: { id: string; kind: AskKind; sig: string; at: number; fresh: boolean } | null = null;
+  /** The form on screen: the id it saves under, and the save under way. */
+  let form: { id: string; edit: boolean } | null = null;
+  let saving: { input: ScheduleInput; before: ScheduleState | undefined } | null = null;
+  /** Refusals seen when the last command left; a higher count is its answer. */
+  let refusalsBefore = Infinity;
+  let localNote = '';
+  let logOpen = false;
+  /** Mock only: a state the sample data does not have (`show`). */
+  let sample: '' | 'off' | 'empty' = '';
+
+  const state = (): ScheduleState | undefined => {
+    const s = store.schedules;
+    if (!s || !sample) return s;
+    return { ...s, enabled: sample !== 'off', items: [], log: [], startsToday: 0 };
+  };
+  const itemOf = (id: string): Item | undefined => state()?.items.find((s) => s.id === id);
+  const projectName = (id: string): string => projects().find((p) => p.id === id)?.name ?? id;
+  const send = (cmd: ScheduleCommand): boolean => {
+    refusalsBefore = store.refusals.get('schedule')?.n ?? 0;
+    localNote = store.send(cmd) ? '' : S.offline;
+    return !localNote;
+  };
+  const refusal = (): string => {
+    const r = store.refusals.get('schedule');
+    return r && r.n > refusalsBefore ? r.message : '';
+  };
+  const focusOn = (sel: string): void => {
+    if (!o.capture) el.querySelector<HTMLElement>(sel)?.focus();
+  };
+
+  // ---- markup ---------------------------------------------------------------------------------
+  const disc = (t: ThemeId): string =>
+    `<i class="mar-asrow-disc" style="--acc:${o.accents[t]}"></i>`;
+  const howHtml = (old: boolean): string =>
+    `<div class="mar-astate"><b>${esc(S.how.title)}</b>${
+      old
+        ? `<p>${esc(S.how.old)}</p>`
+        : `<p>${esc(S.how.text)}</p><p><code>${esc(S.how.command)}</code></p><p>${esc(S.how.or)}</p><p><code>${esc(S.how.config)}</code></p><p>${esc(S.how.after)}</p>`
+    }</div>`;
+
+  const sessionBtn = (s: FleetSession, key: string, text: string): string => {
+    const g = stateGlyph(workState(s, 0));
+    return `<button class="mar-alink mar-sch-ses" type="button" data-sid="${esc(s.id)}" data-k="${esc(key)}" title="${esc(s.title)}"><i style="--acc:${o.accents[s.island]};color:${g.color}">${g.svg}</i>${esc(text)}</button>`;
+  };
+  const entryHtml = (e: ScheduleLogEntry, key: string): string => {
+    const s = e.sessionId ? store.sessions.get(e.sessionId) : undefined;
+    const text = logText(e, s);
+    return s && e.kind === 'start' ? sessionBtn(s, key, text) : `<span>${esc(text)}</span>`;
+  };
+
+  const askHtml = (s: Item, st: ScheduleState, now: number): string => {
+    if (ask?.id !== s.id) return '';
+    const a = ASK[ask.kind];
+    const lines =
+      ask.kind === 'on'
+        ? [
+            S.askOn.alone(`${daysText(s.days)} ${s.time}`),
+            `${S.askOn.quota} ${costText(pastCost(store.sessions.values(), s.island, now), s.island)}`,
+            S.askOn.cap(st.maxPerDay, st.items.filter((x) => x.enabled && x.id !== s.id).length),
+          ]
+        : [ask.kind === 'run' ? S.askRun.text : S.askDel.text];
+    return `<div class="mar-sch-ask" role="group" aria-label="${esc(a.title)}"><b>${esc(a.title)}</b>${lines
+      .map((l) => `<p>${esc(l)}</p>`)
+      .join(
+        '',
+      )}<div class="mar-aform-acts"><button class="mar-abtn" type="button" data-act="no" data-k="no">${esc(S.cancel)}</button><button class="mar-abtn ${ask.kind === 'del' ? 'mar-abtn-danger' : 'mar-abtn-go'}" type="button" data-act="yes" data-k="yes">${esc(a.go)}</button></div></div>`;
+  };
+
+  const itemHtml = (s: Item, st: ScheduleState, now: number): string => {
+    const title = draftTitle(s.prompt, S.titleMax);
+    const last = st.log.find((e) => e.id === s.id && e.kind !== 'off');
+    const tz = (t: number): number => o.tzMin(t);
+    const act = (id: string, label: string): string =>
+      `<button class="mar-alink" type="button" data-act="${id}" data-k="${id}:${esc(s.id)}" aria-label="${esc(`${label}: ${title}`)}">${esc(label)}</button>`;
+    return `<li class="mar-sch-item" data-id="${esc(s.id)}" style="--acc:${o.accents[s.island]};--on:${FLEET_TERM.onAccent[s.island]}"><div class="mar-sch-top"><div class="mar-sch-main"><b title="${esc(s.prompt)}">${esc(title)}</b><span class="mar-sch-meta">${disc(s.island)} ${esc(THEMES[s.island].displayName)}${s.project ? ` · ${esc(projectName(s.project))}` : ''} · ${esc(`${daysText(s.days)} ${s.time}`)}</span></div><button class="mar-sch-switch" type="button" role="switch" aria-checked="${s.enabled}" data-act="switch" data-k="switch:${esc(s.id)}" aria-label="${esc(S.switchLabel(title))}"><i></i><span>${esc(s.enabled ? S.on : S.off)}</span></button></div>${
+      s.failedOff !== undefined
+        ? `<p class="mar-sch-warn"><span>${esc(S.offNotice(s.failedOff))}</span><button class="mar-abtn" type="button" data-act="ok" data-k="ok:${esc(s.id)}">${esc(S.ok)}</button></p>`
+        : ''
+    }<dl class="mar-sch-facts"><div><dt>${esc(S.next)}</dt><dd>${esc(nextText(s, st.paused || st.problem !== undefined, now, tz))}</dd></div><div><dt>${esc(S.last)}</dt><dd>${
+      last
+        ? `${esc(relTime(last.dueAt ?? last.at, now, o.tzMin(now)))} · ${entryHtml(last, `last:${s.id}`)}`
+        : esc(S.never)
+    }</dd></div></dl>${askHtml(s, st, now) || `<div class="mar-sch-acts">${act('run', S.run)}${act('edit', S.edit)}${act('del', S.remove)}</div>`}</li>`;
+  };
+
+  const logHtml = (st: ScheduleState, now: number): string => {
+    const tz = o.tzMin(now);
+    const rows = logOpen ? st.log : st.log.slice(0, S.logRows);
+    const rest = st.log.length - S.logRows;
+    return `<h3>${esc(S.log.title)}</h3>${
+      st.log.length
+        ? `<ul>${rows
+            .map(
+              (e, i) =>
+                `<li><time>${esc(relTime(e.dueAt ?? e.at, now, tz))}</time><div><b>${disc(e.island)} ${esc(e.title)}</b>${entryHtml(e, `log:${st.log.length - i}`)}</div></li>`,
+            )
+            .join('')}</ul>`
+        : `<p>${esc(S.log.empty)}</p>`
+    }${rest > 0 ? `<button class="mar-alink" type="button" data-act="log" data-k="log" aria-expanded="${logOpen}">${esc(logOpen ? S.log.less : S.log.more(rest))}</button>` : ''}`;
+  };
+
+  // ---- form: built once per opening, so a store event never touches what is being typed ---------
+  const openForm = (s?: Item): void => {
+    form = { id: s?.id ?? crypto.randomUUID(), edit: !!s };
+    saving = null;
+    ask = null;
+    const F = S.form;
+    const ps = projects();
+    const options = [
+      ['', F.noProject],
+      ...ps.map((p) => [p.id, p.name]),
+      ...(s?.project && !ps.some((p) => p.id === s.project)
+        ? [[s.project, F.gone(s.project)]]
+        : []),
+    ];
+    const chosen = s?.island ?? THEME_IDS[0];
+    const days: readonly number[] = s?.days ?? S.days.order;
+    formEl.innerHTML = `<h3>${esc(s ? F.edit : F.create)}</h3>
+      <div class="mar-sch-field"><span>${esc(F.island)}</span><div class="mar-aisles" role="group" aria-label="${esc(F.island)}">${THEME_IDS.map(
+        (t) =>
+          `<button class="mar-aisle" type="button" data-isle="${t}" aria-pressed="${t === chosen}" style="--acc:${o.accents[t]};--on:${FLEET_TERM.onAccent[t]}">${esc(THEMES[t].displayName)}</button>`,
+      ).join('')}</div></div>
+      <label class="mar-sch-field"><span>${esc(F.prompt)}</span><textarea class="mar-aprompt" data-f="prompt" rows="3" maxlength="${S.promptMax}" spellcheck="false" placeholder="${esc(F.promptHint)}">${esc(s?.prompt ?? '')}</textarea></label>
+      <div class="mar-sch-two">
+        <label class="mar-sch-field"><span>${esc(F.time)}</span><input class="mar-ainput" data-f="time" type="text" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="${esc(F.timeHint)}" value="${esc(s?.time ?? '')}"></label>
+        <label class="mar-sch-field"><span>${esc(F.project)}</span><select class="mar-ainput" data-f="project">${options
+          .map(
+            ([v, l]) =>
+              `<option value="${esc(v!)}"${v === (s?.project ?? '') ? ' selected' : ''}>${esc(l!)}</option>`,
+          )
+          .join('')}</select></label>
+      </div>
+      <div class="mar-sch-field"><span>${esc(F.days)}</span><div class="mar-sch-days" role="group" aria-label="${esc(F.days)}">${S.days.order
+        .map(
+          (d) =>
+            `<button class="mar-asf" type="button" data-day="${d}" aria-pressed="${days.includes(d)}" aria-label="${esc(S.days.full[d])}">${esc(daysText([d]))}</button>`,
+        )
+        .join('')}</div></div>
+      <p class="mar-aerr" role="alert" hidden></p>
+      <div class="mar-aform-acts"><p class="mar-sch-hint">${esc(F.savedOff)}</p><button class="mar-abtn" type="button" data-act="form-cancel">${esc(S.cancel)}</button><button class="mar-abtn mar-abtn-go" type="button" data-act="save">${esc(F.save)}</button></div>`;
+    render();
+    focusOn('[data-f="prompt"]');
+    if (!o.capture) formEl.scrollIntoView({ block: 'nearest' });
+  };
+  const closeForm = (): void => {
+    form = null;
+    saving = null;
+    formEl.innerHTML = '';
+  };
+  const formError = (text: string): void => {
+    const e = formEl.querySelector<HTMLElement>('.mar-aerr');
+    if (!e) return;
+    put(e, text);
+    e.hidden = !text;
+  };
+  const submit = (): void => {
+    if (!form || saving) return;
+    const value = (f: string): string =>
+      formEl.querySelector<HTMLInputElement>(`[data-f="${f}"]`)?.value.trim() ?? '';
+    const prompt = value('prompt');
+    const time = parseTime(value('time'));
+    const project = value('project');
+    const days = [...formEl.querySelectorAll<HTMLElement>('[data-day][aria-pressed="true"]')]
+      .map((b) => Number(b.dataset.day))
+      .sort((a, b) => a - b);
+    const isle = formEl.querySelector<HTMLElement>('[data-isle][aria-pressed="true"]');
+    if (!prompt || !time || !days.length) {
+      formError(!prompt ? S.errors.prompt : !time ? S.errors.time : S.errors.days);
+      return focusOn(!prompt ? '[data-f="prompt"]' : !time ? '[data-f="time"]' : '[data-day]');
+    }
+    const input: ScheduleInput = {
+      id: form.id,
+      island: isle?.dataset.isle as ThemeId,
+      ...(project ? { project } : {}),
+      prompt,
+      time,
+      days,
+    };
+    formError('');
+    saving = { input, before: store.schedules };
+    if (!send({ type: 'schedule', op: 'save', schedule: input })) {
+      saving = null;
+      formError(S.offline);
+      localNote = '';
+    }
+    render();
+  };
+  /** The answer to a save: the refusal in the form, or the stored schedule and its question. */
+  const settleSave = (): void => {
+    if (!saving) return;
+    const why = refusal();
+    if (why) {
+      saving = null;
+      refusalsBefore = Infinity;
+      return formError(why);
+    }
+    const s = itemOf(saving.input.id);
+    if (store.schedules === saving.before || !s || signature(s) !== signature(saving.input)) return;
+    const had = formEl.contains(document.activeElement);
+    closeForm();
+    openAsk(s, 'on');
+    if (had) focusAfter = '[data-act="no"]';
+  };
+  /** Selector that takes the focus once the list is drawn. */
+  let focusAfter = '';
+
+  const openAsk = (s: Item, kind: AskKind): void => {
+    ask = { id: s.id, kind, sig: signature(s), at: performance.now(), fresh: true };
+  };
+
+  // ---- render ---------------------------------------------------------------------------------
+  function render(): void {
+    const st = state();
+    const on = st?.enabled === true;
+    how.hidden = on;
+    main.hidden = !on;
+    if (!on) return setHtml(how, howHtml(!st));
+    const now = o.now();
+    settleSave();
+    const asked = ask && itemOf(ask.id);
+    if (ask && (!asked || signature(asked) !== ask.sig)) ask = null;
+
+    put(used, S.used(st.startsToday, st.maxPerDay));
+    put(pauseBtn, st.paused ? S.resume : S.pause);
+    pauseBtn.classList.toggle('mar-sch-resume', st.paused);
+    const offline = store.mode === 'live' && !store.connected;
+    if (offline && saving) {
+      // no answer will come: the form keeps its text
+      saving = null;
+      formError(S.offline);
+    }
+    const lines: [string, string][] = [];
+    if (offline) lines.push(['bad', S.offline]);
+    if (st.problem) lines.push(['bad', S.problem[st.problem]]);
+    if (st.paused) lines.push(['warn', S.paused]);
+    const said = localNote || (saving ? '' : refusal());
+    if (said && !(offline && said === S.offline)) lines.push(['bad', said]);
+    setHtml(
+      notes,
+      lines.map(([k, l]) => `<p class="mar-sch-note" data-n="${k}">${esc(l)}</p>`).join(''),
+    );
+    formEl.hidden = !form;
+    const saveBtn = formEl.querySelector<HTMLButtonElement>('[data-act="save"]');
+    saveBtn?.setAttribute('aria-disabled', String(saving !== null));
+
+    const shown = st.items.filter((s) => s.id !== form?.id);
+    setHtml(
+      list,
+      st.items.length
+        ? shown.map((s) => itemHtml(s, st, now)).join('')
+        : form
+          ? ''
+          : `<li class="mar-aempty">${esc(S.empty)}</li>`,
+    );
+    put(rules, S.rules(st.graceMinutes));
+    setHtml(logEl, logHtml(st, now));
+    if (ask?.fresh) {
+      ask.fresh = false;
+      list.querySelector('.mar-sch-ask')?.closest('li')?.scrollIntoView({ block: 'nearest' });
+    }
+    if (focusAfter) {
+      focusOn(focusAfter);
+      focusAfter = '';
+    }
+  }
+
+  // ---- events ---------------------------------------------------------------------------------
+  const confirm = (s: Item, kind: AskKind): void => {
+    ask = null;
+    if (kind === 'on') send({ type: 'schedule', op: 'switch', id: s.id, on: true });
+    else if (kind === 'run') send({ type: 'schedule', op: 'run', id: s.id });
+    else send({ type: 'schedule', op: 'remove', id: s.id });
+    focusAfter =
+      kind === 'del' ? '.mar-sch-add' : `[data-k="${kind === 'on' ? 'switch' : 'run'}:${s.id}"]`;
+  };
+  const onClick = (e: MouseEvent): void => {
+    const b = (e.target as Element).closest<HTMLElement>('button');
+    if (!b) return;
+    const d = b.dataset;
+    if (d.sid) return o.openSession(d.sid);
+    if (d.isle) {
+      for (const x of formEl.querySelectorAll<HTMLElement>('[data-isle]'))
+        x.setAttribute('aria-pressed', String(x === b));
+      return;
+    }
+    if (d.day)
+      return b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+    if (d.act === 'new') return openForm();
+    if (d.act === 'save') return submit();
+    if (d.act === 'form-cancel') {
+      closeForm();
+      render();
+      return focusOn('.mar-sch-add');
+    }
+    if (d.act === 'log') logOpen = !logOpen;
+    else if (d.act === 'pause')
+      send({ type: 'schedule', op: 'pause', paused: !(state()?.paused ?? false) });
+    else {
+      const s = itemOf(b.closest<HTMLElement>('[data-id]')?.dataset.id ?? '');
+      if (!s) return;
+      if (d.act === 'edit') return openForm(s);
+      if (d.act === 'run' || d.act === 'del' || (d.act === 'switch' && !s.enabled)) {
+        openAsk(s, d.act === 'switch' ? 'on' : d.act);
+        // on "Vazgeç": a second press of the same key gives nothing away
+        focusAfter = '[data-act="no"]';
+      } else if (d.act === 'switch' || d.act === 'ok')
+        send({ type: 'schedule', op: 'switch', id: s.id, on: false });
+      else if (d.act === 'no' && ask) {
+        focusAfter = `[data-k="${ask.kind === 'on' ? 'switch' : ask.kind}:${s.id}"]`;
+        ask = null;
+      } else if (d.act === 'yes' && ask) {
+        // neither the second click of a double click nor a press before it can have been read
+        if (e.detail > 1 || e.timeStamp - ask.at < INBOX.armMs) return;
+        confirm(s, ask.kind);
+      } else return;
+    }
+    render();
+  };
+  /** A held key must not walk through a question. */
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ') && (e.target as Element).closest('button'))
+      e.preventDefault();
+  };
+  el.addEventListener('click', onClick);
+  el.addEventListener('keydown', onKey);
+
+  return {
+    el,
+    render,
+    show(arg) {
+      const [what, n] = arg.split(',');
+      const s = store.schedules?.items[Number(n ?? 1) - 1];
+      if (store.mode === 'mock') sample = what === 'off' || what === 'empty' ? what : '';
+      if (what === 'new' && store.schedules?.enabled) openForm();
+      else if (s && (what === 'on' || what === 'run' || what === 'del')) openAsk(s, what);
+    },
+    dispose() {
+      el.removeEventListener('click', onClick);
+      el.removeEventListener('keydown', onKey);
+      el.remove();
+    },
+  };
+}

@@ -1,4 +1,5 @@
 import { ADMIN, FLEET_TERM } from '../content/fleet.ts';
+import { SCHEDULE } from '../content/schedule.ts';
 import { TERMINAL_VIEW, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import { isLive, type FleetProject, type FleetSession } from '../fleet/protocol.ts';
@@ -11,7 +12,7 @@ import {
   syncKeyed,
   terminalMark,
 } from '../fleet/rows.ts';
-import { isTerminal, stateGlyph, whoOf, workState } from '../fleet/state.ts';
+import { byItself, isTerminal, stateGlyph, whoOf, workState } from '../fleet/state.ts';
 import {
   DEFAULT_FILTERS,
   filterSessions,
@@ -139,7 +140,7 @@ export function createSessionsTab(
       ran === null
         ? ''
         : `<span class="mar-atag mar-asrow-long" title="${esc(ST.longHint(formatDuration(ran)))}">${esc(ST.long)}</span>`;
-    return `<span class="mar-asrow-l1"><i class="mar-fdot" data-s="${s.status}" style="color:${g.color}" title="${WORK_STATE.label[w]}">${g.svg}</i><i class="mar-asrow-disc"></i>${depth ? `<span class="mar-asrow-kid">${esc(SS.childMark.repeat(Math.min(depth, 3)))}</span>` : ''}<span class="mar-asrow-agent">${term ? `${terminalMark(11)} ` : ''}${esc(whoOf(s))}</span><b class="mar-asrow-title">${esc(s.title)}</b>${long}<span class="mar-asrow-time">${esc(relTime(s.startedAt, now, tz))}</span></span><span class="mar-asrow-l2">${s.project ? `<span class="mar-atag mar-asrow-proj">${esc(projectName(s.project))}</span>` : ''}${req && req !== s.title ? `<span class="mar-asrow-req">${esc(req)}</span>` : ''}<span class="mar-asrow-nums">${esc(nums)}</span>${s.lastLine ? `<span class="mar-asrow-last">${esc(term ? TERMINAL_VIEW.lastTool(s.lastLine) : resultBar(s.lastLine))}</span>` : ''}</span>`;
+    return `<span class="mar-asrow-l1"><i class="mar-fdot" data-s="${s.status}" style="color:${g.color}" title="${WORK_STATE.label[w]}">${g.svg}</i><i class="mar-asrow-disc"></i>${depth ? `<span class="mar-asrow-kid">${esc(SS.childMark.repeat(Math.min(depth, 3)))}</span>` : ''}<span class="mar-asrow-agent">${term ? `${terminalMark(11)} ` : ''}${esc(whoOf(s))}</span><b class="mar-asrow-title">${esc(s.title)}</b>${long}<span class="mar-asrow-time">${esc(relTime(s.startedAt, now, tz))}</span></span><span class="mar-asrow-l2">${byItself(s) ? `<span class="mar-atag mar-sch-tag" title="${esc(SCHEDULE.tagHint)}">${esc(SCHEDULE.tag)}</span>` : ''}${s.project ? `<span class="mar-atag mar-asrow-proj">${esc(projectName(s.project))}</span>` : ''}${req && req !== s.title ? `<span class="mar-asrow-req">${esc(req)}</span>` : ''}<span class="mar-asrow-nums">${esc(nums)}</span>${s.lastLine ? `<span class="mar-asrow-last">${esc(term ? TERMINAL_VIEW.lastTool(s.lastLine) : resultBar(s.lastLine))}</span>` : ''}</span>`;
   };
   const syncBar = (list: SessionList): void => {
     for (const b of sessBar.querySelectorAll<HTMLElement>('[data-status]')) {

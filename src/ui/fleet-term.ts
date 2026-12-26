@@ -1,5 +1,6 @@
 import { FLEET_TERM as T } from '../content/fleet.ts';
 import { PORTRAIT } from '../content/fleet-portrait.ts';
+import { SCHEDULE } from '../content/schedule.ts';
 import { SESSION_VIEW as V, TERMINAL_VIEW as X, WORK_STATE as W } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
@@ -15,7 +16,7 @@ import {
   type ChainLinks,
   type NowView,
 } from '../fleet/session-view.ts';
-import { isTerminal, stateGlyph, workState } from '../fleet/state.ts';
+import { byItself, isTerminal, stateGlyph, workState } from '../fleet/state.ts';
 import type { ThemeId } from '../world/types.ts';
 import { putPortrait, sessionLook } from './bot-portrait.ts';
 import { put, setHtml } from './dom.ts';
@@ -143,7 +144,9 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
         ? `<button class="mar-ses-parent" type="button" data-k="parent" data-id="${esc(p.id)}" title="${esc(V.parentHint(p.title))}">↰ ${esc(term ? V.subParent : V.parent(THEMES[p.island].displayName))}</button>`
         : term
           ? V.origin.terminal
-          : V.origin.you,
+          : byItself(s)
+            ? SCHEDULE.origin
+            : V.origin.you,
     );
     return parts.join('<i>·</i>');
   };

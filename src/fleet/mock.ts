@@ -25,6 +25,7 @@ import {
   type FleetSession,
   type SessionStatus,
 } from './protocol.ts';
+import { createScheduleMock, SCHEDULE_MOCK_SESSIONS } from './schedule-mock.ts';
 
 const TOOLS = new Set(['Read', 'Edit', 'Write', 'Bash', 'Grep', 'Glob']);
 
@@ -430,6 +431,11 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
     state.set(s.id, h.length ? { ...s, lastSeq: h.length - 1 } : s);
   }
   for (const s of mockTerminal(o.now)) state.set(s.id, s);
+  // TASK-733: two of them were started by a mock schedule
+  for (const [id, schedule] of Object.entries(SCHEDULE_MOCK_SESSIONS)) {
+    const s = state.get(id);
+    if (s) state.set(id, { ...s, schedule: { id: schedule } });
+  }
   /** Allowed gate id → its child session id (the round waits for these). */
   const gateChild = new Map<string, string>();
   for (const g of chain.gates)
@@ -439,6 +445,8 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
     }
   /** Gates whose answer already went back to the parent (a finished round). */
   const reported = new Set<string>();
+  let at = o.now;
+  const schedules = createScheduleMock(o.now);
   emit({
     type: 'snapshot',
     bridge: {
@@ -451,8 +459,8 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
     requests: [...snap.requests, ...chain.requests, ...cast.requests],
     gates: [...gates.values()],
     projects: mockProjects(o.now),
+    schedules: schedules.state(),
   });
-  let at = o.now;
   const timers = new Set<ReturnType<typeof setTimeout>>();
   /** `fn` after `ms`; the mock clock moves to the scheduled time when it fires. */
   const later = (ms: number, fn: () => void): ReturnType<typeof setTimeout> => {
@@ -550,6 +558,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
     parentId?: string;
     requestId?: string;
     project?: string;
+    schedule?: FleetSession['schedule'];
   }): string => {
     const k = started++;
     const id = `mock-${c.island}-new${k}`;
@@ -567,6 +576,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
       costUsd: 0,
       ...(c.parentId ? { parentId: c.parentId } : {}),
       ...(c.project ? { project: c.project } : {}),
+      ...(c.schedule ? { schedule: c.schedule } : {}),
       requestId,
       cwd: `fleet/islands/${c.island}`,
       model: 'opus',
@@ -694,6 +704,19 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
             emit({ type: 'gate', gate: withChild });
           }
           settle(g.fromSessionId);
+          return true;
+        }
+        case 'schedule': {
+          const refused = schedules.command(cmd, at, (s) =>
+            spawn({
+              island: s.island,
+              prompt: s.prompt,
+              ...(s.project ? { project: s.project } : {}),
+              schedule: { id: s.id, manual: true },
+            }),
+          );
+          if (refused) emit({ type: 'error', message: refused, command: 'schedule' });
+          else emit({ type: 'schedules', schedules: schedules.state() });
           return true;
         }
       }

@@ -16,6 +16,7 @@ import {
   type FleetProject,
   type FleetRequest,
   type FleetSession,
+  type ScheduleState,
 } from './protocol.ts';
 
 export interface Refusal {
@@ -43,6 +44,8 @@ export interface FleetStore {
   readonly projects: ReadonlyMap<string, FleetProject>;
   /** The last snapshot's `bridge` (TASK-732); unset before it. */
   readonly bridge?: BridgeInfo;
+  /** Scheduled tasks (TASK-733); unset: an older bridge. */
+  readonly schedules?: ScheduleState;
   linesOf(sessionId: string): readonly FleetLine[];
   /** Called after every applied event and on connection changes; returns the unsubscribe. */
   subscribe(cb: () => void): () => void;
@@ -62,6 +65,7 @@ export interface FleetState {
   lines: Map<string, FleetLine[]>;
   ready: boolean;
   bridge?: BridgeInfo;
+  schedules?: ScheduleState;
 }
 
 export const emptyFleetState = (): FleetState => ({
@@ -110,7 +114,11 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
       st.projects.clear();
       for (const p of ev.projects ?? []) st.projects.set(p.id, p);
       st.bridge = ev.bridge;
+      st.schedules = ev.schedules;
       st.ready = true;
+      break;
+    case 'schedules':
+      st.schedules = ev.schedules;
       break;
     case 'session':
       st.sessions.set(ev.session.id, ev.session);
@@ -248,6 +256,9 @@ export function createFleetClient(o: FleetClientOptions): FleetStore {
     },
     get bridge() {
       return st.bridge;
+    },
+    get schedules() {
+      return st.schedules;
     },
     sessions: st.sessions,
     requests: st.requests,
