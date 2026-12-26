@@ -1,17 +1,18 @@
 import { FLEET_GATE as G, FLEET_TERM as T } from '../content/fleet.ts';
 import { INBOX as I } from '../content/inbox.ts';
-import { TERMINAL_VIEW, WORK_STATE } from '../content/session-view.ts';
+import { JOBS, TERMINAL_VIEW, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import { createApproveGuard } from '../fleet/approve.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import {
   answeredLines,
   idleTerminals,
+  inboxItems,
   nextItem,
   openItem,
   sinceText,
-  waitingItems,
   type InboxItem,
+  type RouteWait,
 } from '../fleet/inbox.ts';
 import {
   formatDuration,
@@ -50,6 +51,8 @@ export interface InboxOptions {
   accents: Readonly<Record<ThemeId, string>>;
   iconFor(theme: ThemeId): string;
   onSession(id: string): void;
+  /** A held route's card, in its conversation. */
+  onRoute(chat: string): void;
   /** The last item went away with the focus on it. */
   onFocusLost(): void;
   /** Something the user did needs a render now. */
@@ -100,11 +103,26 @@ export function createInbox(o: InboxOptions): Inbox {
     `<span class="mar-fgate-disc" style="background:${o.accents[t]}">${o.iconFor(t)}</span>`;
   const name = (t: ThemeId): string => esc(THEMES[t].displayName);
 
+  /** The island a held route would go on with. */
+  const nextIsland = ({ run }: RouteWait): ThemeId | undefined => {
+    const at = run.steps.findIndex((x) => x.state !== 'done');
+    return (run.route.steps[at] ?? run.route.steps.at(-1))?.island;
+  };
+  const why = ({ run }: RouteWait): string =>
+    run.status === 'paused' ? JOBS.routePaused(run.why ?? '') : JOBS.routeCut;
+  const routeHead = (it: RouteWait): string => {
+    const t = nextIsland(it);
+    return `${t ? `${disc(t)}<b>${name(t)}</b>` : ''}<span class="mar-inb-kind">${I.route.kind}</span>`;
+  };
   const headHtml = (it: InboxItem): string =>
-    it.kind === 'gate'
-      ? `${disc(it.gate.fromIsland)}<b>${name(it.gate.fromIsland)}</b><i class="mar-fgate-arrow">${G.arrow}</i>${disc(it.gate.toIsland)}<b>${name(it.gate.toIsland)}</b>`
-      : `${terminalMark(20)}<b>${esc(whoOf(it.session))}</b><span class="mar-inb-kind">${TERMINAL_VIEW.name}</span>`;
+    it.kind === 'route'
+      ? routeHead(it)
+      : it.kind === 'gate'
+        ? `${disc(it.gate.fromIsland)}<b>${name(it.gate.fromIsland)}</b><i class="mar-fgate-arrow">${G.arrow}</i>${disc(it.gate.toIsland)}<b>${name(it.gate.toIsland)}</b>`
+        : `${terminalMark(20)}<b>${esc(whoOf(it.session))}</b><span class="mar-inb-kind">${TERMINAL_VIEW.name}</span>`;
   const workHtml = (it: InboxItem, now: number): string => {
+    if (it.kind === 'route')
+      return `<div class="mar-inb-work"><b>${esc(it.run.route.title)}</b></div>`;
     const s = it.session;
     const title =
       it.kind === 'gate' ? (s?.title ?? requestTitle(store, it.gate.requestId)) : it.session.title;
@@ -123,6 +141,8 @@ export function createInbox(o: InboxOptions): Inbox {
   };
   /** What is asked, then what an answer does. */
   const askHtml = (it: InboxItem): string => {
+    if (it.kind === 'route')
+      return `<p class="mar-inb-what">${esc(why(it))}</p><p class="mar-inb-note">${I.route.elsewhere}</p>`;
     if (it.kind === 'ask')
       return `<p class="mar-inb-what">${esc(it.what)}</p><p class="mar-inb-note">${I.ask.elsewhere}</p>`;
     const g = it.gate;
@@ -134,6 +154,8 @@ export function createInbox(o: InboxOptions): Inbox {
       items.length > 1
         ? `<button class="mar-inb-next" type="button" data-k="next" data-next>${I.next}</button>`
         : '';
+    if (it.kind === 'route')
+      return `<button type="button" data-k="route" data-chat="${esc(it.run.chat)}">${JOBS.act.route}</button>${next}`;
     if (it.kind === 'ask')
       return `<button type="button" data-k="open" data-sid="${esc(it.session.id)}">${I.ask.open}</button>${next}`;
     const id = esc(it.gate.id);
@@ -166,7 +188,7 @@ export function createInbox(o: InboxOptions): Inbox {
         notes.set(id, I.refused(store.refusals.get('gate')?.message ?? ''));
       }
     }
-    items = waitingItems(store);
+    items = inboxItems(store);
     const ids = items.map((i) => i.id);
     const had = el.contains(document.activeElement);
     const was = open;
@@ -184,7 +206,10 @@ export function createInbox(o: InboxOptions): Inbox {
       n.li.className = on ? 'mar-inb-on' : '';
       n.head.setAttribute('aria-expanded', String(on));
       setHtml(n.head.children[0] as HTMLElement, headHtml(it));
-      put(n.head.children[1] as HTMLElement, it.kind === 'gate' ? it.gate.prompt : it.what);
+      put(
+        n.head.children[1] as HTMLElement,
+        it.kind === 'gate' ? it.gate.prompt : it.kind === 'ask' ? it.what : it.run.route.title,
+      );
       put(n.since, on ? sinceText(it.since, now) : formatDuration(now - it.since));
       n.body.hidden = !on;
       if (!on) continue;
@@ -279,8 +304,9 @@ export function createInbox(o: InboxOptions): Inbox {
   const onClick = (e: MouseEvent): void => {
     const b = (e.target as Element).closest<HTMLButtonElement>('button');
     if (!b) return;
-    const { item, sid, more, gate, next, idle } = b.dataset;
+    const { item, sid, more, gate, next, idle, chat } = b.dataset;
     if (gate) return answer(b, e);
+    if (chat) return e.detail > 1 ? undefined : o.onRoute(chat);
     if (sid) return store.sessions.has(sid) ? o.onSession(sid) : undefined;
     if (more) {
       if (!full.delete(more)) full.add(more);

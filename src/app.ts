@@ -67,7 +67,7 @@ import { staticEditBinding } from './ui/edit-panel.ts';
 import { EDIT_PANEL } from './content/edit-ui.ts';
 import { createFleetClient, fleetModeOf } from './fleet/client.ts';
 import { FLEET_PORT, FLEET_WS_PATH, type RouteRun } from './fleet/protocol.ts';
-import { waitingItems } from './fleet/inbox.ts';
+import { inboxItems, waitingJobs } from './fleet/inbox.ts';
 import { ChunkError, lazyModule } from './core/lazy.ts';
 import { showNotice } from './ui/notice.ts';
 import { LAZY_UI } from './content/ui.ts';
@@ -1063,7 +1063,7 @@ export async function boot(): Promise<void> {
           if (params.freeze) throw e; // never shoot a frame that lacks its panel
           console.warn('[marisland]', e);
           showNotice(root, LAZY_UI.panelFailed);
-          const count = (): void => h.setState({ waiting: waitingItems(fleet).length });
+          const count = (): void => h.setState({ waiting: waitingJobs(inboxItems(fleet)) });
           h.setState({ admin: 'closed' });
           offWaiting ??= fleet.subscribe(count);
           count();

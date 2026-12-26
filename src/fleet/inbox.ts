@@ -10,7 +10,7 @@ type Store = {
   readonly gates: ReadonlyMap<string, FleetGate>;
 };
 
-export type InboxItem = {
+export type WaitItem = {
   /** `g:<gate id>` or `t:<session id>`. */
   id: string;
   /** Waiting since (ms). */
@@ -21,12 +21,25 @@ export type InboxItem = {
   | { kind: 'ask'; session: FleetSession; what: string }
 );
 
+/** A route that stands between two steps (`r:<run id>`): answered on its card, in its chat. */
+export type RouteWait = { id: string; since: number; kind: 'route'; run: RouteRun };
+export type InboxItem = WaitItem | RouteWait;
+
+/** The request a waiting thing belongs to: its job. */
+export const jobOf = (it: InboxItem): string =>
+  it.kind === 'gate' ? it.gate.requestId : it.kind === 'ask' ? it.session.requestId : it.run.id;
+
+/** "N iş seni bekliyor" and the board count jobs, not rows. */
+export const waitingJobs = (items: readonly InboxItem[]): number => new Set(items.map(jobOf)).size;
+
+const bySince = (a: InboxItem, b: InboxItem): number => a.since - b.since || (a.id < b.id ? -1 : 1);
+
 /**
  * Everything the work cannot go on without, oldest first. A terminal session counts only while it
  * asks something; one whose turn merely ended is in `idleTerminals`.
  */
-export function waitingItems(store: Store): InboxItem[] {
-  const out: InboxItem[] = pendingGates(store).map((gate) => ({
+export function waitingItems(store: Store): WaitItem[] {
+  const out: WaitItem[] = pendingGates(store).map((gate) => ({
     id: `g:${gate.id}`,
     kind: 'gate',
     gate,
@@ -38,13 +51,13 @@ export function waitingItems(store: Store): InboxItem[] {
     if (what !== null)
       out.push({ id: `t:${s.id}`, kind: 'ask', session: s, what, since: s.updatedAt });
   }
-  return out.sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1));
+  return out.sort(bySince);
 }
 
 /**
  * Routes that stand between two steps until the user continues them (TASK-745): `paused` or
  * `interrupted`, with no session of theirs live. `RouteRun.id` is the request id of their sessions.
- * They are answered in their conversation, so the inbox has no card for them and does not count them.
+ * They are answered in their conversation: the inbox only points there (`inboxItems`).
  */
 export function heldRoutes(store: {
   readonly sessions: ReadonlyMap<string, FleetSession>;
@@ -58,6 +71,22 @@ export function heldRoutes(store: {
   return held.filter((r) => !live.has(r.id));
 }
 
+/**
+ * What the inbox lists: `waitingItems`, and each held route whose job has a card on the board and
+ * waits for nothing else.
+ */
+export function inboxItems(store: Store & Parameters<typeof heldRoutes>[0]): InboxItem[] {
+  const items: InboxItem[] = waitingItems(store);
+  const held = heldRoutes(store);
+  if (!held.length) return items;
+  const listed = new Set(items.map(jobOf));
+  const jobs = new Set([...store.sessions.values()].map((s) => s.requestId));
+  for (const run of held)
+    if (jobs.has(run.id) && !listed.has(run.id))
+      items.push({ id: `r:${run.id}`, kind: 'route', run, since: run.updatedAt });
+  return items.sort(bySince);
+}
+
 /** Terminal sessions whose turn ended, the latest first. */
 export const idleTerminals = (store: Store): FleetSession[] =>
   [...store.sessions.values()]
@@ -65,7 +94,7 @@ export const idleTerminals = (store: Store): FleetSession[] =>
     .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1));
 
 /** Session id → waiting since (its oldest item): the rows pinned to the top of the lists. */
-export function waitingSessions(items: readonly InboxItem[]): Map<string, number> {
+export function waitingSessions(items: readonly WaitItem[]): Map<string, number> {
   const out = new Map<string, number>();
   for (const it of items) {
     const id = it.kind === 'gate' ? it.gate.fromSessionId : it.session.id;
@@ -77,8 +106,13 @@ export function waitingSessions(items: readonly InboxItem[]): Map<string, number
 /** "2 devir onayı · 1 terminal sorusu". */
 export function waitingSummary(items: readonly InboxItem[]): string {
   const gates = items.filter((i) => i.kind === 'gate').length;
-  const asks = items.length - gates;
-  return [...(gates ? [INBOX.gates(gates)] : []), ...(asks ? [INBOX.asks(asks)] : [])].join(' · ');
+  const asks = items.filter((i) => i.kind === 'ask').length;
+  const routes = items.length - gates - asks;
+  return [
+    ...(gates ? [INBOX.gates(gates)] : []),
+    ...(asks ? [INBOX.asks(asks)] : []),
+    ...(routes ? [INBOX.routes(routes)] : []),
+  ].join(' · ');
 }
 
 export const sinceText = (since: number, now: number): string =>

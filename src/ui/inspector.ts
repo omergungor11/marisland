@@ -6,7 +6,7 @@ import type { FleetStore } from '../fleet/client.ts';
 import type { Drafts } from '../fleet/composer.ts';
 import type { KbApi } from '../fleet/kb.ts';
 import { isLive } from '../fleet/protocol.ts';
-import { waitingItems, waitingSummary, type InboxItem } from '../fleet/inbox.ts';
+import { inboxItems, waitingJobs, waitingSummary, type InboxItem } from '../fleet/inbox.ts';
 import { formatDuration } from '../fleet/rows.ts';
 import type { ThemeId } from '../world/types.ts';
 import { createBoard } from './board.ts';
@@ -146,6 +146,10 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     ...shared,
     onFocusLost: () => takeFocus(),
     onSession: (id) => go({ kind: 'session', id }, 'push'),
+    onRoute: (chat) => {
+      board.show(`sohbet:${chat}`);
+      go({ kind: 'board' }, 'push');
+    },
   });
   const list = createFleetList({
     ...shared,
@@ -238,7 +242,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
         ? ''
         : box
           ? items.length
-            ? INBOX.sub(items.length, formatDuration(now - items[0].since))
+            ? INBOX.sub(waitingJobs(items), formatDuration(now - items[0].since))
             : INBOX.subEmpty
           : `${t ? o.islandName(t) : P.fleetIslands(Object.keys(THEMES).length)} · ${P.liveCount(live)}`,
     );
@@ -403,9 +407,9 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     },
     render(now) {
       if (!view) return;
-      const items = waitingItems(store);
+      const items = inboxItems(store);
       waitBtn.hidden = items.length === 0 || view.kind === 'inbox';
-      put(waitText, C.waiting(items.length));
+      put(waitText, C.waiting(waitingJobs(items)));
       waitBtn.title = waitingSummary(items);
       renderNav(view, items, now);
       if (view.kind === 'board') return board.refresh();
