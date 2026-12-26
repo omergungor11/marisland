@@ -215,3 +215,4 @@ The general agent can write a short summary each morning. It is off until the us
 - A `stop` that lands after the process has gone and before its result is settled can leave the session "running".
 - The İşler tab has no DOM tests; the two-press "Durdur" was checked by hand in a browser.
 - `recipes.json` that cannot be read looks like an empty list in the panel; the reason shows only when something is saved.
+- Terminal strip: raw `##` marks, no copying of long ranges, "Durdur" of the session view still stops at one press while the strip and the board ask twice.

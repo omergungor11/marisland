@@ -705,9 +705,9 @@ Plan `mar-plans/PHASE7.md`, briefs `phases/phase-7.md`, decision D-221.
 | TASK-743 | Chat screen and route card | general-purpose | M | DONE | TASK-739 |
 | TASK-744 | İşler: jobs, live board, results first | general-purpose | L | DONE | – |
 | TASK-745 | Actions from the list: reply, stop, retry, pin, archive | general-purpose | M | DONE | TASK-744 |
-| TASK-746 | Terminal in the dock strip | general-purpose | M | IN_PROGRESS | TASK-744 |
+| TASK-746 | Terminal in the dock strip | general-purpose | M | DONE | TASK-744 |
 | TASK-747 | Learning: job history, approved facts | general-purpose | M | DONE | TASK-738, TASK-741 |
 | TASK-748 | Security review and panel QA (with TASK-724) | opus + qa | M | PENDING | all above |
 | TASK-749 | Route on the map (courier ships) | life | S | IN_PROGRESS | TASK-741 |
 | TASK-750 | Recipes: save a route, run it again | general-purpose | S | DONE | TASK-741 |
-| TASK-751 | Morning summary by the general agent (scheduled, off by default) | engine | S | PENDING | TASK-739 |
+| TASK-751 | Morning summary by the general agent (scheduled, off by default) | engine | S | IN_PROGRESS | TASK-739 |

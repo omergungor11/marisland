@@ -128,6 +128,7 @@ export const JOBS = {
   /** TASK-745: the actions of a job (`fleet/job-actions.ts`). */
   act: {
     route: 'Rotaya git',
+    term: 'Terminalde aç',
     reply: 'Yanıtla',
     stop: 'Durdur',
     /** The second press: a card can move under the pointer. */

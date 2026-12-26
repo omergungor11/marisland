@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { jobActions, replyTarget, retryTarget, stopTargets, type JobAct } from './job-actions.ts';
+import {
+  jobActions,
+  replyTarget,
+  retryTarget,
+  stopTargets,
+  termTarget,
+  type JobAct,
+} from './job-actions.ts';
 import { createMarkStore, parseMarks, pruneMarks, setMark, NO_MARKS } from './job-marks.ts';
 import { boardOf, buildJobs, DEFAULT_FILTERS, jobLine, type Job } from './jobs.ts';
 import type { FleetGate, FleetSession, RouteRun } from './protocol.ts';
@@ -82,6 +89,16 @@ describe('what a job offers (TASK-745)', () => {
     const j = job([mk('a', { status: 'waiting' })], [gate('a')]);
     expect(act(j)).toEqual(offers('decide', ['stop', 'pin']));
     expect(stopTargets(j)).toEqual(['a']);
+  });
+
+  it('offers the terminal only while the strip is on screen, for the session at work', () => {
+    const j = job([
+      mk('a', { status: 'done' }),
+      mk('b', { status: 'running', parentId: 'a', requestId: 'r' }),
+    ]);
+    expect(act(j).menu).not.toContain('term');
+    expect(act(j, { term: true }).menu).toContain('term');
+    expect(termTarget(j)?.id).toBe('b');
   });
 
   it('stops a parent before its children, and replies to the latest at the top', () => {

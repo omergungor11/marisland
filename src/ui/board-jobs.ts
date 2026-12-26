@@ -9,6 +9,7 @@ import {
   replyTarget,
   retryTarget,
   stopTargets,
+  termTarget,
   type JobAct,
   type JobActions,
 } from '../fleet/job-actions.ts';
@@ -240,6 +241,7 @@ export function createJobsTab(
       connected: store.connected,
       pinned: marked.pins.includes(job.id),
       archived: marked.archive.includes(job.id),
+      term: o.hasTerminal(),
     });
   const build = (): { jobs: Job[]; board: Board; now: number; tz: number } => {
     const now = o.now();
@@ -531,7 +533,11 @@ export function createJobsTab(
     const head = `<div class="mar-jstep-head">${chip(step)}${s ? `<b>${esc(whoOf(s))}</b>` : ''}<span aria-hidden="true">${esc(stateWord(step))}</span>${facts ? `<span>${esc(facts)}</span>` : ''}</div>`;
     const title = s ? `<p class="mar-jstep-title">${esc(tidyPaths(s.title))}</p>` : '';
     const open = s
-      ? `<button class="mar-asf" type="button" data-sid="${esc(s.id)}" data-k="open:${esc(s.id)}" aria-label="${esc(`${J.openSession}: ${s.title}`)}">${esc(J.openSession)}</button>`
+      ? `<div class="mar-jstep-acts"><button class="mar-asf" type="button" data-sid="${esc(s.id)}" data-k="open:${esc(s.id)}" aria-label="${esc(`${J.openSession}: ${s.title}`)}">${esc(J.openSession)}</button>${
+          o.hasTerminal()
+            ? `<button class="mar-asf" type="button" data-term="${esc(s.id)}" data-k="term:${esc(s.id)}" aria-label="${esc(`${J.act.term}: ${s.title}`)}">${esc(J.act.term)}</button>`
+            : ''
+        }</div>`
       : '';
     return `${head}${title}${stepBody(step)}${open}`;
   };
@@ -850,6 +856,12 @@ export function createJobsTab(
       const it = job.waits[0];
       return it?.kind === 'ask' ? o.openSession(it.session.id) : undefined;
     }
+    if (act === 'term') {
+      const s = termTarget(job);
+      render();
+      if (s) o.openTerminal(s.id);
+      return;
+    }
     if (act === 'retry') {
       openRedo(job);
       render();
@@ -884,7 +896,7 @@ export function createJobsTab(
     if (!b) return;
     const d = b.dataset;
     // the second click of a double click lands on whatever the first one brought up
-    if (e.detail > 1 && (d.gate || d.sid || d.job || d.do || d.chat || d.more)) return;
+    if (e.detail > 1 && (d.gate || d.sid || d.job || d.do || d.chat || d.more || d.term)) return;
     if (b.getAttribute('aria-disabled') === 'true') return;
     if (d.more) {
       if (menuId === d.more) return closeMenu();
@@ -908,6 +920,7 @@ export function createJobsTab(
     if (d.act === 'redo-cancel') return closeRedo();
     if (d.gate) return o.openGate(d.gate);
     if (d.sid) return o.openSession(d.sid);
+    if (d.term) return o.openTerminal(d.term);
     if (d.job) return showJob(d.job);
     if (d.page) {
       (columns.get(d.page as JobColumn) as Column).pages++;

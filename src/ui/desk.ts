@@ -2,9 +2,13 @@ import { DESK } from '../content/desk.ts';
 import { ADMIN, FLEET_CARD } from '../content/fleet.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import type { KbApi } from '../fleet/kb.ts';
+import { createDrafts } from '../fleet/composer.ts';
 import { waitingItems } from '../fleet/inbox.ts';
+import { gatedSessions, parseDockMark, termSession, type DockFace } from '../fleet/term.ts';
 import type { ThemeId } from '../world/types.ts';
+import { DOCK_TERM } from '../content/dock-term.ts';
 import { coveredBoxes, deskLayout, type Box, type DeskLayout } from './desk-layout.ts';
+import { createDockTerm } from './dock-term.ts';
 import { createInspector, type Inspector } from './inspector.ts';
 import { createTimelineDock } from './timeline-dock.ts';
 
@@ -36,6 +40,8 @@ export interface Desk {
   update(now: number, visible: boolean): void;
   /** Render both cards now. */
   flush(): void;
+  /** TASK-746: this session in the strip's terminal; false when there is no strip. */
+  openTerminal(sessionId: string): boolean;
   dispose(): void;
 }
 
@@ -78,9 +84,64 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     islandName: o.islandName,
     tzMin,
   };
+  // TASK-746: the strip's face and the last session opened, remembered in this browser
+  const markKey = `${DOCK_TERM.key}${store.mode}`;
+  const box = ((): Storage | null => {
+    try {
+      return o.capture ? null : window.localStorage;
+    } catch {
+      return null;
+    }
+  })();
+  const readMark = (): string | null => {
+    try {
+      return box?.getItem(markKey) ?? null;
+    } catch {
+      return null;
+    }
+  };
+  const mark = parseDockMark(readMark());
+  const saveMark = (): void => {
+    try {
+      box?.setItem(markKey, JSON.stringify(mark));
+    } catch {
+      // full or refused: the choice lasts as long as the page
+    }
+  };
+  /** The inspector's session as last seen. */
+  let seen = '';
+  /** A session opened elsewhere that the terminal has not taken yet. */
+  let follow = '';
+
+  const drafts = createDrafts();
+  // before the inspector: its Esc runs first
+  const term = createDockTerm({
+    store,
+    drafts,
+    accents: o.accents,
+    tzMin,
+    now: o.now,
+    onPick(id) {
+      mark.session = id;
+      follow = '';
+      saveMark();
+      flush();
+    },
+    onPanel(id, byKey) {
+      const s = store.sessions.get(id);
+      inspector.open({ kind: 'session', id }, byKey);
+      if (s) o.onFly(s.island);
+    },
+    onGate: (id) => inspector.openGate(id),
+    onRoute: (chat) => inspector.showBoard(`sohbet:${chat}`),
+    onChange: () => flush(),
+  });
   const inspector = createInspector(root, {
     ...shared,
     kb: o.kb,
+    drafts,
+    hasDock: () => layout.dock !== null,
+    onTerminal: (id) => void openTerminal(id),
     now: o.now,
     capture: o.capture,
     onFly: o.onFly,
@@ -111,7 +172,34 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
       o.onFly(t);
     },
     onRange: () => flush(),
+    term,
+    onFace(face) {
+      setFace(face);
+      flush();
+    },
   });
+  function setFace(face: DockFace): void {
+    if (mark.face !== face) {
+      mark.face = face;
+      saveMark();
+    }
+    dock.setFace(face);
+  }
+  function openTerminal(id: string): boolean {
+    if (!store.sessions.has(id)) return false;
+    mark.session = id;
+    follow = '';
+    saveMark();
+    term.show(id);
+    setFace('terminal');
+    // a wide board may have taken the strip's place
+    relayout();
+    flush();
+    if (!layout.dock) return false;
+    if (!o.capture) term.focus();
+    return true;
+  }
+  dock.setFace(mark.face);
   // Tab order: the dock comes first, then the card it opens
   root.insertBefore(dock.el, inspector.el);
 
@@ -150,9 +238,29 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     }
     dock.setSelected(inspector.sessionId);
     dock.render(last);
+    syncTerm();
     inspector.render(last);
     state();
     rendering = false;
+  }
+
+  /** The terminal shows the last session opened; hidden, it asks for nothing. */
+  function syncTerm(): void {
+    const id = inspector.sessionId;
+    if (id !== seen) {
+      seen = id;
+      if (id) {
+        follow = mark.session = id;
+        saveMark();
+      }
+    }
+    if (mark.face !== 'terminal' || !layout.dock || !store.ready) return term.hide();
+    if (follow && !term.busy()) {
+      term.show(follow);
+      follow = '';
+    }
+    if (!term.sessionId) term.show(termSession(store.sessions, mark.session, gatedSessions(store)));
+    term.render(last);
   }
 
   const unsub = store.subscribe(() => {
@@ -189,9 +297,11 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
       if (dirty ? o.capture || age >= DESK.renderMs : age >= DESK.growMs) flush();
     },
     flush,
+    openTerminal,
     dispose() {
       unsub();
       window.removeEventListener('resize', onResize);
+      term.dispose();
       dock.dispose();
       inspector.dispose();
     },

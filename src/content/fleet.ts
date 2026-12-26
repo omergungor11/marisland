@@ -223,6 +223,8 @@ export const FLEET_MOCK = {
   } satisfies Record<ThemeId, string>,
   /** Line feed interval (s). */
   feedEveryS: [2, 4] as const,
+  /** TASK-746: one running session with a history this long, to measure the views with. */
+  long: { id: 'mock-devops-0', lines: 6000 },
   /** Status weights of the non-first sessions (the first of each island runs). */
   statusWeights: [
     ['running', 3],

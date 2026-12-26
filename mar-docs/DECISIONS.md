@@ -2,6 +2,17 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-232: The strip shows the timeline or one session as a terminal (TASK-746) — 2026-12-26
+
+**Decision.** A switch in the dock strip's head: "Zaman çizelgesi" / "Terminal". The strip keeps its place, so the map and the İşler board stay visible beside it. The face and the last session
+are remembered in this browser. It is not a shell: a panel session gets a prompt line with the session view's drafts and guards, a terminal session and a step of an open route say why there
+is none.
+
+It is drawn from the session view's own reducer (`logBlocks`); follow logic, missing lines and drafts are shared, not copied. Rows have one height, so only those near the view are in the DOM:
+23 of 2036 rows with the long mock session, 0.5 ms per arriving line, and the map keeps its frame rate. Text loses escape, control and direction characters before it is shown.
+
+**Cost.** Rows far from the view cannot be selected; Markdown is shown as written; under about 714 px of height a wide board takes the strip's place.
+
 ## D-231: A recipe is a proposal, not a permission (TASK-750) — 2026-12-26
 
 **Decision.** `recipes.json` keeps what a finished route asked for (title, brand, project, steps) and never what it was allowed: no key, cap, cost or estimate. "Koş" opens a new
