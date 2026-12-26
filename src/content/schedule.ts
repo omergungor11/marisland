@@ -111,7 +111,7 @@ export const SCHEDULE = {
     prompt: 'Ne yapılsın?',
     promptHint: 'Örnek: Dünden beri değişen dosyaları gözden geçir, sorunları raporla.',
     time: 'Saat',
-    timeHint: '09:00',
+    timeHint: 'örn. 09:00',
     days: 'Günler',
     save: 'Kaydet',
     savedOff: 'Kaydedilen görev kapalı durur; açmadan önce sorulur.',

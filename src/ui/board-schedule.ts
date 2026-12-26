@@ -236,18 +236,21 @@ export function createScheduleView(
     asking = null;
     morningAsk.innerHTML = '';
   };
-  /** The one press that approves a run a day. */
-  const approveMorning = (e: MouseEvent): void => {
-    if (!asking || e.detail > 1 || e.timeStamp - asking.at < INBOX.armMs) return;
+  /** The time in the question; one that is no time is said so, under it. */
+  const morningTime = (): string | null => {
     const time = parseTime(
       morningAsk.querySelector<HTMLInputElement>('[data-f="m-time"]')?.value ?? '',
     );
-    if (!time) {
-      const err = morningAsk.querySelector<HTMLElement>('.mar-aerr')!;
-      put(err, S.errors.time);
-      err.hidden = false;
-      return focusOn('[data-f="m-time"]');
-    }
+    const err = morningAsk.querySelector<HTMLElement>('.mar-aerr')!;
+    put(err, time ? '' : S.errors.time);
+    err.hidden = !!time;
+    return time;
+  };
+  /** The one press that approves a run a day. */
+  const approveMorning = (e: MouseEvent): void => {
+    if (!asking || e.detail > 1 || e.timeStamp - asking.at < INBOX.armMs) return;
+    const time = morningTime();
+    if (!time) return focusOn('[data-f="m-time"]');
     const { cap } = asking;
     closeMorning();
     send({ type: 'schedule', op: 'morning', on: true, time, capUsd: cap });
@@ -521,6 +524,12 @@ export function createScheduleView(
   };
   /** A held key must not walk through a question. */
   const onKey = (e: KeyboardEvent): void => {
+    // Enter in the time field only checks it: the daily run stays a press on "Evet, …"
+    if (e.key === 'Enter' && !e.isComposing && (e.target as HTMLElement).dataset.f === 'm-time') {
+      e.preventDefault();
+      morningTime();
+      return;
+    }
     if (e.repeat && (e.key === 'Enter' || e.key === ' ') && (e.target as Element).closest('button'))
       e.preventDefault();
   };
