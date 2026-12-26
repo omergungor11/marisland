@@ -5,7 +5,14 @@
  * Three routes are approved already (TASK-743): one finished, one paused, one running. Their ids are
  * requests of the mock fleet, so "İşler'de aç" has a job to show.
  */
-import { CHAT, ROUTE_RESEARCH, ROUTE_WHY } from '../content/chat.ts';
+import {
+  CHAT,
+  RECIPE,
+  RECIPE_TURN,
+  RECIPE_WHY,
+  ROUTE_RESEARCH,
+  ROUTE_WHY,
+} from '../content/chat.ts';
 import {
   draftTitle,
   type ChatCommand,
@@ -14,6 +21,7 @@ import {
   type ChatTurn,
   type FleetChat,
   type FleetEvent,
+  type FleetRecipe,
   type ChatRoute,
   type RouteRun,
 } from './protocol.ts';
@@ -422,6 +430,31 @@ const approvedRuns = (now: number): RouteRun[] =>
     })
     .sort((a, b) => b.at - a.at);
 
+/* ---------------------------------------------------------------- recipes (TASK-750) */
+
+type MockRecipe = FleetRecipe & Pick<ChatRoute, 'title' | 'project' | 'steps'>;
+
+/** One kept from the finished run, one without a brand, one whose brand is gone. */
+const recipeSamples = (now: number): MockRecipe[] =>
+  (
+    [
+      ['r-yol', 'Şubeye yol tarifi', 'ornek-kahve', 'req-coding-cast1', ['coding', 'qa'], 180],
+      ['r-duyuru', 'Açılış duyurusu', undefined, 'req-eski-1', ['marketing', 'qa'], 2900],
+      ['r-menu', 'Mevsim menüsü', 'deneme-firin', 'req-eski-2', ['design', 'marketing'], 9000],
+    ] as const
+  ).map(([rid, name, brand, from, islands, agoMin]) => ({
+    id: rid,
+    name,
+    title: name,
+    ...(brand !== undefined ? { brand } : {}),
+    ...(rid === 'r-yol' ? { project: 'kahve-sitesi' } : {}),
+    from,
+    createdAt: now - agoMin * MIN,
+    islands: [...islands],
+    steps: islands.map((island) => ({ island, task: `${name}: bu adımın işi.`, gives: 'Çıktı.' })),
+    ...(rid === 'r-menu' ? { why: RECIPE_WHY.brand } : {}),
+  }));
+
 const STEP_MS = 3000;
 
 const ANSWER = { reply: 'Bu örnek bir cevap: mock modunda hiçbir agent çalışmaz.', costUsd: 0.04 };
@@ -463,10 +496,14 @@ export function createChatMock(now: number, frozen: boolean): ChatMock {
     });
   }
   let runs = approvedRuns(now);
+  let recipes = recipeSamples(now);
+  const listed = (): FleetRecipe[] =>
+    recipes.map(({ title: _t, project: _p, steps: _s, ...r }) => r);
   const state = (): ChatState => ({
     enabled: true,
     chats: [...chats.values()].map((c) => c.chat).sort((a, b) => b.updatedAt - a.updatedAt),
     routes: runs,
+    recipes: listed(),
   });
   let n = 0;
 
@@ -583,6 +620,86 @@ export function createChatMock(now: number, frozen: boolean): ChatMock {
             endedAt: at,
             why: CHAT.stopped,
           });
+        }
+        if (c.op === 'recipe-save') {
+          const run = runs.find((r) => r.id === c.run);
+          const name = c.name.trim();
+          if (!run) throw new Error(RECIPE_WHY.run);
+          if (run.status !== 'done') throw new Error(RECIPE_WHY.notDone);
+          if (!name || name.length > RECIPE.name) throw new Error(RECIPE_WHY.name(RECIPE.name));
+          if (recipes.some((r) => r.from === run.id)) throw new Error(RECIPE_WHY.kept);
+          if (recipes.some((r) => r.name === name)) throw new Error(RECIPE_WHY.taken);
+          const { title, brand, project, research } = run.route;
+          const steps = run.route.steps.slice(research.state === 'added' ? 1 : 0);
+          recipes = [
+            {
+              id: `mock-recipe-${n++}`,
+              name,
+              title,
+              ...(brand !== undefined ? { brand } : {}),
+              ...(project !== undefined ? { project } : {}),
+              steps,
+              islands: steps.map((s) => s.island),
+              from: run.id,
+              createdAt: clock.now(),
+            },
+            ...recipes,
+          ];
+          return emit({ type: 'recipes', recipes: listed() } satisfies ChatEvent);
+        }
+        if (c.op === 'recipe-remove' || c.op === 'recipe-run') {
+          const r = recipes.find((x) => x.id === c.recipe);
+          if (!r) throw new Error(RECIPE_WHY.unknown);
+          if (c.op === 'recipe-remove') {
+            recipes = recipes.filter((x) => x !== r);
+            return emit({ type: 'recipes', recipes: listed() } satisfies ChatEvent);
+          }
+          if (r.why) throw new Error(r.why);
+          if (chats.has(c.id)) throw new Error(W.exists);
+          const at = clock.now();
+          const added = r.steps[0].island !== 'research';
+          const steps = added
+            ? [
+                {
+                  island: 'research' as const,
+                  task: ROUTE_RESEARCH.task(r.title, r.steps[0].gives),
+                  gives: ROUTE_RESEARCH.gives,
+                },
+                ...r.steps,
+              ]
+            : r.steps;
+          const turn: ChatTurn = {
+            id: `mock-turn-${n++}`,
+            prompt: RECIPE_TURN.prompt(r.name),
+            status: 'done',
+            at,
+            endedAt: at,
+            reply: RECIPE_TURN.reply,
+            route: {
+              title: r.title,
+              ...(r.brand !== undefined ? { brand: r.brand } : {}),
+              ...(r.project !== undefined ? { project: r.project } : {}),
+              steps,
+              research: { state: added ? 'added' : 'planned' },
+              estimate: { samples: 0 },
+              capUsd: steps.length * CHAT.limits.stepUsd,
+              key: mockKey(9),
+            },
+          };
+          chats.set(c.id, {
+            chat: {
+              id: c.id,
+              ...(r.brand !== undefined ? { brand: r.brand } : {}),
+              title: draftTitle(r.name),
+              createdAt: at,
+              updatedAt: at,
+              turns: 0,
+              status: 'done',
+              costUsd: 0,
+            },
+            turns: [],
+          });
+          return put(c.id, turn);
         }
         const x = chats.get(c.id);
         if (!x) throw new Error(W.unknown);

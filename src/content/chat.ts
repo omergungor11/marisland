@@ -106,6 +106,33 @@ export const CHAT = {
   },
 } as const;
 
+/** TASK-750: kept routes, and characters of the name the user gives one. */
+export const RECIPE = { max: 50, name: 60 } as const;
+
+export const RECIPE_WHY = {
+  unknown: 'Tarif bulunamadı.',
+  run: 'Rota bulunamadı.',
+  notDone: 'Yalnız bitmiş bir rota tarif olarak kaydedilebilir.',
+  name: (n: number): string => `Ad boş olamaz, tek satır ve en çok ${n} karakter olmalı.`,
+  kept: 'Bu rota zaten tarif olarak kayıtlı.',
+  taken: 'Bu adla bir tarif zaten var.',
+  full: (n: number): string => `En çok ${n} tarif saklanır. Önce birini sil.`,
+  file: 'Tarif dosyası okunamıyor, dokunulmadı.',
+  disk: 'Tarif diske yazılamadı.',
+  /* why a kept one cannot run */
+  badName: 'Koşulamaz: adında görünmeyen ya da yanıltıcı karakter var ya da çok uzun.',
+  brand: 'Koşulamaz: markası artık kayıtlı değil.',
+  project: 'Koşulamaz: projesi artık kayıtlı değil ya da başka bir markaya geçti.',
+  island: (n: number): string => `Koşulamaz: ${n}. adımındaki ada artık bir rotada çalışamıyor.`,
+} as const;
+
+/** The one turn of a conversation a recipe opens: written by code, no agent ran. */
+export const RECIPE_TURN = {
+  prompt: (name: string): string => `Tarifi koş: ${name}`,
+  reply:
+    'Kayıtlı tariften bir rota hazırladım; bunun için agent çalışmadı ve harcama olmadı. Kart bugünkü adalara, markaya ve projeye göre yeniden denetlendi. Onaylamadan hiçbir şey başlamaz.',
+} as const;
+
 /** The chat tab and the route card (TASK-743): what the panel says. Pure data. */
 export const CHAT_VIEW = {
   tab: 'Sohbet',
@@ -161,6 +188,23 @@ export const CHAT_VIEW = {
   emptyHint:
     'Bir marka ya da “Genel” seç, aşağıya yaz. Agent yalnız okur, hiçbir şeyi değiştirmez.',
   notSent: 'Gönderilemedi: bridge bağlı değil. Yazdığın duruyor.',
+  recipes: {
+    head: 'Tarifler',
+    none: 'Bu marka için kayıtlı tarif yok.',
+    hint: 'Biten bir rotanın kartından “Tarif olarak kaydet” ile eklenir.',
+    run: 'Koş',
+    remove: 'Sil',
+    removeAsk: 'Bu tarif silinsin mi?',
+    removeGo: 'Evet, sil',
+    noBrand: 'marka yok',
+    save: 'Tarif olarak kaydet',
+    name: 'Tarifin adı',
+    saveGo: 'Kaydet',
+    saved: (name: string): string => `“${name}” adıyla tarif olarak kayıtlı.`,
+    removed: 'Tarif silindi.',
+    /** Screen readers: which recipe a button is for. */
+    about: (act: string, name: string): string => `${act}: ${name}`,
+  },
   facts: {
     ask: 'Markaya ekleyeyim mi?',
     add: 'Ekle',

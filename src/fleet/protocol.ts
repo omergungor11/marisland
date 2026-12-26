@@ -648,6 +648,21 @@ export interface ChatState {
   chats: FleetChat[];
   /** Approved routes, newest first (TASK-741); unset: none, or not a page. */
   routes?: RouteRun[];
+  /** Kept routes, newest first (TASK-750); unset: an older bridge, chat off, or not a page. */
+  recipes?: FleetRecipe[];
+}
+
+/** A kept route as the panel lists it (TASK-750). Its steps stay with the bridge until it is run. */
+export interface FleetRecipe {
+  id: string;
+  name: string;
+  brand?: FleetBrand['id'];
+  islands: FleetIsland[];
+  /** The run it was taken from. */
+  from: RouteRun['id'];
+  createdAt: number;
+  /** It cannot run now, in words. */
+  why?: string;
 }
 
 /** Only from a page. `new` and `send` spend quota; one turn at a time per conversation. */
@@ -667,6 +682,11 @@ export type ChatCommand = { type: 'chat' } & (
   /** `run`: a `RouteRun.id`. `route-go` continues a paused or interrupted one. */
   | { op: 'route-stop'; run: string }
   | { op: 'route-go'; run: string }
+  /** TASK-750: keeps the route of a finished run. */
+  | { op: 'recipe-save'; run: string; name: string }
+  /** Opens conversation `id` with a fresh card of that route. Starts nothing, costs nothing. */
+  | { op: 'recipe-run'; recipe: string; id: string }
+  | { op: 'recipe-remove'; recipe: string }
 );
 
 /** To pages only. `chats`, `chat-turns`: answers to one connection. */
@@ -677,7 +697,9 @@ export type ChatEvent =
   | { type: 'chat'; chat: FleetChat; turn?: ChatTurn }
   | { type: 'chat-gone'; id: string }
   /** An approved route is new or changed. */
-  | { type: 'route'; run: RouteRun };
+  | { type: 'route'; run: RouteRun }
+  /** The whole list again (TASK-750). */
+  | { type: 'recipes'; recipes: FleetRecipe[] };
 
 export type FleetEvent =
   | {

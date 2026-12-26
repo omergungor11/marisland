@@ -84,6 +84,29 @@ li[data-s="added"] .mar-chat-done{color:#2F6B3B;}
 .mar-chat-send{background:${UI.secondary};}
 .mar-chat-send[aria-disabled="true"]{background:#3B3A5A10;color:${ink(0.3)};cursor:default;}
 .mar-chat-keys{flex:none;padding:4px 2px 6px!important;font:700 11px/1.3 ${nun};color:${ink(0.35)};}
+/* recipes (TASK-750) */
+.mar-chat-recipes{display:flex;flex-direction:column;gap:6px;margin-top:14px;font:700 12.5px/1.45 ${nun};}
+.mar-chat-recipes h4{font:600 14.5px/1.25 'Fredoka',sans-serif;}
+.mar-chat-recipes ul{display:flex;flex-direction:column;gap:6px;}
+.mar-chat-recipes li{display:flex;flex-direction:column;gap:5px;padding:8px 10px;border-radius:12px;background:#FFFFFF;box-shadow:inset 0 0 0 1.5px #3B3A5A26;outline:none;}
+.mar-chat-recipes li:focus-visible{box-shadow:inset 0 0 0 2px ${UI.ink};}
+.mar-chat-recipes li p>b{display:block;font:800 13px/1.35 ${nun};}
+.mar-chat-recipes small{font:700 11px/1.3 ${nun};color:${ink(0.3)};}
+.mar-chat-isles{display:flex;flex-wrap:wrap;gap:4px 10px;font:800 11.5px/1.4 ${nun};}
+.mar-chat-isles span{padding-left:6px;border-left:3px solid var(--acc);}
+.mar-chat-recipes li>div{display:flex;flex-wrap:wrap;align-items:center;gap:5px;}
+.mar-chat-recipes .mar-chat-run{background:${UI.ink};color:#FFFFFF;}
+.mar-chat-recipes .mar-chat-run:hover{background:${UI.ink};filter:brightness(1.15);}
+.mar-chat-recipes button[aria-disabled="true"]{opacity:.5;cursor:default;}
+.mar-chat-recipes .mar-chat-why{font-weight:800;color:${bad};}
+.mar-chat-none{color:${ink(0.3)};}
+.mar-route-save{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px;}
+.mar-route-save[hidden]{display:none;}
+.mar-route-save label{flex:1 1 200px;display:flex;flex-direction:column;gap:2px;font:800 11px/1.3 ${nun};color:${ink(0.3)};}
+.mar-route-save input{box-sizing:border-box;width:100%;border:1.5px solid #3B3A5A33;border-radius:10px;padding:6px 9px;font:700 13px/1.3 ${nun};color:${UI.ink};background:#FFFFFF;}
+.mar-route-save input:focus-visible{outline:2.5px solid ${UI.ink};outline-offset:-1px;}
+.mar-route .mar-route-keep{background:${UI.ink};color:#FFFFFF;}
+.mar-route .mar-route-keep:hover{background:${UI.ink};filter:brightness(1.15);}
 /* route card */
 .mar-route{display:flex;flex-direction:column;gap:7px;padding:10px 12px 11px;border-radius:14px;background:#FFFFFF;box-shadow:inset 0 0 0 1.5px #3B3A5A33,0 2px 0 #3B3A5A14;}
 .mar-route[data-run="paused"],.mar-route[data-run="interrupted"]{box-shadow:inset 0 0 0 1.5px #E0A21F,0 2px 0 #3B3A5A14;}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CHAT } from '../content/chat.ts';
+import { CHAT, RECIPE_WHY } from '../content/chat.ts';
 import { FLEET_MOCK_PROJECTS } from '../content/fleet.ts';
 import { CHAT_MOCK_IDS } from './chat-mock.ts';
 import { applyFleetEvent, createFleetClient, emptyFleetState } from './client.ts';
@@ -181,6 +181,27 @@ describe('what the agent learns (TASK-747)', () => {
     expect(jobs.map((j) => j.at)).toEqual(jobs.map((j) => j.at).sort((a, b) => b - a));
     const linked = jobs.map((j) => c.chat!.routes!.find((r) => r.id === j.run)?.chat);
     expect(linked).toEqual([CHAT_MOCK_IDS.done, undefined]);
+    c.dispose();
+  });
+
+  it('recipes: keep the finished run, run it without starting anything, remove', () => {
+    const c = mock();
+    const why = (): string | undefined => c.refusals.get('chat')?.message;
+    const list = () => c.chat!.recipes!;
+    expect(list().map((r) => !!r.why)).toEqual([false, false, true]);
+    const kept = list()[0];
+    c.send({ type: 'chat', op: 'recipe-save', run: kept.from, name: 'x' });
+    expect(why()).toBe(RECIPE_WHY.kept);
+    c.send({ type: 'chat', op: 'recipe-remove', recipe: kept.id });
+    expect(list()).toHaveLength(2);
+    c.send({ type: 'chat', op: 'recipe-save', run: kept.from, name: 'Yol' });
+    expect(list()[0]).toMatchObject({ name: 'Yol', from: kept.from, islands: ['coding', 'qa'] });
+    const runs = c.chat!.routes!.length;
+    c.send({ type: 'chat', op: 'recipe-run', recipe: list()[0].id, id: ID });
+    expect(c.chatTurns(ID)![0].route).toMatchObject({ research: { state: 'added' } });
+    expect(c.chat!.routes).toHaveLength(runs);
+    c.send({ type: 'chat', op: 'recipe-run', recipe: list().at(-1)!.id, id: 'y' });
+    expect(why()).toBe(RECIPE_WHY.brand);
     c.dispose();
   });
 });

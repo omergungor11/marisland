@@ -2867,6 +2867,30 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
         390,
         844,
       ],
+      // TASK-750: the recipes on the start page, a kept route's card, the name field
+      ['F-recipes', 'Chat · recipes', 'sohbet:@new', 1280, 1100],
+      ['F-recipes-phone', 'Chat · recipes, phone', 'sohbet:@new', 390, 844],
+      [
+        'F-recipe-kept',
+        'Route card · kept as a recipe',
+        'sohbet:00000000-0000-4000-8000-000000000760',
+        1280,
+        1100,
+      ],
+      [
+        'F-recipe-name',
+        'Route card · naming a recipe',
+        'sohbet:@ad,00000000-0000-4000-8000-000000000760',
+        1280,
+        720,
+      ],
+      [
+        'F-recipe-name-phone',
+        'Route card · naming a recipe, phone',
+        'sohbet:@ad,00000000-0000-4000-8000-000000000760',
+        390,
+        844,
+      ],
       ['F-brand-jobs', 'Brand · finished jobs', 'projeler:@marka,ornek-kahve,jobs', 1280, 720],
       ['F-brand-jobs-phone', 'Brand · jobs, phone', 'projeler:@marka,ornek-kahve,jobs', 390, 844],
     ] as const

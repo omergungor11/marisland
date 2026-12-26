@@ -21,13 +21,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { CHAT, ROUTE_RUN_WHY as W } from '../src/content/chat.ts';
+import { CHAT, RECIPE_WHY, ROUTE_RUN_WHY as W } from '../src/content/chat.ts';
 import { applyFleetEvent, emptyFleetState, type FleetState } from '../src/fleet/client.ts';
 import { buildJobs, jobLine, type Job } from '../src/fleet/jobs.ts';
 import type {
   ChatRoute,
   ChatTurn,
   FleetEvent,
+  FleetRecipe,
   FleetSession,
   RouteRun,
 } from '../src/fleet/protocol.ts';
@@ -294,6 +295,44 @@ describe('a route over the bridge (TASK-741)', () => {
     );
     expect(over).toBeGreaterThan(last);
     expect(log).not.toMatch(/kahve|Örnek|kampanya/i);
+  }, 90_000);
+
+  it('a finished route is kept and run again: no process until the new card is approved', async () => {
+    const c = await card([RESEARCH, { island: 'marketing', task: 'Yaz' }], true);
+    const run = await go(c, [said('a', 0.1), said('b', 0.1)]);
+    await until(() => run().status === 'done');
+    const calls = fake.calls().length;
+    const list = (): FleetRecipe[] => page.state.chat!.recipes!;
+    page.send(chat({ op: 'recipe-save', run: run().id, name: 'Kampanya' }));
+    await until(() => list().length === 1);
+    const id = randomUUID();
+    page.send(chat({ op: 'recipe-run', recipe: list()[0].id, id }));
+    await until(() => page.state.chatTurns.get(id)?.[0]?.route !== undefined);
+    const turn = page.state.chatTurns.get(id)![0];
+    await quiet();
+    expect(fake.calls()).toHaveLength(calls);
+    expect(page.state.chat!.routes!.some((r) => r.chat === id)).toBe(false);
+    const again = await go({ id, turn: turn.id, route: turn.route! }, [
+      said('c', 0.1),
+      said('d', 0.1),
+    ]);
+    await until(() => again().status === 'done');
+    expect(fake.calls()).toHaveLength(calls + 2);
+
+    // the list hears of a change made outside the chat
+    const api = `http://127.0.0.1:${port}/api/brands/ornek-kahve`;
+    const edit = (projects: string[]): Promise<Response> =>
+      fetch(api, {
+        method: 'PATCH',
+        headers: { origin: PAGE, 'content-type': 'application/json' },
+        body: JSON.stringify({ projects }),
+      });
+    await edit([]);
+    await until(() => list()[0].why === RECIPE_WHY.project);
+    await edit(['site']);
+    await until(() => list()[0].why === undefined);
+    page.send(chat({ op: 'recipe-remove', recipe: list()[0].id }));
+    await until(() => list().length === 0);
   }, 90_000);
 
   it('another hand-off pauses it; a gate, a message or a start from elsewhere does not continue it', async () => {
