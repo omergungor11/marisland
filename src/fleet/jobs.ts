@@ -8,13 +8,14 @@
 import { ADMIN, FLEET_PANEL } from '../content/fleet.ts';
 import { JOBS as J, TERMINAL_VIEW, type WorkState } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
-import { waitingItems, type InboxItem } from './inbox.ts';
+import { heldRoutes, waitingItems, type InboxItem } from './inbox.ts';
 import {
   isLive,
   type FleetGate,
   type FleetIsland,
   type FleetRequest,
   type FleetSession,
+  type RouteRun,
 } from './protocol.ts';
 import { clipWords, tidyPaths } from './report-text.ts';
 import { fold, requestTree, resultBar } from './rows.ts';
@@ -27,6 +28,8 @@ type Store = {
   readonly sessions: ReadonlyMap<string, FleetSession>;
   readonly requests: ReadonlyMap<string, FleetRequest>;
   readonly gates: ReadonlyMap<string, FleetGate>;
+  /** TASK-745: approved routes; unset: an older bridge. */
+  readonly chat?: { readonly routes?: readonly RouteRun[] };
 };
 
 export type JobColumn = 'waiting' | 'running' | 'done';
@@ -43,6 +46,9 @@ export interface JobStep {
   depth: number;
 }
 
+/** What a job waits for: an item of the inbox, or its route that stands between two steps. */
+export type JobWait = InboxItem | { kind: 'route'; id: string; since: number; run: RouteRun };
+
 export interface Job {
   /** The request's id (terminal: the main thread's). */
   id: string;
@@ -56,8 +62,10 @@ export interface Job {
   failed: boolean;
   /** A step was stopped and none failed. */
   stopped: boolean;
-  /** Its items of the inbox, oldest first. */
-  waits: InboxItem[];
+  /** Its items of the inbox, oldest first; without any, its held route. */
+  waits: JobWait[];
+  /** The approved route this job is, over or not (TASK-745). */
+  route?: RouteRun;
   /** A terminal session's job: view only. */
   terminal: boolean;
   scheduled: boolean;
@@ -130,13 +138,20 @@ export function buildJobs(store: Store, now: number): Job[] {
   const waits = group(waitingItems(store), (it) =>
     it.kind === 'gate' ? it.gate.requestId : it.session.requestId,
   );
+  const routes = new Map((store.chat?.routes ?? []).map((r) => [r.id, r]));
+  const held = new Set(heldRoutes(store).map((r) => r.id));
   const ids = new Set([...sessions.keys(), ...gates.keys()]);
   return [...ids].map((id) => {
     const mine = sessions.get(id) ?? [];
     const pending = gates.get(id) ?? [];
     const list = steps(mine, pending, id);
     const root = list.find((x) => x.session)?.session ?? null;
-    const waiting = waits.get(id) ?? [];
+    const route = routes.get(id);
+    const waiting: JobWait[] =
+      waits.get(id) ??
+      (route && held.has(id)
+        ? [{ kind: 'route', id: `r:${id}`, since: route.updatedAt, run: route }]
+        : []);
     const live = mine.filter(isLive);
     const column: JobColumn = waiting.length ? 'waiting' : live.length ? 'running' : 'done';
     const failed = mine.some((s) => s.status === 'error');
@@ -154,6 +169,7 @@ export function buildJobs(store: Store, now: number): Job[] {
       failed,
       stopped: !failed && mine.some((s) => s.status === 'stopped'),
       waits: waiting,
+      ...(route ? { route } : {}),
       terminal: root ? isTerminal(root) : false,
       scheduled: mine.some(byItself),
       ...(project ? { project } : {}),
@@ -173,11 +189,13 @@ const island = (t: FleetIsland): string => THEMES[t].displayName;
 const one = (text: string): string =>
   clipWords(tidyPaths(text).replace(/\s+/g, ' ').trim(), J.lineMax);
 
-/** What an inbox item asks, in one sentence. */
-export const waitText = (it: InboxItem): string =>
+/** What a waiting job asks, in one sentence. */
+export const waitText = (it: JobWait): string =>
   it.kind === 'gate'
     ? one(J.gate(island(it.gate.toIsland), tidyPaths(it.gate.prompt)))
-    : J.ask(it.what);
+    : it.kind === 'ask'
+      ? J.ask(it.what)
+      : one(it.run.status === 'paused' ? J.routePaused(it.run.why ?? '') : J.routeCut);
 
 /** What a live step does right now. */
 function doing(step: JobStep): string {
@@ -229,6 +247,8 @@ export interface JobFilters {
   project: string;
   period: JobPeriod;
   failedOnly: boolean;
+  /** Only the archived ones (TASK-745). */
+  archived: boolean;
   sort: JobSort;
 }
 
@@ -237,12 +257,17 @@ export const DEFAULT_FILTERS: JobFilters = {
   project: PROJECT_ALL,
   period: 'all',
   failedOnly: false,
+  archived: false,
   sort: 'new',
 };
 
 /** Whether anything besides the sort narrows the board. */
 export const filtersActive = (f: JobFilters): boolean =>
-  f.islands.length > 0 || f.project !== PROJECT_ALL || f.period !== 'all' || f.failedOnly;
+  f.islands.length > 0 ||
+  f.project !== PROJECT_ALL ||
+  f.period !== 'all' ||
+  f.failedOnly ||
+  f.archived;
 
 export interface JobQuery {
   filters: JobFilters;
@@ -253,7 +278,14 @@ export interface JobQuery {
   /** Island and project names as the caller shows them. */
   islandName(t: FleetIsland): string;
   projectName(id: string): string;
+  /** TASK-745: this browser's marks (`job-marks.ts`). */
+  pins?: ReadonlySet<string>;
+  archive?: ReadonlySet<string>;
 }
+
+/** Archived is a finished job's state: one that runs or waits again shows as any other. */
+export const isArchived = (job: Job, archive: ReadonlySet<string> | undefined): boolean =>
+  job.column === 'done' && (archive?.has(job.id) ?? false);
 
 /** Every word of the query (Turkish-folded) somewhere in the job: titles, agents, islands, results. */
 function matches(job: Job, c: JobQuery): boolean {
@@ -286,6 +318,7 @@ function matches(job: Job, c: JobQuery): boolean {
 
 function keep(job: Job, c: JobQuery): boolean {
   const f = c.filters;
+  if (isArchived(job, c.archive) !== f.archived) return false;
   if (f.islands.length && !job.steps.some((x) => f.islands.includes(x.island))) return false;
   if (f.project !== PROJECT_ALL && (job.project ?? PROJECT_NONE) !== f.project) return false;
   // by the last move: a job from yesterday that ran on today is today's
@@ -307,7 +340,7 @@ const sortKey = (sort: JobSort, j: Job): number =>
           : j.startedAt;
 
 export interface Board {
-  /** Oldest wait first, as the inbox. */
+  /** Pinned ones first in every column. Oldest wait first, as the inbox. */
   waiting: Job[];
   /** The working ones, then the open terminals that wait for nothing (`idle`). */
   running: Job[];
@@ -324,12 +357,16 @@ export function boardOf(jobs: readonly Job[], c: JobQuery): Board {
       out[j.column].push(j);
       out.shown++;
     }
+  const pin = (a: Job, b: Job): number =>
+    Number(c.pins?.has(b.id) ?? false) - Number(c.pins?.has(a.id) ?? false);
   const by = (a: Job, b: Job): number =>
     sortKey(c.filters.sort, b) - sortKey(c.filters.sort, a) || (a.id < b.id ? -1 : 1);
-  out.waiting.sort((a, b) => a.waits[0].since - b.waits[0].since || (a.id < b.id ? -1 : 1));
-  out.running.sort((a, b) => Number(a.idle) - Number(b.idle) || by(a, b));
+  out.waiting.sort(
+    (a, b) => pin(a, b) || a.waits[0].since - b.waits[0].since || (a.id < b.id ? -1 : 1),
+  );
+  out.running.sort((a, b) => Number(a.idle) - Number(b.idle) || pin(a, b) || by(a, b));
   const fresh = (j: Job): number => Number(j.failed && (j.endedAt ?? j.updatedAt) > c.now - DAY);
-  out.done.sort((a, b) => fresh(b) - fresh(a) || by(a, b));
+  out.done.sort((a, b) => pin(a, b) || fresh(b) - fresh(a) || by(a, b));
   return out;
 }
 

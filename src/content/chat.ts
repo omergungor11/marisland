@@ -160,6 +160,7 @@ export const CHAT_VIEW = {
     cap: 'Sınır',
     capText: (usd: number): string => `en çok $${usd}`,
     spent: 'Harcanan',
+    atLeast: (usd: string): string => `en az ${usd}`,
     steps: (n: number): string => `${n} adım`,
     gives: 'Teslim',
     added: 'kod ekledi',

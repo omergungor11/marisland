@@ -35,6 +35,13 @@ export const publicGate = ({
 }: StoredGate): FleetGate =>
   report === undefined ? g : { ...g, report: report.slice(0, GATE_REPORT_CHARS) };
 
+/** TASK-745: `prompt` is put into a form: a record with anything but a string there loses it. */
+function checkedPrompt(s: FleetSession): FleetSession {
+  if (s?.prompt === undefined || typeof s.prompt === 'string') return s;
+  const { prompt: _p, ...rest } = s;
+  return rest;
+}
+
 /** Tolerant parse: missing / corrupt / wrong-shaped text gives an empty index. */
 export function parseIndex(text: string | undefined): FleetIndex {
   if (!text) return emptyIndex();
@@ -43,7 +50,7 @@ export function parseIndex(text: string | undefined): FleetIndex {
     if (typeof o !== 'object' || o === null) return emptyIndex();
     const { sessions, requests, gates, nudged } = o as Partial<FleetIndex>;
     return {
-      sessions: Array.isArray(sessions) ? sessions : [],
+      sessions: Array.isArray(sessions) ? sessions.map(checkedPrompt) : [],
       requests: Array.isArray(requests) ? requests : [],
       gates: Array.isArray(gates) ? gates : [],
       nudged: Array.isArray(nudged) ? nudged.filter((x) => typeof x === 'string') : [],

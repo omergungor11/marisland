@@ -100,6 +100,12 @@ export interface FleetSession {
    * first. Set by the bridge only.
    */
   web?: { opened: string[] };
+  /**
+   * TASK-745: the prompt the user typed to start this session, for "Tekrar dene". Absent on terminal
+   * sessions, route steps, hand-off children and scheduled starts (the bridge composes those, and they
+   * can hold other sessions' reports), on a prompt longer than `PROMPT_KEEP` and on older records.
+   */
+  prompt?: string;
   /** Status detail for `error` / `stopped` (exit code, bridge restarted…). */
   reason?: string;
   /** Highest line `seq` the bridge holds for this session (M41: a reconnecting client tails from `linesOf(id).length`). */
@@ -723,6 +729,9 @@ export type ScheduleCommand = { type: 'schedule' } & (
   | { op: 'run'; id: string }
   | { op: 'pause'; paused: boolean }
 );
+
+/** A longer prompt is not kept on the record (every snapshot carries all sessions). */
+export const PROMPT_KEEP = 4000;
 
 export const isLive = (s: Pick<FleetSession, 'status'>): boolean =>
   s.status === 'queued' || s.status === 'running' || s.status === 'waiting';
