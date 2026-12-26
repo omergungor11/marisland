@@ -356,7 +356,7 @@ export const FLEET_PANEL_CSS = `
 .mar-fblock-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mar-fblock .mar-fleet-live{padding:4px 8px;font-size:11px;}
 .mar-hud-instant .mar-fhalo{animation:none!important;}
-@media (prefers-reduced-motion:reduce){.mar-fdot .mar-fhalo{animation:none;}}
+@media (prefers-reduced-motion:reduce){.mar-fdot[data-s="running"] .mar-fhalo{animation:none;}}
 /* island disc and route arrow of a hand-off: inbox and courier card */
 .mar-fgate-disc{width:22px;height:22px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;color:#fff;box-shadow:inset 0 -2px 0 #3B3A5A1F;}
 .mar-fgate-disc svg{display:block;width:13px;height:13px;}
