@@ -8,7 +8,7 @@
  * (no wall clock).
  */
 import { FLEET_MOCK as M, FLEET_MOCK_PROJECTS as MP } from '../content/fleet.ts';
-import { MOCK_PROMPTS, MOCK_REPORTS } from '../content/session-view.ts';
+import { MOCK_PROMPTS, MOCK_REPORTS, MOCK_WEB } from '../content/session-view.ts';
 import { parseReport } from './report-text.ts';
 import { PORTRAIT_CAST } from '../content/fleet-portrait.ts';
 import { THEMES } from '../content/themes.ts';
@@ -433,6 +433,9 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
       ...(project ? { project } : {}),
       ...(summary ? { summary } : {}),
       ...(report ? { report } : {}),
+      ...(drawn.id === MOCK_WEB.session
+        ? { web: { opened: [...MOCK_WEB.opened] }, report: MOCK_REPORTS.research }
+        : {}),
     };
     const h = mockHistory(o.seed, s);
     lines.set(s.id, h);

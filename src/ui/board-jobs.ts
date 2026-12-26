@@ -514,6 +514,9 @@ export function createJobsTab(
       report?.next
         ? `<h5>${esc(J.stepNext)}</h5><p class="mar-jtext mar-jnext">${esc(tidyPaths(report.next))}</p>`
         : '',
+      s.web?.opened.length
+        ? `<h5>${esc(J.stepOpened)}</h5><ul class="mar-jfiles">${s.web.opened.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>`
+        : '',
     ].join('');
   };
   const stepHtml = (step: JobStep, now: number): string => {

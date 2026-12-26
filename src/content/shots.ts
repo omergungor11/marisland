@@ -2778,6 +2778,13 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
         844,
       ],
       [
+        'F-act-web',
+        'İşler · a step that read the web',
+        'sessionlar:@is,req-research-2',
+        1280,
+        1100,
+      ],
+      [
         'F-act-route',
         'Chat · a cut route, cost at least',
         'sohbet:00000000-0000-4000-8000-000000000790',

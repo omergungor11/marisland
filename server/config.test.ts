@@ -8,6 +8,7 @@ import {
   parseManifest,
   studioEnabled,
   validateManifest,
+  webEnabled,
 } from './config.ts';
 
 const coding: unknown = JSON.parse(
@@ -70,6 +71,22 @@ describe('island manifest', () => {
       ).childGates;
     for (const t of ['design', 'qa', 'devops', 'research']) expect(flag(t)).toBe(false);
     for (const t of ['marketing', 'coding', 'hq']) expect(flag(t)).toBe(true);
+  });
+
+  it('TASK-742: web is for research only, and needs FLEET_WEB=1', () => {
+    const c = coding as Record<string, unknown>;
+    expect(validateManifest({ ...c, web: true }, 'coding')).toEqual([
+      'web is for the research island only',
+    ]);
+    expect(validateManifest({ ...c, web: false }, 'coding')).toEqual([]);
+    const research = { ...c, theme: 'research' };
+    expect(validateManifest({ ...research, web: true }, 'research')).toEqual([]);
+    expect(validateManifest({ ...research, web: 1 }, 'research')).toEqual([
+      'web must be a boolean',
+    ]);
+    expect(
+      [{}, { FLEET_WEB: '0' }, { FLEET_WEB: 'true' }, { FLEET_WEB: '1' }].map(webEnabled),
+    ).toEqual([false, false, false, true]);
   });
 
   it('fills maxChildren from the fleet config', () => {

@@ -199,6 +199,7 @@ export const JOBS = {
   stepsHead: (n: number): string => `Adımlar · ${n}`,
   stepFiles: 'Değişen dosyalar',
   stepNext: 'Sonraki adım önerisi',
+  stepOpened: 'Açılan adresler',
   moreFiles: (n: number): string => `${n} dosya daha`,
   openSession: 'Session’ı aç',
   lastTool: (tool: string): string => `Son araç: ${tool}`,
@@ -213,6 +214,15 @@ export const MOCK_PROMPTS: Readonly<Record<string, string>> = {
     'Zoom kademesi değişirken titreme var.\nÖnce sorunu gösteren bir test yaz, sonra düzelt.',
   'mock-qa-cast3': 'Gece çekimlerinde kontrastı karşılaştır ve sorunlu kareleri listele.',
 };
+
+/**
+ * `?fleet=mock`: one Research session that read the web (TASK-742), with a report, so the "Açılan
+ * adresler" block of an opened job can be seen. Seed 1001 has no finished Research session.
+ */
+export const MOCK_WEB = {
+  session: 'mock-research-2',
+  opened: ['https://example.com/paket-kahve', 'https://example.org/kucuk-isletme/satis-sayfasi'],
+} as const;
 
 /** `?fleet=mock`: what the report of a finished session says, per island (TASK-744). */
 export const MOCK_REPORTS = {
