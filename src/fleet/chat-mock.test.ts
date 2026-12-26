@@ -31,6 +31,16 @@ describe('conversations in the store (TASK-739)', () => {
     );
     expect(all.some((t) => t.route) && all.some((t) => t.question)).toBe(true);
     expect(all.some((t) => t.plain)).toBe(true);
+    // TASK-740: both sides of "research first", an estimate that is known and one that is not
+    const routes = all.flatMap((t) => t.route ?? []);
+    expect(routes.map((r) => r.research.state)).toEqual(['added', 'skipped']);
+    expect(routes.map((r) => r.estimate.ms !== undefined)).toEqual([true, false]);
+    for (const r of routes) {
+      expect(brands).toContain(r.brand);
+      expect(r.steps.every((x) => x.task && x.gives)).toBe(true);
+    }
+    expect(all.filter((t) => t.routeRefused).every((t) => !t.route)).toBe(true);
+    expect(all.some((t) => t.routeRefused)).toBe(true);
     c.dispose();
   });
 

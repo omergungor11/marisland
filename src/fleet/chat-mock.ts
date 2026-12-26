@@ -3,7 +3,7 @@
  * panel's commands answered offline with the bridge's refusals. No clock: times are offsets from the
  * `now` passed in; `frozen`: a new message stays `running`.
  */
-import { CHAT } from '../content/chat.ts';
+import { CHAT, ROUTE_RESEARCH, ROUTE_WHY } from '../content/chat.ts';
 import {
   draftTitle,
   type ChatCommand,
@@ -18,14 +18,27 @@ const MIN = 60_000;
 const W = CHAT.why;
 const id = (n: number): string => `00000000-0000-4000-8000-0000000007${n}0`;
 /** Ids of the sample conversations, for shots and tests. */
-export const CHAT_MOCK_IDS = { route: id(1), question: id(2), cut: id(3), running: id(4) } as const;
+export const CHAT_MOCK_IDS = {
+  /** Research was added by code. */
+  route: id(1),
+  question: id(2),
+  cut: id(3),
+  running: id(4),
+  /** A refused proposal, then a route that skips research and says why. */
+  skipped: id(5),
+} as const;
 
 type Sample = Omit<ChatTurn, 'id' | 'at' | 'endedAt'> & { agoMin: number; tookS?: number };
+const MOCK_NOTE_DAYS = 5;
+/** Keys are for the look only: nothing checks them here. */
+const mockKey = (n: number): string => `${n}`.repeat(64);
 interface Conversation extends Pick<FleetChat, 'id' | 'brand' | 'closed' | 'costOpen'> {
   turns: Sample[];
 }
 
-const SAMPLES: Conversation[] = [
+const DESIGN_GIVES = 'İki görsel yön, her biri tek paragraf ve renk listesiyle.';
+
+const samples = (now: number): Conversation[] => [
   {
     id: CHAT_MOCK_IDS.route,
     turns: [
@@ -47,20 +60,27 @@ const SAMPLES: Conversation[] = [
           'Önce benzer kampanyalara bakılsın, sonra görsel yön çıksın, en son metinler yazılsın.',
         route: {
           title: 'Örnek Kahve kış kampanyası',
+          brand: 'ornek-kahve',
           steps: [
             {
               island: 'research',
-              task: 'Küçük kahve dükkânlarının kış kampanyalarından beş örnek bul, neyin işe yaradığını yaz.',
+              task: ROUTE_RESEARCH.task('Örnek Kahve kış kampanyası', DESIGN_GIVES),
+              gives: ROUTE_RESEARCH.gives,
             },
             {
               island: 'design',
               task: 'Araştırmaya göre iki görsel yön öner: renk, fotoğraf dili, afiş düzeni.',
+              gives: DESIGN_GIVES,
             },
             {
               island: 'marketing',
-              task: 'Seçilen yöne göre üç sosyal medya metni ve bir vitrin yazısı yaz.',
+              task: 'Önerilen yönlere göre üç sosyal medya metni ve bir vitrin yazısı yaz.',
+              gives: 'Yayına hazır üç metin ve bir vitrin yazısı.',
             },
           ],
+          research: { state: 'added' },
+          estimate: { samples: 4, ms: 27 * MIN, costUsd: 1.85 },
+          key: mockKey(1),
         },
         costUsd: 0.09,
       },
@@ -133,6 +153,57 @@ const SAMPLES: Conversation[] = [
       },
     ],
   },
+  {
+    id: CHAT_MOCK_IDS.skipped,
+    brand: 'ornek-kahve',
+    turns: [
+      {
+        agoMin: 66,
+        tookS: 24,
+        status: 'done',
+        prompt: 'Sadakat kartı için bir şeyler yapalım.',
+        reply: 'Kart sayfasını ve tanıtım metnini kapsayan bir rota önerdim.',
+        routeRefused: ROUTE_WHY.gives(2, CHAT.limits.gives),
+        costUsd: 0.07,
+      },
+      {
+        agoMin: 62,
+        tookS: 29,
+        status: 'done',
+        prompt: 'Yeniden dene, geçen haftaki notu kullan.',
+        reply: 'Sadakat kartları geçen hafta araştırılmıştı, o nota göre iki adım yeter.',
+        route: {
+          title: 'Örnek Kahve sadakat kartı',
+          brand: 'ornek-kahve',
+          steps: [
+            {
+              island: 'coding',
+              task: 'Menü sayfasına sadakat kartını anlatan kısa bir bölüm ekle: on kahvede bir kahve hediye.',
+              gives: 'Testleri geçen bölüm ve değişen dosyaların listesi.',
+            },
+            {
+              island: 'marketing',
+              task: 'Kart için kasada duracak kısa bir yazı ve bir sosyal medya metni yaz.',
+              gives: 'Bir kasa yazısı ve bir gönderi metni.',
+            },
+          ],
+          research: {
+            state: 'skipped',
+            why: 'note',
+            note: {
+              file: 'sadakat-kartlari.md',
+              title: 'Küçük dükkânlarda sadakat kartları',
+              at: now - MOCK_NOTE_DAYS * 24 * 60 * MIN,
+            },
+          },
+          // fewer sessions than an estimate needs
+          estimate: { samples: 2 },
+          key: mockKey(2),
+        },
+        costUsd: 0.08,
+      },
+    ],
+  },
 ];
 
 const ANSWER = { reply: 'Bu örnek bir cevap: mock modunda hiçbir agent çalışmaz.', costUsd: 0.04 };
@@ -149,8 +220,8 @@ export interface ChatMock {
 
 export function createChatMock(now: number, frozen: boolean): ChatMock {
   const chats = new Map<string, { chat: FleetChat; turns: ChatTurn[] }>();
-  for (const { turns: samples, ...s } of SAMPLES) {
-    const turns = samples.map(({ agoMin, tookS, ...t }, i): ChatTurn => {
+  for (const { turns: list, ...s } of samples(now)) {
+    const turns = list.map(({ agoMin, tookS, ...t }, i): ChatTurn => {
       const at = now - agoMin * MIN;
       return {
         ...t,
