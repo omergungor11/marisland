@@ -1314,12 +1314,19 @@ function handleCommand(ws: WebSocket, raw: string, client: StudioClient): void {
       );
       return;
     }
-    case 'stop':
-      if (typeof v.sessionId === 'string' && viewOnly(v.sessionId))
-        return reply({ type: 'error', message: `stop: ${VIEW_ONLY}`, command: 'stop' });
-      if (typeof v.sessionId !== 'string' || !stopSession(v.sessionId))
-        reply({ type: 'error', message: 'stop: no such live session', command: 'stop' });
+    case 'stop': {
+      const { sessionId } = v;
+      const no = (message: string): void =>
+        reply({
+          type: 'error',
+          message: `stop: ${message}`,
+          command: 'stop',
+          ...(typeof sessionId === 'string' ? { sessionId } : {}),
+        });
+      if (typeof sessionId === 'string' && viewOnly(sessionId)) return no(VIEW_ONLY);
+      if (typeof sessionId !== 'string' || !stopSession(sessionId)) no('no such live session');
       return;
+    }
     case 'tail': {
       if (typeof v.sessionId !== 'string')
         return reply({ type: 'error', message: 'tail: sessionId required', command: 'tail' });
@@ -1333,9 +1340,12 @@ function handleCommand(ws: WebSocket, raw: string, client: StudioClient): void {
           message: 'send: sessionId and prompt required',
           command: 'send',
         });
-      sendSession(v.sessionId, v.prompt).catch((e: Error) =>
-        reply({ type: 'error', message: e.message, command: 'send' }),
-      );
+      {
+        const { sessionId } = v;
+        sendSession(sessionId, v.prompt).catch((e: Error) =>
+          reply({ type: 'error', message: e.message, command: 'send', sessionId }),
+        );
+      }
       return;
     case 'gate':
       if (typeof v.gateId !== 'string' || typeof v.allow !== 'boolean')

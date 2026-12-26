@@ -362,6 +362,26 @@ describe('prompt box (TASK-721)', () => {
     d.settle(store);
     expect(d.problem('r')).toBe(V.box.stopRefused('yok'));
   });
+  it('a refusal that names another session is not said on this one (TASK-748)', () => {
+    const d = createDrafts();
+    put(sess('r1'));
+    put(sess('r2', { status: 'done', lastSeq: 4 }));
+    d.stop(store, 'r1');
+    d.set('r2', 'devam');
+    d.submit(store, 'r2', null, NOW);
+    const no = (command: 'stop' | 'send', sessionId: string): void =>
+      applyFleetEvent(st, { type: 'error', message: `yok ${sessionId}`, command, sessionId });
+    no('stop', 'r2');
+    no('send', 'r1');
+    d.settle(store);
+    expect([d.problem('r1'), d.problem('r2')]).toEqual(['', '']);
+    expect(d.sentAt('r2')).toBe(NOW);
+    no('stop', 'r1');
+    no('send', 'r2');
+    d.settle(store);
+    expect(d.problem('r1')).toBe(V.box.stopRefused('yok r1'));
+    expect(d.problem('r2')).toBe(V.box.refused('yok r2'));
+  });
   it('states: running holds the draft, waiting, finished, lost, sending, no answer', () => {
     const run = sess('a');
     const done = sess('a', { status: 'done' });

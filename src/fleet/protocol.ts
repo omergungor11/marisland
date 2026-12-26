@@ -777,7 +777,14 @@ export type FleetEvent =
   | { type: 'line'; line: FleetLine }
   | { type: 'lines'; sessionId: string; lines: FleetLine[] }
   | { type: 'gate'; gate: FleetGate }
-  | { type: 'error'; message: string; command?: FleetCommand['type']; gateId?: string };
+  | {
+      type: 'error';
+      message: string;
+      command?: FleetCommand['type'];
+      gateId?: string;
+      /** The session a refused `send` or `stop` named (TASK-748). */
+      sessionId?: string;
+    };
 
 export type FleetCommand =
   | {

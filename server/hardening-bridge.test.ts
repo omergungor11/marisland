@@ -221,6 +221,12 @@ describe('a session', () => {
     expect(state.requests.get(s.requestId)?.status).toBe('stopped');
   }, 40_000);
 
+  it('is named in the refusal of a send and a stop', async () => {
+    send({ type: 'stop', sessionId: 'yok-1' });
+    send({ type: 'send', sessionId: 'yok-2', prompt: 'devam' });
+    await until(() => state.refusals.has('stop:yok-1') && state.refusals.has('send:yok-2'));
+  }, 20_000);
+
   it('gets a prompt that begins like a flag as text', async () => {
     const calls = fake.calls().length;
     const s = await start('--model=opus', report('Bitti.'));

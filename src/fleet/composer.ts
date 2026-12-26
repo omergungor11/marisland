@@ -54,8 +54,11 @@ export interface Drafts {
   problem(key: string): string;
 }
 
-const count = (store: Store, type: FleetCommand['type']): number =>
-  store.refusals.get(type)?.n ?? 0;
+/** Refusals that name this session, and those that name none (a `start`, an older bridge). */
+const count = (store: Store, type: FleetCommand['type'], id = ''): number =>
+  (store.refusals.get(type)?.n ?? 0) + (store.refusals.get(`${type}:${id}`)?.n ?? 0);
+const messageOf = (store: Store, type: FleetCommand['type'], id = ''): string =>
+  (store.refusals.get(`${type}:${id}`) ?? store.refusals.get(type))?.message ?? '';
 
 export function createDrafts(): Drafts {
   const texts = new Map<string, string>();
@@ -77,7 +80,7 @@ export function createDrafts(): Drafts {
       const mark: Sent = {
         text,
         at: now,
-        refusals: count(store, island ? 'start' : 'send'),
+        refusals: count(store, island ? 'start' : 'send', sessionId),
         sessionId,
         lastSeq: store.sessions.get(sessionId)?.lastSeq ?? -1,
         island,
@@ -101,7 +104,7 @@ export function createDrafts(): Drafts {
     },
     stop(store, sessionId) {
       problems.delete(sessionId);
-      stops.set(sessionId, count(store, 'stop'));
+      stops.set(sessionId, count(store, 'stop', sessionId));
       const ok = store.send({ type: 'stop', sessionId });
       if (!ok) stops.delete(sessionId);
       return ok;
@@ -128,17 +131,17 @@ export function createDrafts(): Drafts {
           // typed on meanwhile: that text is a new draft
           if ((texts.get(key) ?? '').trim() === m.text) texts.delete(key);
           if (m.island) started.set(key, id);
-        } else if (count(store, type) > m.refusals) {
+        } else if (count(store, type, m.sessionId) > m.refusals) {
           sent.delete(key);
-          problems.set(key, B.refused(store.refusals.get(type)?.message ?? ''));
+          problems.set(key, B.refused(messageOf(store, type, m.sessionId)));
         }
       }
       for (const [id, n] of stops) {
         const s = store.sessions.get(id);
         if (!s || !isLive(s)) stops.delete(id);
-        else if (count(store, 'stop') > n) {
+        else if (count(store, 'stop', id) > n) {
           stops.delete(id);
-          problems.set(id, B.stopRefused(store.refusals.get('stop')?.message ?? ''));
+          problems.set(id, B.stopRefused(messageOf(store, 'stop', id)));
         }
       }
       return started;
