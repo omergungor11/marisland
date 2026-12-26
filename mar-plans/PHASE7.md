@@ -37,7 +37,7 @@ bir router işin hangi adada koşacağına karar versin; çoğu işte önce rese
 
 ## Güvenlik
 
-- Marka bilgisi, sohbet ve kayıtlı projeler `fleet/private/` altında, git dışında. Test, kare ve belgelerde yalnız uydurma marka.
+- Marka bilgisi, sohbet ve kayıtlı projeler `fleet-private/` altında, git dışında. Test, kare ve belgelerde yalnız uydurma marka.
 - Web yalnız Research'te. Web'e çıkan adım marka dosyalarına yazamaz, Bash kullanamaz; web metni sonraki adıma "veri" olarak gider.
   Arama sorgusuna müşteri adı, kişi bilgisi ya da şifre yazılmaz.
 - Rota onayı yetki artırmaz: her ada kendi `island.json` izinleriyle koşar. Push, deploy ve commit yine yok.
@@ -48,7 +48,7 @@ bir router işin hangi adada koşacağına karar versin; çoğu işte önce rese
 
 | Task | İş | Somut çıktı | Agent (model) |
 |---|---|---|---|
-| 737 | Özel veri evi: `fleet/private/`, projeler oraya taşınır, marka = bir ya da birkaç proje | Git'te hiçbir özel dosya yok, test bunu denetler | engine (opus) |
+| 737 | Özel veri evi: `fleet-private/`, projeler oraya taşınır, marka = bir ya da birkaç proje | Git'te hiçbir özel dosya yok, test bunu denetler | engine (opus) |
 | 738 | Marka bilgisi: `BRAND.md` biçimi, "Markayı tanı" işi, önizleme ve onay | Bir projeden çıkan, senin onayladığın marka sayfası | engine (opus) |
 | 739 | Sohbet, bridge tarafı: marka başına ve genel; salt okunur; maliyet | Uydurma `claude` ile uçtan uca test | engine (opus) |
 | 740 | Router: rota şeması, kurallar, araştırma kuralı, sınırlar | 30 örnek istekte beklenen rota tablosu | engine (opus) |

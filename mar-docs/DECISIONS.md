@@ -11,7 +11,7 @@ live board, actions from the list, results first; layout A keeps the map and put
 summary.
 
 **Consequences.** Research gets web access and no other island does; its text reaches later steps as data. Brands, chats and registered projects leave the public
-repo (`fleet/private/`, ignored). Chat agents only read. New switches are off by default. Runs that spend quota are asked for one by one.
+repo (`fleet-private/`, ignored). Chat agents only read. New switches are off by default. Runs that spend quota are asked for one by one.
 
 ## D-220: Seabed under opaque water is not shaded (TASK-735) — 2026-12-26
 

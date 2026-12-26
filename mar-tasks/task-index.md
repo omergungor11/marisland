@@ -696,7 +696,7 @@ Plan `mar-plans/PHASE7.md`, briefs `phases/phase-7.md`, decision D-221.
 
 | ID | Task | Agent | Complexity | Status | Dependencies |
 |----|------|-------|-----------|--------|-------------|
-| TASK-737 | Private data home `fleet/private/`, projects move there, brands | engine | M | IN_PROGRESS | – |
+| TASK-737 | Private data home `fleet-private/`, projects move there, brands | engine | M | IN_PROGRESS | – |
 | TASK-738 | Brand knowledge: `BRAND.md`, "Markayı tanı", preview and approval | engine | M | PENDING | TASK-737 |
 | TASK-739 | Chat, bridge side: per brand and general, read-only | engine | L | PENDING | TASK-737 |
 | TASK-740 | Router: route schema, rules, research first, limits | engine | M | PENDING | TASK-739 |
