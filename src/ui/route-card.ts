@@ -40,6 +40,8 @@ export interface RouteCard {
   watch(): void;
   /** Opens the name field of "Tarif olarak kaydet". */
   name(): void;
+  /** Esc: closes that field when it is on screen. */
+  back(): boolean;
 }
 
 export function createRouteCard(o: RouteCardOptions): RouteCard {
@@ -195,5 +197,10 @@ export function createRouteCard(o: RouteCardOptions): RouteCard {
     say: (text) => put(held, text),
     watch,
     name: openName,
+    back() {
+      if (form.hidden || !form.offsetParent) return false;
+      closeName();
+      return true;
+    },
   };
 }

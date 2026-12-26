@@ -872,6 +872,15 @@ export function createChatTab(
     },
     current: () => (cur === NEW ? '' : cur),
     back() {
+      for (const n of nodes.values()) if (n.card?.back()) return true;
+      const keep = recipesEl.offsetParent
+        ? recipesEl.querySelector<HTMLElement>(`[data-k="recipe:${CSS.escape(dropAsk)}:keep"]`)
+        : null;
+      if (dropAsk && keep) {
+        // the same as "Vazgeç": back onto the button that asked
+        onRecipe(keep as HTMLButtonElement);
+        return true;
+      }
       if (confirmDel) {
         confirmDel = false;
         render();

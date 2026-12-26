@@ -14,7 +14,7 @@ import type {
 } from '../fleet/protocol.ts';
 import type { BoardContext } from './board-context.ts';
 import { diffHtml } from './board-studio.ts';
-import { put, setHtml } from './dom.ts';
+import { put, setHtml, typedIn } from './dom.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
@@ -28,6 +28,8 @@ export interface BrandView {
   readonly brand: string;
   open(id: string): void;
   render(): void;
+  /** Esc: preview → form → knowledge → the project cards. */
+  back(): boolean;
   /** `<brand>[,<what>]`; what = `learned`, `preview`, `edit`, `jobs` (captures). */
   show(arg: string): void;
   /** After `show`, once the view is on screen: captures that start at a part of it. */
@@ -357,6 +359,28 @@ export function createBrandView(
     },
     open,
     render,
+    back() {
+      if (!brand) return false;
+      if (shown) {
+        if (formOpen && draft) {
+          openForm(draft);
+          focusAfter = '[data-act="preview"]';
+        } else {
+          toRead();
+          focusAfter = '[data-act="see"]';
+        }
+      } else if (formOpen) {
+        // what a preview was made from counts as typed too: the rebuilt form starts with it
+        const was = known()?.sections;
+        if (typedIn(formEl) || SECTION_IDS.some((id) => draft?.sections[id] !== was?.[id])) {
+          if (!o.capture) formEl.querySelector<HTMLElement>('[data-act="cancel"]')?.focus();
+          return true;
+        }
+        toRead();
+      } else leave();
+      render();
+      return true;
+    },
     show(arg) {
       const [id = '', what] = arg.split(',');
       wanted = what;

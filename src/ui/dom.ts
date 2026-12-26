@@ -26,3 +26,9 @@ export function watchCard(guard: ApproveGuard, card: ShownCard | null): void {
   const k = guard.shown(card);
   if (k) requestAnimationFrame(() => requestAnimationFrame(() => guard.seen(k, performance.now())));
 }
+
+/** Whether a field of a form says something else than it did when built: Esc must not drop that. */
+export const typedIn = (el: HTMLElement): boolean =>
+  [...el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input,textarea')].some(
+    (f) => f.value !== f.defaultValue,
+  );

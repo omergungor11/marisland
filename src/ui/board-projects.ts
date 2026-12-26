@@ -14,7 +14,7 @@ import { STUDIO } from '../content/studio.ts';
 import { agentOptions } from './agent-pick.ts';
 import { createBrandView } from './board-brand.ts';
 import type { BoardContext } from './board-context.ts';
-import { setHtml } from './dom.ts';
+import { setHtml, typedIn } from './dom.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
@@ -28,6 +28,8 @@ import { escHtml as esc } from './md.ts';
 export interface ProjectsTab {
   el: HTMLElement;
   render(): void;
+  /** Esc: a brand's page, a question or a form closes one level; false when there is none. */
+  back(): boolean;
   /** The store's projects plus those just added here. */
   projects(): FleetProject[];
   /** Open the confirm step of a project's removal (`admin=projeler:<id>`). */
@@ -324,9 +326,7 @@ export function createProjectsTab(o: BoardContext, openChat: (id: string) => voi
         if (!o.capture) c.form.querySelector<HTMLTextAreaElement>('.mar-aprompt')?.focus();
         return;
       case 'start-cancel':
-        if (!c) return;
-        startIsland.delete(pid);
-        c.form.innerHTML = startForm(pid);
+        closeStart(pid);
         return;
       case 'start-go': {
         const island = startIsland.get(pid);
@@ -376,14 +376,54 @@ export function createProjectsTab(o: BoardContext, openChat: (id: string) => voi
         if (!o.capture) addCard?.querySelector<HTMLInputElement>('.mar-ainput')?.focus();
         return;
       case 'add-cancel':
-        addOpen = false;
-        addError = '';
-        renderAddCard();
+        closeAdd();
         return;
       case 'add-go':
         void submitProject();
         return;
     }
+  };
+  const closeStart = (pid: string): void => {
+    const c = cards.get(pid);
+    if (!c) return;
+    startIsland.delete(pid);
+    c.form.innerHTML = startForm(pid);
+    if (!o.capture) focusIn(pid, '[data-act="start-open"]');
+  };
+  const closeAdd = (): void => {
+    addOpen = false;
+    addError = '';
+    // cancelled: the next opening starts empty
+    addCard?.querySelectorAll<HTMLInputElement>('.mar-ainput').forEach((x) => (x.value = ''));
+    renderAddCard();
+    if (!o.capture) addCard?.querySelector<HTMLElement>('[data-act="add-open"]')?.focus();
+  };
+  const back = (): boolean => {
+    if (knowledge.back()) return true;
+    if (brandNew) {
+      const pid = brandNew;
+      nameBrand('');
+      if (!o.capture) focusIn(pid, '[data-f="brand"]');
+      return true;
+    }
+    if (rmId) {
+      const pid = rmId;
+      askRemove('');
+      if (!o.capture) focusIn(pid, '[data-act="rm-open"]');
+      return true;
+    }
+    if (addOpen && addCard) {
+      if (!typedIn(addCard)) closeAdd();
+      else if (!o.capture) addCard.querySelector<HTMLElement>('[data-act="add-cancel"]')?.focus();
+      return true;
+    }
+    const at = document.activeElement?.closest<HTMLElement>('.mar-acard')?.dataset.pid ?? '';
+    const pid = startIsland.has(at) ? at : [...startIsland.keys()].at(-1);
+    const c = pid === undefined ? undefined : cards.get(pid);
+    if (pid === undefined || !c) return false;
+    if (!typedIn(c.form)) closeStart(pid);
+    else if (!o.capture) focusIn(pid, '[data-act="start-cancel"]');
+    return true;
   };
   const nameBrand = (pid: string): void => {
     brandNew = pid;
@@ -516,6 +556,7 @@ export function createProjectsTab(o: BoardContext, openChat: (id: string) => voi
   return {
     el,
     render: renderProjects,
+    back,
     projects,
     confirmRemove(id) {
       if (projects().some((p) => p.id === id)) askRemove(id);

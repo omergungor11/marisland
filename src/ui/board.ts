@@ -27,7 +27,7 @@ export interface Board {
   el: HTMLElement;
   /** `<tab>[:<arg>]` (`admin=`): a KB tab opens the `KbFile.path`, `sessionlar` searches the arg. */
   show(spec: string): void;
-  /** Esc inside the card: true when a tab stepped back itself (the open job). */
+  /** Esc inside the card: true when a tab closed a question or stepped back a level itself. */
   back(): boolean;
   /** TASK-749: the open conversation's id, '' when another tab is open, null: no conversation. */
   mapFocus(): string | null;
@@ -274,7 +274,11 @@ export function createBoard(o: BoardContext): Board {
     // TASK-749: the conversation whose route the map shows; '' on another tab
     mapFocus: () => (tab === 'sohbet' ? chat.current() || null : ''),
     back: () =>
-      tab === 'sohbet' ? chat.back() : tab === 'sessionlar' && sessView === 'liste' && jobs.back(),
+      tab === 'sohbet'
+        ? chat.back()
+        : tab === 'projeler'
+          ? projects.back()
+          : tab === 'sessionlar' && sessionViews[sessView].back(),
     refresh() {
       if (tab === 'sohbet' || tab === 'projeler' || tab === 'sessionlar' || summary()) render();
       else {
