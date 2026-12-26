@@ -17,15 +17,17 @@ fleet/islands/<ada>/
   island.json              manifest: rol, model, araçlar, bütçe, ek dizinler   (HQ yazar, sen okursun)
   CLAUDE.md                departman kişiliği, odak, çalışma biçimi             (sen geliştirirsin, HQ onaylar)
   .claude/settings.json    izinler                                              (HQ yazar; dokunma)
-  .claude/agents/*.md      adaya özel alt agent'lar                             (sen yaratırsın)
-  .claude/skills/*/SKILL.md adaya özel skill'ler                                (sen yaratırsın)
+  .claude/agents/*.md      adaya özel agent'lar                                 (kullanıcı panelden yazar; dokunma)
+  .claude/skills/*/SKILL.md adaya özel skill'ler                                (kullanıcı panelden yazar; dokunma)
   memory/MEMORY.md + *.md  hafızan (bir dosya = bir gerçek, frontmatter'lı)     (sen yazarsın)
   knowledge/               departman knowledge base'i                           (sen yazarsın)
   reports/YYYY-MM-DD.md    günlük rapor; haftalık / aylık HQ derler            (sen yazarsın)
 ```
 
 Repo kökündeki `.claude/agents` ve `.claude/skills` sana da görünür (engine, worldgen, visual-qa…);
-aynı adda bir şey yaratırsan cwd'ye yakın olan kazanır, bu yüzden ada agent'larına `<ada>-` öneki ver.
+aynı adda iki tanım varsa cwd'ye yakın olan kazanır, bu yüzden ada agent'ları `<ada>-` öneki taşır.
+Hiçbir `.claude/` dizinine yazma: session'ın `error` ile biter. Yeni agent ya da skill gerekiyorsa metnini
+raporuna "HQ'ya öneri" olarak yaz.
 
 ## Sınırlar
 
