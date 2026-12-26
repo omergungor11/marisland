@@ -10,6 +10,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -183,6 +184,22 @@ describe('a bridge that goes down', () => {
     expect(alive(pid)).toBe(false);
     expect(alive(other.pid!)).toBe(true);
     other.kill();
+  }, 60_000);
+});
+
+describe('a damaged index.json', () => {
+  it('is kept beside the new one: the bridge writes over it at once', async () => {
+    await down();
+    const runs = join(dir, 'runs');
+    const half = '{"sessions":[{"id":"a","title":"Örnek Kahve"';
+    writeFileSync(join(runs, 'index.json'), half);
+    await boot();
+    const kept = readdirSync(runs).filter((f) => f.startsWith('index.json.unreadable-'));
+    expect(kept.map((f) => readFileSync(join(runs, f), 'utf8'))).toEqual([half]);
+    expect(log).toContain('index.json');
+    await down();
+    await boot();
+    expect(readdirSync(runs).filter((f) => f.startsWith('index.json.'))).toEqual(kept);
   }, 60_000);
 });
 

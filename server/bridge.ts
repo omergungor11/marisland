@@ -118,6 +118,7 @@ import { unpublished, webSpawn, type WebSpawn } from './web-spawn.ts';
 import { createRouteRunner, islandStamp, type StepMark } from './route-runner.ts';
 import {
   indexPath,
+  isIndex,
   parseIndex,
   publicGate,
   recoverIndex,
@@ -159,10 +160,14 @@ if (process.env.FLEET_PRIVATE_DIR === undefined)
   }
 
 const startedAt = Date.now();
-const index = recoverIndex(
-  parseIndex(existsSync(indexPath(RUNS)) ? readFileSync(indexPath(RUNS), 'utf8') : undefined),
-  startedAt,
-);
+const stored = existsSync(indexPath(RUNS)) ? readFileSync(indexPath(RUNS), 'utf8') : undefined;
+if (stored !== undefined && !isIndex(stored)) {
+  // read as empty, and written over below: the user's list of sessions stays beside it
+  const kept = `${indexPath(RUNS)}.unreadable-${startedAt}`;
+  writeFileSync(kept, stored, { mode: 0o600 });
+  console.warn(`fleet: index.json could not be read, kept as ${basename(kept)}`);
+}
+const index = recoverIndex(parseIndex(stored), startedAt);
 const writeIndex = (): void => {
   const tmp = `${indexPath(RUNS)}.tmp`;
   writeFileSync(tmp, serializeIndex(index));
