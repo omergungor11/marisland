@@ -36,11 +36,11 @@ export const privateDir = (root: string, env: Record<string, string | undefined>
   resolve(root, env.FLEET_PRIVATE_DIR ?? PRIVATE_DIR);
 
 /** The path with every link resolved and the letter case on disk; the part that is not there stays. */
-function realPath(p: string): string {
+export function realPath(p: string): string {
   if (existsSync(p)) return realpathSync.native(p);
   return dirname(p) === p ? p : join(realPath(dirname(p)), basename(p));
 }
-const within = (outer: string, inner: string): boolean =>
+export const within = (outer: string, inner: string): boolean =>
   inner === outer || inner.startsWith(outer.endsWith(sep) ? outer : outer + sep);
 
 /** Giving a session `dir` would give it the private home, or a part of it. */

@@ -10,6 +10,10 @@ import {
   FLEET_PORT,
   FLEET_WS_PATH,
   type BridgeInfo,
+  type ChatEvent,
+  type ChatState,
+  type ChatTurn,
+  type FleetChat,
   type FleetBrand,
   type FleetCommand,
   type FleetEvent,
@@ -60,6 +64,10 @@ export interface FleetStore {
   readonly studioPreview?: StudioPreview;
   /** Id of the last preview that was written. */
   readonly studioDone?: string;
+  /** Conversations (TASK-739); unset: an older bridge. */
+  readonly chat?: ChatState;
+  /** Turns of a conversation; undefined until `open` is answered, and again after a reconnect. */
+  chatTurns(id: string): readonly ChatTurn[] | undefined;
   linesOf(sessionId: string): readonly FleetLine[];
   /** Called after every applied event and on connection changes; returns the unsubscribe. */
   subscribe(cb: () => void): () => void;
@@ -85,6 +93,8 @@ export interface FleetState {
   studio?: StudioState;
   studioPreview?: StudioPreview;
   studioDone?: string;
+  chat?: ChatState;
+  chatTurns: Map<string, readonly ChatTurn[]>;
 }
 
 export const emptyFleetState = (): FleetState => ({
@@ -95,8 +105,33 @@ export const emptyFleetState = (): FleetState => ({
   refusals: new Map(),
   projects: new Map(),
   lines: new Map(),
+  chatTurns: new Map(),
   ready: false,
 });
+
+/* TASK-739 */
+function applyChat(st: FleetState, ev: ChatEvent): void {
+  const put = (id: string, chat?: FleetChat): void => {
+    if (!st.chat) return;
+    const rest = st.chat.chats.filter((c) => c.id !== id);
+    st.chat = { ...st.chat, chats: chat ? [chat, ...rest] : rest };
+    st.chat.chats.sort((a, b) => b.updatedAt - a.updatedAt);
+  };
+  if (ev.type === 'chats') st.chat = ev.chat;
+  else if (ev.type === 'chat-turns') st.chatTurns.set(ev.id, ev.turns);
+  else if (ev.type === 'chat-gone') {
+    put(ev.id);
+    st.chatTurns.delete(ev.id);
+  } else {
+    const { chat, turn } = ev;
+    put(chat.id, chat);
+    // the first turn is the whole conversation; of any other one the earlier turns may be missing
+    const old = st.chatTurns.get(chat.id) ?? (chat.turns === 1 ? [] : undefined);
+    if (!turn || !old) return;
+    const at = old.findIndex((t) => t.id === turn.id);
+    st.chatTurns.set(chat.id, at < 0 ? [...old, turn] : old.map((t, i) => (i === at ? turn : t)));
+  }
+}
 
 function addLines(st: FleetState, sessionId: string, add: readonly FleetLine[]): void {
   let arr = st.lines.get(sessionId);
@@ -140,6 +175,8 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
       st.studio = ev.studio;
       // previews belong to the connection that asked for them
       st.studioPreview = undefined;
+      st.chat = ev.chat;
+      st.chatTurns.clear();
       st.ready = true;
       break;
     case 'schedules':
@@ -154,6 +191,12 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
     case 'studio-done':
       st.studioPreview = undefined;
       st.studioDone = ev.id;
+      break;
+    case 'chats':
+    case 'chat':
+    case 'chat-turns':
+    case 'chat-gone':
+      applyChat(st, ev);
       break;
     case 'session':
       st.sessions.set(ev.session.id, ev.session);
@@ -312,6 +355,10 @@ export function createFleetClient(o: FleetClientOptions): FleetStore {
     get studioDone() {
       return st.studioDone;
     },
+    get chat() {
+      return st.chat;
+    },
+    chatTurns: (id) => st.chatTurns.get(id),
     sessions: st.sessions,
     requests: st.requests,
     gates: st.gates,

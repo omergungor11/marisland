@@ -31,6 +31,7 @@ import {
 import { createScheduleMock, SCHEDULE_MOCK_SESSIONS } from './schedule-mock.ts';
 import { createStudioMock } from './studio-mock.ts';
 import { createBrandMock } from './brand-mock.ts';
+import { createChatMock } from './chat-mock.ts';
 
 const TOOLS = new Set(['Read', 'Edit', 'Write', 'Bash', 'Grep', 'Glob']);
 
@@ -468,6 +469,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
   const schedules = createScheduleMock(o.now);
   const studio = createStudioMock();
   const knowledge = createBrandMock();
+  const chat = createChatMock(o.now, o.frozen);
   emit({
     type: 'snapshot',
     bridge: {
@@ -484,6 +486,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
     schedules: schedules.state(),
     studio: studio.state(),
     knowledge: { learn: true },
+    chat: chat.state(),
   });
   const timers = new Set<ReturnType<typeof setTimeout>>();
   /** `fn` after `ms`; the mock clock moves to the scheduled time when it fires. */
@@ -748,6 +751,9 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
           return true;
         case 'knowledge': // TASK-738
           knowledge.command(cmd, emit);
+          return true;
+        case 'chat':
+          chat.command(cmd, emit, { now: () => at, later });
           return true;
       }
     },

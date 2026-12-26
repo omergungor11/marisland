@@ -452,6 +452,107 @@ export type KnowledgeCommand = { type: 'knowledge' } & (
   | { op: 'apply'; preview: string }
 );
 
+/* ---------------------------------------------------------------- chat (TASK-739) */
+
+/** A question the agent needs answered to go on; the answer is the next message. Model output: text. */
+export interface ChatQuestion {
+  text: string;
+  /** Ready answers, at most `CHAT.limits.options`. */
+  options?: string[];
+}
+
+/**
+ * A route the agent proposes: which island does what, in order. TASK-739 checks the shape only; the
+ * rules are TASK-740's, and nothing runs a route yet.
+ */
+export interface ChatRoute {
+  title: string;
+  /** 1 to `CHAT.limits.routeSteps`. */
+  steps: { island: FleetIsland; task: string }[];
+}
+
+export interface ChatAnswer {
+  /** Model output: show it as text, never as HTML. */
+  reply: string;
+  question?: ChatQuestion;
+  route?: ChatRoute;
+  /** The answer was not in the agreed form: only text was taken from it. Show `CHAT.plain`. */
+  plain?: true;
+}
+
+/** `interrupted`: the bridge went down meanwhile; it is never started again by itself. */
+export type ChatTurnStatus = 'running' | 'done' | 'stopped' | 'error' | 'interrupted';
+
+/** One message and its answer. `reply` can also be there when it was cut short, without the rest. */
+export interface ChatTurn extends Partial<ChatAnswer> {
+  id: string;
+  prompt: string;
+  status: ChatTurnStatus;
+  at: number;
+  endedAt?: number;
+  /** While `running`: the tool it used last (`Read`, `Glob`, `Grep`). */
+  doing?: string;
+  /** `error`: a key of `CHAT.reasons`; `detail` is Claude's own message, for the panel only. */
+  reason?: 'time' | 'budget' | 'steps' | 'lost' | 'spawn' | 'failed';
+  detail?: string;
+  /** What this turn cost; unset: not known. */
+  costUsd?: number;
+}
+
+/** A registered project of the brand its agent may not read, and why (`CHAT.closed`). */
+export interface ChatClosed {
+  project: FleetProject['id'];
+  why: 'private' | 'brand' | 'missing';
+}
+
+/** A conversation, without its turns. Not a job: no session, request, bot or line belongs to it. */
+export interface FleetChat {
+  /** Chosen by the panel (UUID). */
+  id: string;
+  /** Unset: the general agent. The brand can be gone; then it can be read and deleted only. */
+  brand?: FleetBrand['id'];
+  /** Start of the first message. */
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  /** Number of turns, and the state of the last one. */
+  turns: number;
+  status: ChatTurnStatus;
+  /** Of the whole conversation. */
+  costUsd: number;
+  /** The cost of a turn that was cut short is not known: `costUsd` is the least it can be. */
+  costOpen?: true;
+  /** As of the last turn. */
+  closed?: ChatClosed[];
+}
+
+export interface ChatState {
+  /** `FLEET_CHAT=1`; off: `chats` is empty and every command is refused. */
+  enabled: boolean;
+  /** Newest first. Empty for a connection that is not a page. */
+  chats: FleetChat[];
+}
+
+/** Only from a page. `new` and `send` spend quota; one turn at a time per conversation. */
+export type ChatCommand = { type: 'chat' } & (
+  | { op: 'list' }
+  /** Asks for the turns of a conversation (`chat-turns`). */
+  | { op: 'open'; id: string }
+  | { op: 'new'; id: string; brand?: FleetBrand['id']; prompt: string }
+  | { op: 'send'; id: string; prompt: string }
+  | { op: 'stop'; id: string }
+  /** Refused while a turn runs. */
+  | { op: 'remove'; id: string }
+);
+
+/** To pages only. `chats`, `chat-turns`: answers to one connection. */
+export type ChatEvent =
+  | { type: 'chats'; chat: ChatState }
+  | { type: 'chat-turns'; id: string; turns: ChatTurn[] }
+  /** The conversation is new or changed; `turn`: the turn that did. */
+  | { type: 'chat'; chat: FleetChat; turn?: ChatTurn }
+  | { type: 'chat-gone'; id: string };
+
 export type FleetEvent =
   | {
       type: 'snapshot';
@@ -469,6 +570,8 @@ export type FleetEvent =
       studio?: StudioState;
       /** TASK-738; older bridges omit it. `learn`: "Markayı tanı" is switched on. */
       knowledge?: { learn: boolean };
+      /** TASK-739; older bridges omit it. */
+      chat?: ChatState;
     }
   | KnowledgeEvent
   | { type: 'schedules'; schedules: ScheduleState }
@@ -476,6 +579,7 @@ export type FleetEvent =
   /** Answers to one connection: the preview it asked for; the preview it approved is on disk. */
   | { type: 'studio-preview'; preview: StudioPreview }
   | { type: 'studio-done'; id: string }
+  | ChatEvent
   | { type: 'session'; session: FleetSession }
   /** TASK-730: a terminal session left the list (too old, over the cap, file gone). */
   | { type: 'drop'; sessionId: string }
@@ -512,7 +616,8 @@ export type FleetCommand =
   /** TASK-733. `run` = "Şimdi çalıştır", a manual start. Refused while the feature is off. */
   | ScheduleCommand
   | StudioCommand
-  | KnowledgeCommand;
+  | KnowledgeCommand
+  | ChatCommand;
 
 /**
  * TASK-734. Nothing but `apply` writes, and it names a preview the bridge made. `list` reads the

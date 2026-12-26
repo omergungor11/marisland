@@ -76,6 +76,7 @@ import {
 import { allowedRequest } from './origin.ts';
 import { createScheduler, offState } from './scheduler.ts';
 import { createStudio, type StudioClient } from './studio.ts';
+import { createChat } from './chat.ts';
 import { createTerminalWatcher } from './terminal.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
 import { leaveBrand, loadBrands, removeBrand, saveBrand } from './brands.ts';
@@ -253,7 +254,7 @@ const terminal = termCfg.enabled
       projects: termCfg.projects,
       banned: [userInfo().username, basename(homedir())].map((w) => w.toLowerCase()),
       home: homedir(),
-      isOwn: (id) => runs.has(id) || index.sessions.some((s) => s.id === id),
+      isOwn: (id) => runs.has(id) || index.sessions.some((s) => s.id === id) || chat.owns(id),
       // never persisted: these stay out of fleet/runs
       publish: (session) => broadcast({ type: 'session', session }),
       drop: (sessionId) => broadcast({ type: 'drop', sessionId }),
@@ -926,6 +927,20 @@ const brandDesk = createBrandDesk({
   env: process.env,
 });
 
+/* ---------------------------------------------------------------- chat (TASK-739) */
+
+const chat = createChat({
+  enabled: process.env.FLEET_CHAT === '1',
+  home,
+  claude: 'claude',
+  claudeDir: process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
+  brands: () => loadBrands(home),
+  projects: () => loadProjects(home),
+  // TASK-738: brandCard(home, brand) of every brand
+  cards: () => '',
+  now: () => Date.now(),
+});
+
 /* ---------------------------------------------------------------- commands + http */
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -1027,6 +1042,13 @@ function handleCommand(ws: WebSocket, raw: string, client: StudioClient): void {
         brandDesk.command(v, client);
       } catch (e) {
         reply({ type: 'error', message: (e as Error).message, command: 'knowledge' });
+      }
+      return;
+    case 'chat':
+      try {
+        chat.command(v, client);
+      } catch (e) {
+        reply({ type: 'error', message: (e as Error).message, command: 'chat' });
       }
       return;
     default:
@@ -1193,6 +1215,7 @@ wss.on('connection', (ws, req) => {
     clients.delete(ws);
     studio.leave(client);
     brandDesk.leave(client);
+    chat.leave(client);
   });
   // a message over the limit ends its own connection, not the bridge
   ws.on('error', () => clients.delete(ws));
@@ -1215,13 +1238,16 @@ wss.on('connection', (ws, req) => {
     schedules: scheduler?.state() ?? offState(schedCfg),
     studio: studio.state(),
     knowledge: brandDesk.info(),
+    chat: chat.state(client),
   };
   ws.send(JSON.stringify(snap));
+  chat.join(client);
 });
 
 server.listen(cfg.port, HOST, () => {
   console.info(`fleet bridge: http://localhost:${cfg.port}  ws ${FLEET_WS_PATH}`);
   // only now: a second bridge that could not take the port must not start anything
+  chat.start();
   if (scheduler) {
     scheduler.start();
     console.info(`fleet schedule: on, at most ${schedCfg.maxPerDay} automatic starts a day`);
@@ -1235,6 +1261,7 @@ server.listen(cfg.port, HOST, () => {
 });
 
 const shutdown = (): void => {
+  chat.close();
   scheduler?.stop();
   terminal?.stop();
   brandDesk.stop();
