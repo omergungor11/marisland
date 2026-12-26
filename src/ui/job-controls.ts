@@ -16,7 +16,8 @@ import { escHtml as esc } from './md.ts';
 
 export interface JobMenu {
   el: HTMLElement;
-  draw(job: string, title: string, items: readonly JobAct[]): void;
+  /** `sure`: "Durdur" was pressed once and asks for the second press. */
+  draw(job: string, title: string, items: readonly JobAct[], sure: boolean): void;
   focus(which: 'first' | 'last'): void;
   /** Arrows, Home and End; false for any other key. */
   move(e: KeyboardEvent): boolean;
@@ -29,14 +30,14 @@ export function createJobMenu(): JobMenu {
   const items = (): HTMLButtonElement[] => [...el.querySelectorAll('button')];
   return {
     el,
-    draw(job, title, list) {
+    draw(job, title, list, sure) {
       el.setAttribute('aria-label', J.moreLabel(title));
       setHtml(
         el,
         list
           .map(
             (a) =>
-              `<button type="button" role="menuitem" tabindex="-1" data-do="${a}" data-id="${esc(job)}" data-k="menu:${a}">${esc(a === 'decide' ? J.decide : a === 'ask' ? J.seeAsk : J.act[a])}</button>`,
+              `<button type="button" role="menuitem" tabindex="-1" data-do="${a}" data-id="${esc(job)}" data-k="menu:${a}"${sure && a === 'stop' ? ' data-tone="sure"' : ''}>${esc(a === 'decide' ? J.decide : a === 'ask' ? J.seeAsk : sure && a === 'stop' ? J.act.stopSure : J.act[a])}</button>`,
           )
           .join(''),
       );

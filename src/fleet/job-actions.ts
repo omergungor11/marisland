@@ -46,7 +46,7 @@ export const replyTarget = (job: Job): FleetSession | null =>
   job.steps.filter((x) => x.depth === 0 && x.session && !isTerminal(x.session)).at(-1)?.session ??
   null;
 
-/** The session "Tekrar dene" copies: the one the user's request started. */
+/** The session "Tekrar dene" copies: the one the user's request started. Not for a route, it has several. */
 export const retryTarget = (job: Job): FleetSession | null => own(job)[0] ?? null;
 
 export function jobActions(
@@ -58,7 +58,7 @@ export function jobActions(
   const done = job.column === 'done';
   const stop = bridge && stopTargets(job).length > 0;
   const reply = bridge && done && replyTarget(job) !== null;
-  const retry = bridge && done && retryTarget(job) !== null;
+  const retry = bridge && done && !job.route && retryTarget(job) !== null;
 
   const wait = job.waits[0]?.kind;
   const main: JobAct | null = wait
@@ -71,9 +71,11 @@ export function jobActions(
         ? 'stop'
         : retry && (job.failed || job.stopped)
           ? 'retry'
-          : reply
-            ? 'reply'
-            : null;
+          : job.route && (job.failed || job.stopped)
+            ? 'route'
+            : reply
+              ? 'reply'
+              : null;
   const list: (JobAct | false)[] = [
     job.route !== undefined && 'route',
     reply && 'reply',

@@ -195,6 +195,7 @@ export const JOB_CSS = `
 @media (hover:hover){.mar-jcard-open:hover{background:#3B3A5A0A;}.mar-jact:hover{filter:brightness(1.15);}}
 /* TASK-745: actions. Two classes on every button: ".mar-hud button" beats one. */
 .mar-jobs .mar-jact[data-tone="quiet"]{background:#3B3A5A14;color:${UI.ink};}
+.mar-jobs .mar-jact[data-tone="sure"],.mar-jmenu button[data-tone="sure"]{background:#B83A32;color:#FFFFFF;}
 .mar-jobs .mar-jact[aria-disabled="true"]{background:#3B3A5A12;color:${ink(0.3)};cursor:default;}
 .mar-jobs .mar-jmore{flex:none;width:28px;height:24px;border:0;border-radius:999px;padding:0 0 6px;background:#3B3A5A0F;color:${UI.ink};font:800 14px/1 ${nun};cursor:pointer;}
 .mar-jobs .mar-jmore[aria-expanded="true"]{background:${UI.ink};color:#FFFFFF;}

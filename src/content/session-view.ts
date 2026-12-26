@@ -130,12 +130,16 @@ export const JOBS = {
     route: 'Rotaya git',
     reply: 'Yanıtla',
     stop: 'Durdur',
+    /** The second press: a card can move under the pointer. */
+    stopSure: 'Evet, durdur',
     retry: 'Tekrar dene',
     pin: 'Sabitle',
     unpin: 'Sabitlemeyi kaldır',
     archive: 'Arşivle',
     unarchive: 'Arşivden çıkar',
   },
+  /** How long "Evet, durdur" stays before it is "Durdur" again. */
+  sureMs: 6000,
   more: '…',
   moreLabel: (title: string): string => `Diğer işlemler: ${title}`,
   pinnedTag: 'Sabit',

@@ -219,6 +219,9 @@ export function createJobsTab(
   const drafts = createDrafts();
   /** The job whose menu, reply box or "try again" form is open ('' none). */
   let menuId = '';
+  /** The job whose "Durdur" was pressed once ('' none); it falls back by itself. */
+  let armed = '';
+  let armTimer: ReturnType<typeof setTimeout> | null = null;
   let replyId = '';
   let replyFor = '';
   let redoId = '';
@@ -327,8 +330,8 @@ export function createJobsTab(
       .filter(Boolean)
       .join(' · ');
   };
-  const button = (job: Job, key: string, attr: string, label: string, quiet = false): string =>
-    `<button class="mar-jact" type="button" data-id="${esc(job.id)}" data-k="${esc(key)}" ${attr}${quiet ? ' data-tone="quiet"' : ''} aria-label="${esc(`${label}: ${job.title}`)}">${esc(label)}</button>`;
+  const button = (job: Job, key: string, attr: string, label: string, tone = ''): string =>
+    `<button class="mar-jact" type="button" data-id="${esc(job.id)}" data-k="${esc(key)}" ${attr}${tone ? ` data-tone="${tone}"` : ''} aria-label="${esc(`${label}: ${job.title}`)}">${esc(label)}</button>`;
   /** The button a waiting item brings: the inbox card, the session, the route's conversation. */
   const action = (it: JobWait, job: Job): string => {
     const [attr, label] =
@@ -349,7 +352,10 @@ export function createJobsTab(
         J.act.route,
       );
     if (act === 'decide' || act === 'ask') return '';
-    return button(job, `do:${job.id}:${act}`, `data-do="${act}"`, J.act[act], act === 'stop');
+    const sure = act === 'stop' && armed === job.id;
+    const tone = sure ? 'sure' : act === 'stop' ? 'quiet' : '';
+    const label = sure ? J.act.stopSure : J.act[act];
+    return button(job, `do:${job.id}:${act}`, `data-do="${act}"`, label, tone);
   };
   /** Why the last command of this job was not taken ('' none). */
   const problemOf = (job: Job): string =>
@@ -595,7 +601,7 @@ export function createJobsTab(
       menu.el.remove();
       return;
     }
-    menu.draw(job.id, job.title, items);
+    menu.draw(job.id, job.title, items, armed === job.id);
     if (menu.el.parentElement !== host) {
       host.append(menu.el);
       reveal = menu.el;
@@ -750,6 +756,7 @@ export function createJobsTab(
     colsEl.scrollTop = 0;
   };
   const showJob = (id: string): void => {
+    arm('');
     openId = id;
     menuId = replyId = replyFor = redoId = '';
     for (const n of stepNodes.values()) n.remove();
@@ -815,7 +822,18 @@ export function createJobsTab(
     if (!drafts.submit(store, '', redo.island, o.now(), redo.agent, redo.project)) redoSent = null;
     render();
   };
+  const arm = (id: string): void => {
+    armed = id;
+    if (armTimer) clearTimeout(armTimer);
+    armTimer = id ? setTimeout(() => (arm(''), render()), J.sureMs) : null;
+  };
   const run = (act: JobAct, job: Job): void => {
+    // cards move while jobs run: the first press only asks, on the job it was meant for
+    if (act === 'stop' && armed !== job.id) {
+      arm(job.id);
+      return render();
+    }
+    arm('');
     const fromMenu = menuId === job.id;
     menuId = '';
     unsent = '';
@@ -980,6 +998,11 @@ export function createJobsTab(
   /** A press anywhere else closes the menu; the focus goes where the press was. */
   const onOutside = (e: PointerEvent): void => {
     const t = e.target as HTMLElement;
+    // a button answers for itself: a redraw now could take it away before its click
+    if (armed && !t.closest?.('button')) {
+      arm('');
+      render();
+    }
     if (!menuId || menu.el.contains(t) || t.closest?.(`[data-more="${CSS.escape(menuId)}"]`))
       return;
     menuId = '';
@@ -1026,6 +1049,7 @@ export function createJobsTab(
     },
     back,
     dispose() {
+      arm('');
       el.removeEventListener('click', onClick);
       el.removeEventListener('change', onChange);
       el.removeEventListener('keydown', onKey);

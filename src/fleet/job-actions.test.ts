@@ -112,7 +112,10 @@ describe('what a job offers (TASK-745)', () => {
       expect(act(j)).toEqual(offers('route', ['pin']));
     }
     const over = job([mk('a')], [], [route('done')]);
-    expect(act(over)).toEqual(offers('reply', ['route', 'retry', 'pin', 'archive']));
+    // "try again" would copy its first step only
+    expect(act(over)).toEqual(offers('reply', ['route', 'pin', 'archive']));
+    const bad = job([mk('a', { status: 'error' })], [], [route('error')]);
+    expect(act(bad)).toEqual(offers('route', ['reply', 'pin', 'archive']));
     const held = job([mk('a', { status: 'waiting' })], [gate('a')], [route('paused')]);
     expect(act(held)).toEqual(offers('decide', ['route', 'pin']));
   });
