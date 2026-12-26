@@ -43,6 +43,7 @@ import {
 } from '../fleet/rows.ts';
 import { pageOf, relTime } from '../fleet/sessions.ts';
 import { longRunning } from '../fleet/stats.ts';
+import { usableAgents } from '../fleet/studio-view.ts';
 import { isTerminal, stateGlyph, whoOf } from '../fleet/state.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import type { BoardContext } from './board-context.ts';
@@ -212,6 +213,8 @@ export function createJobsTab(
   let stepOrder: string[] = [];
   let projKey = '';
   const marks = createMarkStore(o.capture ? null : browserStorage(), store.mode);
+  /** Read once per drawing (`build`), not once per card. */
+  let marked = marks.get();
   /** The same guarded drafts as the session view: a text leaves them once the bridge took it. */
   const drafts = createDrafts();
   /** The job whose menu, reply box or "try again" form is open ('' none). */
@@ -229,14 +232,12 @@ export function createJobsTab(
   let reveal: HTMLElement | null = null;
 
   const projectName = (id: string): string => projects().find((p) => p.id === id)?.name ?? id;
-  const actionsOf = (job: Job): JobActions => {
-    const m = marks.get();
-    return jobActions(job, {
+  const actionsOf = (job: Job): JobActions =>
+    jobActions(job, {
       connected: store.connected,
-      pinned: m.pins.includes(job.id),
-      archived: m.archive.includes(job.id),
+      pinned: marked.pins.includes(job.id),
+      archived: marked.archive.includes(job.id),
     });
-  };
   const build = (): { jobs: Job[]; board: Board; now: number; tz: number } => {
     const now = o.now();
     const tz = o.tzMin(now);
@@ -247,6 +248,7 @@ export function createJobsTab(
       const pruned = pruneMarks(m, jobs);
       if (pruned !== m) marks.put((m = pruned));
     }
+    marked = m;
     const board = boardOf(jobs, {
       filters,
       query,
@@ -294,7 +296,7 @@ export function createJobsTab(
       .map((x) => (x.session ? longRunning(x.session, now, LONG) : null))
       .filter((ms): ms is number => ms !== null);
     const list = [
-      marks.get().pins.includes(job.id)
+      marked.pins.includes(job.id)
         ? `<span class="mar-atag mar-jtag-pin">${esc(J.pinnedTag)}</span>`
         : '',
       job.failed ? `<span class="mar-atag mar-jtag-fail">${esc(J.failedTag)}</span>` : '',
@@ -463,6 +465,8 @@ export function createJobsTab(
     const narrowed = filtersActive(filters) || query.trim() !== '';
     emptyEl.hidden = board.shown > 0;
     colsEl.hidden = board.shown === 0;
+    // the archive holds finished jobs only
+    colsEl.classList.toggle('mar-jobs-arch', filters.archived);
     if (board.shown === 0)
       setHtml(
         emptyEl,
@@ -625,9 +629,11 @@ export function createJobsTab(
     const s = retryTarget(job);
     if (!s) return null;
     const known = !s.project || projects().some((p) => p.id === s.project);
+    const agentKnown = usableAgents(store.studio, s.island).some((a) => a.name === s.agent);
     return {
       island: s.island,
-      agent: s.agent === 'default' ? '' : s.agent,
+      agent: agentKnown ? s.agent : '',
+      agentGone: !agentKnown && s.agent !== 'default',
       project: known ? (s.project ?? '') : '',
       text: s.prompt ?? '',
       noPrompt: s.prompt === undefined,
@@ -678,7 +684,10 @@ export function createJobsTab(
   };
 
   const focusKey = (k: string): boolean => {
-    const node = el.querySelector<HTMLElement>(`[data-k="${CSS.escape(k)}"]`);
+    // the board and the open job share keys: only the one on screen can take the focus
+    const node = [...el.querySelectorAll<HTMLElement>(`[data-k="${CSS.escape(k)}"]`)].find(
+      (n) => !n.closest('[hidden]'),
+    );
     node?.focus({ preventScroll: true });
     return !!node;
   };

@@ -117,6 +117,8 @@ export interface Redo {
   noPrompt: boolean;
   /** Its project is registered no more. */
   projectGone: boolean;
+  /** The island has its agent no more. */
+  agentGone: boolean;
 }
 
 export interface RedoForm {
@@ -188,6 +190,7 @@ export function createRedoForm(): RedoForm {
           [
             redo.noPrompt && !redo.text.trim() ? R.noPrompt : '',
             redo.projectGone ? R.projectGone : '',
+            redo.agentGone ? R.agentGone : '',
           ]
             .filter(Boolean)
             .join(' ') ||

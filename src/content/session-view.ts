@@ -156,6 +156,7 @@ export const JOBS = {
     hint: 'Yeni bir iş açar. “Başlat”a basmadan hiçbir şey çalışmaz, kota harcanmaz.',
     noPrompt: 'İlk metin kayıtlı değil: yeniden yazman gerekiyor.',
     projectGone: 'Projesi artık kayıtlı değil: projesiz başlar ya da başka bir proje seç.',
+    agentGone: 'Agent’ı artık yok: adanın kendisiyle başlar ya da başka bir agent seç.',
     island: 'Ada',
     project: 'Proje',
     noProject: 'Projesiz',

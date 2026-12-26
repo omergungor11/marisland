@@ -157,6 +157,8 @@ export const JOB_CSS = `
 .mar-jobs-empty{margin:28px 16px!important;text-align:center;font:700 13px/1.45 ${nun};color:${ink(0.3)};}
 .mar-jobs-empty b{display:block;margin-bottom:5px;font:600 17px/1.2 'Fredoka',sans-serif;color:${UI.ink};}
 .mar-jobs-cols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:8px;padding:8px 8px 0;}
+.mar-jobs-cols.mar-jobs-arch{grid-template-columns:minmax(0,1fr);}
+.mar-jobs-arch>[data-col="waiting"],.mar-jobs-arch>[data-col="running"]{display:none!important;}
 .mar-jobs-col{display:flex;flex-direction:column;min-height:0;min-width:0;}
 .mar-jobs-col h3{flex:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;padding:0 4px 6px;font:600 14px/1.2 'Fredoka',sans-serif;}
 .mar-jobs-col h3 em{font:800 12px/1 ${nun};font-style:normal;color:${ink(0.35)};}
