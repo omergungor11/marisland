@@ -66,6 +66,7 @@ import {
   claudeArgs,
   closeRun,
   openRun,
+  ownCost,
   requestWithTitle,
   tailSource,
   userRecord,
@@ -265,7 +266,7 @@ function handleStdoutLine(run: Run, raw: string): void {
     run.gotResult = true;
     run.finalText = r.result.text || run.lastText;
     Object.assign(patch, accumulate({ turns: run.baseTurns, costUsd: run.baseCost }, r.result));
-    patch.runs = closeRun(run.session.runs, now, r.result);
+    patch.runs = closeRun(run.session.runs, now, ownCost(run.baseCost, r.result));
     if (!run.stopRequested && !r.result.ok) {
       patch.status = 'error';
       patch.endedAt = now;

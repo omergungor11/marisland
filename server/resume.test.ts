@@ -7,6 +7,7 @@ import {
   closeRun,
   onlyCurrent,
   openRun,
+  ownCost,
   requestWithTitle,
   tailSource,
   userRecord,
@@ -42,12 +43,24 @@ describe('tailSource', () => {
 });
 
 describe('accumulate', () => {
-  it('adds per-run turns and cost to the earlier runs', () => {
-    expect(accumulate({ turns: 1, costUsd: 0.02 }, { turns: 2, costUsd: 0.03 })).toEqual({
-      turns: 3,
-      costUsd: 0.05,
-    });
+  it('adds the turns of each run; the cost is already the total of the conversation', () => {
+    // numbers of a real resumed session (claude 2.1.319)
+    const first = accumulate({ turns: 0, costUsd: 0 }, { turns: 30, costUsd: 0.6119 });
+    expect(first).toEqual({ turns: 30, costUsd: 0.6119 });
+    const second = accumulate({ turns: 30, costUsd: 0.6119 }, { turns: 8, costUsd: 0.7536 });
+    expect(second).toEqual({ turns: 38, costUsd: 0.7536 });
     expect(accumulate({ turns: 1, costUsd: 0.02 }, { turns: 2 })).toEqual({ turns: 3 });
+  });
+});
+
+describe('ownCost', () => {
+  it('is what this run added to the total', () => {
+    expect(ownCost(0, { turns: 30, costUsd: 0.6119 }).costUsd).toBe(0.6119);
+    expect(ownCost(0.6119, { turns: 8, costUsd: 0.7536 }).costUsd).toBeCloseTo(0.1417, 6);
+    expect(ownCost(0.5, { turns: 2 })).toEqual({ turns: 2 });
+  });
+  it('is unknown when the earlier sum was too high (records from before the fix)', () => {
+    expect(ownCost(1.3655, { turns: 2, costUsd: 0.9 })).toEqual({ turns: 2 });
   });
 });
 

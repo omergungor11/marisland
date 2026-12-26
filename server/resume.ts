@@ -50,14 +50,31 @@ export function tailSource(
   return memFirstSeq === null || memFirstSeq <= from ? 'memory' : 'disk';
 }
 
-/** `result` carries per-invocation numbers: add them to what earlier runs of the session had. */
+/**
+ * A `result` after `--resume` counts the turns of its own run, but its `total_cost_usd` is the total of
+ * the whole conversation: turns are added up, the cost replaces what was known.
+ */
 export function accumulate(
   base: { turns: number; costUsd: number },
   r: Pick<ResultInfo, 'turns' | 'costUsd'>,
 ): { turns: number; costUsd?: number } {
   return {
     turns: base.turns + r.turns,
-    ...(r.costUsd !== undefined ? { costUsd: base.costUsd + r.costUsd } : {}),
+    ...(r.costUsd !== undefined ? { costUsd: r.costUsd } : {}),
+  };
+}
+
+/**
+ * The run's own numbers for `closeRun`: its cost is what it added to `base`, the total before it. A
+ * lower total means `base` was summed twice by an older bridge: the run's share is unknown.
+ */
+export function ownCost(
+  base: number,
+  r: Pick<ResultInfo, 'turns' | 'costUsd'>,
+): Pick<ResultInfo, 'turns' | 'costUsd'> {
+  return {
+    turns: r.turns,
+    ...(r.costUsd !== undefined && r.costUsd >= base ? { costUsd: r.costUsd - base } : {}),
   };
 }
 
