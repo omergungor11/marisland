@@ -5,7 +5,7 @@ import { INBOX_CSS } from './inbox-styles.ts';
 import { REPORT_CSS } from './report-styles.ts';
 import { SCHEDULE_CSS } from './schedule-styles.ts';
 import { STUDIO_CSS } from './studio-styles.ts';
-import { SESSION_CSS } from './session-styles.ts';
+import { JOB_CSS, SESSION_CSS } from './session-styles.ts';
 import { UI } from '../content/palette.ts';
 import { HUD } from '../content/ui.ts';
 import { mixHex } from './hud-math.ts';
@@ -476,13 +476,8 @@ export const ADMIN_CSS = `
 .mar-aadd-open{width:100%;min-height:92px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;color:${muted(0.45)};font:700 12px/1.3 'Nunito',sans-serif;}
 .mar-aadd-open b{font:600 17px/1.1 'Fredoka',sans-serif;color:${UI.ink};}
 .mar-aadd-form{display:flex;flex-direction:column;gap:6px;}
-/* Session'lar (TASK-630): filter bar over a scrolling list of two-line rows */
+/* chips, discs and selects the tabs share */
 .mar-admin-tabn{font-style:normal;font-weight:800;color:${muted(0.45)};}
-.mar-admin-sessions{height:100%;display:flex;flex-direction:column;}
-.mar-asess-bar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 12px;border-bottom:${line};}
-.mar-asess-grp{display:flex;align-items:center;gap:3px;flex-wrap:nowrap;}
-.mar-asess-sort{margin-left:auto;}
-.mar-asess-lbl{font:800 11px/1 'Nunito',sans-serif;color:${muted(0.5)};margin-right:3px;}
 .mar-asf{display:inline-flex;align-items:center;gap:4px;border:0;border-radius:999px;padding:5px 9px;background:#3B3A5A0A;font:800 11.5px/1 'Nunito',sans-serif;color:${muted(0.25)};cursor:pointer;white-space:nowrap;}
 .mar-asf em{font-style:normal;font-weight:800;color:${muted(0.5)};}
 .mar-asf[aria-pressed="true"]{background:${UI.ink};color:#FFFFFF;}
@@ -493,46 +488,7 @@ export const ADMIN_CSS = `
 @media (hover:hover){.mar-asdisc:hover{opacity:.8;}}
 .mar-asess-proj{height:24px;max-width:150px;border:0;border-radius:999px;background:#3B3A5A0A;padding:0 8px;font:800 11.5px/1 'Nunito',sans-serif;color:${muted(0.25)};cursor:pointer;outline:none;}
 .mar-asess-proj.mar-asess-proj-on{background:${UI.ink};color:#FFFFFF;}
-/* counters strip (TASK-634) */
-.mar-astats{flex:0 1 auto;min-height:74px;max-height:62%;overflow-y:auto;padding:6px 12px;border-bottom:${line};scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;overscroll-behavior:contain;}
-.mar-astats-head{display:flex;flex-wrap:wrap;align-items:center;gap:3px;}
-.mar-astats-per{display:flex;gap:3px;}
-.mar-astats-per[hidden],.mar-astats-long[hidden]{display:none;}
-.mar-astats .mar-astats-long{margin-left:auto;background:#FFD277;color:${UI.ink};}
-.mar-astats table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:3px;font:800 12px/1.35 'Nunito',sans-serif;font-variant-numeric:tabular-nums;}
-.mar-astats th,.mar-astats td{padding:1px 4px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.mar-astats th:first-child{width:22%;text-align:left;}
-.mar-astats thead th{font-size:10.5px;color:${muted(0.45)};}
-.mar-astats th .mar-asrow-disc{display:inline-block;width:8px;height:8px;margin-right:5px;}
-.mar-astats .mar-alink{font-size:12px;cursor:pointer;}
-.mar-astats-note{margin:4px 0 0;font:700 10.5px/1.35 'Nunito',sans-serif;color:${muted(0.4)};}
-.mar-admin-narrow .mar-astats{padding:5px 8px;}
-.mar-admin-narrow .mar-astats table{font-size:11px;}
-.mar-admin-narrow .mar-astats th,.mar-admin-narrow .mar-astats td{padding:1px 2px;}
-.mar-admin-narrow .mar-astats thead th{font-size:9.5px;}
-.mar-asrow-long{flex:none;padding:2px 7px;background:#FFD277;color:${UI.ink};}
-.mar-asess-list{flex:1;min-height:0;overflow-y:auto;padding:6px 6px 14px;display:flex;flex-direction:column;gap:1px;scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;overscroll-behavior:contain;}
-.mar-asrow{flex:none;display:flex;flex-direction:column;gap:3px;width:100%;border:0;background:none;text-align:left;border-radius:12px;padding:6px 10px 7px;cursor:pointer;color:${UI.ink};box-shadow:inset 3px 0 0 var(--acc);}
-@media (hover:hover){.mar-asrow:hover{background:#3B3A5A0A;}}
-.mar-asrow-l1,.mar-asrow-l2{display:flex;align-items:center;gap:6px;min-width:0;}
-.mar-asrow-l1 .mar-fdot{flex:none;display:inline-flex;}
 .mar-asrow-disc{flex:none;width:10px;height:10px;border-radius:50%;background:var(--acc);box-shadow:inset 0 -1.5px 0 #3B3A5A26;}
-.mar-asrow-kid{flex:none;font:800 12px/1 'Nunito',sans-serif;color:${muted(0.45)};}
-.mar-asrow-agent{flex:none;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 12px/1.2 'Nunito',sans-serif;color:${muted(0.35)};}
-.mar-asrow-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 13.5px/1.25 'Nunito',sans-serif;}
-.mar-asrow-time{flex:none;font:700 11.5px/1 'Nunito',sans-serif;color:${muted(0.45)};white-space:nowrap;}
-.mar-asrow-l2{padding-left:16px;font:600 11.5px/1.25 'Nunito',sans-serif;color:${muted(0.4)};}
-.mar-asrow-proj{flex:none;padding:2px 7px;}
-.mar-asrow-req{flex:none;max-width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:800;color:${muted(0.3)};}
-.mar-asrow-req::before{content:'▸ ';color:${muted(0.55)};}
-.mar-asrow-nums{flex:none;white-space:nowrap;font-weight:800;}
-.mar-asrow-last{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 11px/1.25 ${mono};color:${muted(0.45)};}
-.mar-asrow-done .mar-asrow-title{color:${muted(0.2)};}
-.mar-asess-foot{flex:none;display:flex;justify-content:center;padding-top:6px;}
-.mar-asess-foot:empty{display:none;}
-.mar-admin-narrow .mar-asess-bar{gap:6px 8px;padding:7px 10px;}
-.mar-admin-narrow .mar-asess-grp{gap:2px;}
-.mar-admin-narrow .mar-asess-lbl{display:none;}
 .mar-admin-narrow .mar-asf{padding:4px 6px;font-size:11px;}
 .mar-admin-narrow .mar-asdisc{width:15px;height:15px;}
 .mar-admin-narrow .mar-asess-proj{max-width:112px;padding:0 4px;font-size:11px;}
@@ -596,6 +552,7 @@ export const ADMIN_CSS = `
 .mar-md a.mar-md-wiki{border-bottom:0;background:#4FC3C924;border-radius:6px;padding:0 4px;}
 .mar-md a.mar-md-dead{color:${muted(0.5)};background:#3B3A5A0A;border-bottom:0;cursor:help;text-decoration:line-through;text-decoration-color:#3B3A5A55;}
 .mar-md .mar-md-hit{background:#FFE9A8;border-radius:6px;box-shadow:0 0 0 4px #FFE9A8;}
+${JOB_CSS}
 ${REPORT_CSS}
 ${SCHEDULE_CSS}
 ${STUDIO_CSS}

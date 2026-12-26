@@ -35,7 +35,7 @@ export const FLEET_PANEL = {
     stopped: 'durduruldu',
   } satisfies Record<SessionStatus, string>,
   liveCount: (n: number): string => `${n} canlı`,
-  /** Under the list: sessions past `rowCap` (opens the Session'lar tab). */
+  /** Under the list: sessions past `rowCap` (opens the İşler tab). */
   more: (n: number): string => `+${n} daha`,
   empty: 'Bu adada session yok · + ile başlat',
   /** TASK-583: the "+" button of the header / an island block opens the new-session prompt box. */
@@ -630,7 +630,7 @@ export const ADMIN = {
   /** Tab ids (URL `admin=<tab>:<path>`) and labels, in bar order. */
   tabs: [
     ['projeler', 'Projeler'],
-    ['sessionlar', 'Session’lar'],
+    ['sessionlar', 'İşler'],
     ['hafiza', 'Hafıza'],
     ['bilgi', 'Bilgi'],
     ['raporlar', 'Raporlar'],
@@ -676,43 +676,40 @@ export const ADMIN = {
       '#E86A92',
     ] as readonly string[],
   },
-  /** Session'lar tab (TASK-630): every fleet session, filtered, searched, sorted. */
+  /** İşler tab (TASK-744; the Session'lar tab of TASK-630): jobs on a board, filtered and sorted. */
   sessions: {
     /** Title-bar search placeholder while this tab is active. */
-    placeholder: 'Ara: başlık, agent, ada, proje, id',
-    /** Tab label count: all rows, or shown / all once a filter or the search narrows the list. */
+    placeholder: 'Ara: iş, agent, ada, proje, id',
+    /** Tab label count: all jobs, or shown / all once a filter or the search narrows the board. */
     tabCount: (shown: number, total: number, filtered: boolean): string =>
       filtered ? `${shown}/${total}` : `${total}`,
-    /** Rows rendered at once; the "N daha" button adds another page. */
-    pageSize: 60,
+    /** Cards of a column rendered at once; the "N daha" button adds another page. */
+    pageSize: 30,
+    /** Characters of a planned step's prompt in the job view (the inbox shows all of it). */
+    promptMax: 400,
     more: (n: number): string => `${n} daha`,
-    status: [
-      ['all', 'Tümü'],
-      ['live', 'Canlı'],
-      ['done', 'Bitti'],
-      ['fail', 'Hata · Durdu'],
-    ] as const,
     islandsAll: 'hepsi',
+    islandsLabel: 'Ada',
     project: { all: 'Tüm projeler', none: 'proje yok', label: 'Proje' },
+    periodLabel: 'Dönem',
     period: [
+      ['all', 'Her zaman'],
       ['today', 'Bugün'],
       ['week', '7 gün'],
-      ['all', 'Hepsi'],
     ] as const,
-    /** Days the "7 gün" chip reaches back (from `now`). */
+    /** Days "7 gün" reaches back (from `now`). */
     weekDays: 7,
-    rootOnly: 'yalnız kök',
-    rootOnlyHint: 'Hand-off ile açılan alt session’ları gizle',
+    /** The fold with the rest of the filters. */
+    filter: (on: number): string => (on ? `Filtre · ${on}` : 'Filtre'),
+    failedOnly: 'yalnız hata · durdu',
     sort: [
       ['new', 'Yeni'],
       ['duration', 'Süre'],
       ['cost', 'Maliyet'],
-      ['turns', 'Turn'],
+      ['turns', 'Tur'],
     ] as const,
     sortLabel: 'Sırala',
-    /** Child session marker (one per hand-off level). */
-    childMark: '↳',
-    empty: 'Eşleşen session yok',
+    empty: 'Eşleşen iş yok',
     clear: 'filtreleri temizle',
     /**
      * Relative start time: "az önce", "3 dk önce", "bugün 14:20", "dün 14:20", "Pzt 14:20",
@@ -745,29 +742,11 @@ export const ADMIN = {
     },
     captureTzMin: 180,
   },
-  /** Cost / time strip on the Session'lar tab (TASK-634). */
+  /** Long runs and how a total says what it leaves out (TASK-634; the report tab, `fleet/report.ts`). */
   stats: {
     /** A live run past this is flagged "uzun"; a terminal main thread past `longOpenMs` since it opened. */
     longRunMs: 30 * 60_000,
     longOpenMs: 4 * 3_600_000,
-    /** Viewport height from which the per-island table starts open. */
-    tableOpenMinHeight: 900,
-    title: 'Sayaçlar',
-    fleet: 'Filo',
-    filtered: 'Süzülen',
-    periods: [
-      ['today', 'Bugün'],
-      ['week', 'Son 7 gün'],
-    ] as const,
-    cols: {
-      cost: 'Maliyet',
-      work: 'Çalışma',
-      turns: 'Tur',
-      sessions: 'Session',
-      longest: 'En uzun',
-    },
-    islands: 'Adalar',
-    islandsPeriod: 'Ada satırlarının dönemi',
     /** Under a minute; above an hour the strip counts in hours ("6,5 sa"), never in days. */
     short: '<1 dk',
     minutes: (m: number): string => `${m} dk`,
@@ -775,19 +754,13 @@ export const ADMIN = {
       `${(h < 100 ? Math.round(h * 10) / 10 : Math.round(h)).toString().replace('.', ',')} sa`,
     none: '—',
     atLeast: '≥ ',
-    costUnknownHint: 'Bilinen maliyet yok',
-    childHint: (n: number): string => `${n} tanesi alt session`,
     long: 'uzun',
     longHint: (dur: string): string => `${dur} süredir çalışıyor`,
-    longChip: (n: number): string => `${n} session uzun sürüyor`,
     noteTerminal: (n: number): string =>
       `Terminal (${n}): maliyet yok, tur alt sınır, süre boş beklemeyi de sayar; yalnız son saatler listelenir.`,
     noteUnknown: (n: number): string => `${n} session’ın maliyeti henüz belli değil.`,
     noteEstimated: (n: number): string =>
       `${n} session’da koşu kaydı yok: süre açılıştan son harekete.`,
-    noteRule:
-      'Yerel gün. Maliyet ve tur koşunun bittiği güne yazılır. Paralel süreler toplanır. Dönem süzgeci tabloyu değiştirmez.',
-    noteIslands: 'Ada satırlarının toplamı filodan büyük olabilir.',
   },
   /** The mock bridge's 400 texts for `POST /api/projects`. */
   mockErrors: {

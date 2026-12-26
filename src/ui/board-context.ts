@@ -18,6 +18,8 @@ export interface BoardContext {
   capture: boolean;
   /** Open a session in the inspector's session view. */
   openSession(id: string): void;
+  /** Open this hand-off's card in the inbox, where it is answered (TASK-744). */
+  openGate(gateId: string): void;
   /** The wide mode is on screen (async loads render only then). */
   active(): boolean;
 }

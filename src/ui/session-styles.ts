@@ -133,3 +133,89 @@ export const SESSION_CSS = `
 /* short viewports: the log keeps its room */
 @media (max-height:600px){.mar-ses-id h3{-webkit-line-clamp:1;}.mar-ses-head{gap:5px;}}
 `;
+
+const ink = (k: number): string => mixHex(UI.ink, UI.muted, k);
+/** Red text on the cream surface (at least 4.5 : 1). */
+const bad = '#9A2F22';
+
+/**
+ * İşler (TASK-744, `board-jobs.ts`): three columns, one list on a narrow card, and the open job.
+ * No text is clamped by the layout: the strings are cut between words before they get here.
+ */
+export const JOB_CSS = `
+.mar-jobs{height:100%;min-height:0;}
+.mar-jobs-list{height:100%;display:flex;flex-direction:column;}
+.mar-jobs h3,.mar-jobs h4,.mar-jobs h5,.mar-jobs p,.mar-jobs ul,.mar-jobs ol{margin:0;padding:0;}
+.mar-jobs ul,.mar-jobs ol{list-style:none;}
+.mar-jsr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.mar-jobs-bar,.mar-jobs-extra{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 8px;border-bottom:1.5px solid #3B3A5A12;}
+.mar-jobs-isles,.mar-jobs-grp{display:flex;flex-wrap:wrap;align-items:center;gap:3px;}
+.mar-jobs-grp>span{font:800 11px/1 ${nun};color:${ink(0.35)};margin-right:3px;}
+.mar-jobs-bar .mar-asess-proj{flex:0 1 auto;min-width:92px;}
+.mar-jobs-filter{margin-left:auto;}
+.mar-jobs-filter[aria-expanded="true"]{background:#3B3A5A1F;}
+.mar-jobs-empty{margin:28px 16px!important;text-align:center;font:700 13px/1.45 ${nun};color:${ink(0.3)};}
+.mar-jobs-empty b{display:block;margin-bottom:5px;font:600 17px/1.2 'Fredoka',sans-serif;color:${UI.ink};}
+.mar-jobs-cols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:8px;padding:8px 8px 0;}
+.mar-jobs-col{display:flex;flex-direction:column;min-height:0;min-width:0;}
+.mar-jobs-col h3{flex:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;padding:0 4px 6px;font:600 14px/1.2 'Fredoka',sans-serif;}
+.mar-jobs-col h3 em{font:800 12px/1 ${nun};font-style:normal;color:${ink(0.35)};}
+.mar-jobs-col h3 em.mar-jobs-bad{color:${bad};}
+.mar-jobs-col[data-col="waiting"] h3{color:${amberInk};}
+.mar-jobs-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:1px 2px 12px;scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;}
+.mar-jobs-scroll ul{display:flex;flex-direction:column;gap:7px;}
+.mar-jobs-none{padding:8px 6px!important;font:700 12px/1.35 ${nun};color:${ink(0.35)};}
+.mar-jobs-idle{margin-top:5px;padding:0 4px;font:800 11.5px/1.3 ${nun};color:${ink(0.3)};}
+.mar-jobs-page{display:block;margin:8px auto 0;}
+.mar-jcard{border-radius:12px;background:#FFFFFF;box-shadow:inset 3px 0 0 var(--acc),0 2px 0 #3B3A5A14;overflow-wrap:break-word;}
+.mar-jcard[data-failed]{background:#FDF0EE;box-shadow:inset 3px 0 0 ${bad},inset 0 0 0 1px #9A2F2244;}
+.mar-jobs-col[data-col="waiting"] .mar-jcard{background:${amber};box-shadow:inset 3px 0 0 #E0A21F,inset 0 0 0 1px #E0A21F;}
+.mar-jcard-open{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;border:0;background:none;border-radius:12px;padding:8px 9px 8px 11px;text-align:left;cursor:pointer;color:${UI.ink};}
+.mar-jcard-open>span{max-width:100%;}
+.mar-jtitle{font:800 13.5px/1.3 ${nun};}
+.mar-jwho{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font:700 11.5px/1.3 ${nun};color:${ink(0.25)};}
+.mar-jwho b{font-weight:800;}
+.mar-jterm{display:inline-flex;align-items:center;gap:4px;}
+.mar-jtags{display:flex;flex-wrap:wrap;gap:4px;}
+.mar-jtag-fail{background:#9A2F22;color:#FFFFFF;}
+.mar-jtag-long{background:#FFD277;color:${UI.ink};}
+.mar-jchips{display:flex;flex-wrap:wrap;align-items:center;gap:3px;}
+.mar-jchip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px 2px 5px;border-radius:999px;background:${UI.surface};box-shadow:inset 0 0 0 1.5px var(--acc,#3B3A5A33);font:800 11px/1.3 ${nun};white-space:nowrap;color:${UI.ink};}
+.mar-jchip[data-s="planned"]{background:none;box-shadow:none;border:1.5px dashed var(--acc);}
+.mar-jglyph{display:flex;}
+.mar-jglyph svg{display:block;width:11px;height:11px;overflow:visible;}
+.mar-jarrow{font:800 11px/1 ${nun};color:${ink(0.45)};}
+.mar-jline{font:700 12px/1.4 ${nun};}
+.mar-jmeta{font:700 11px/1.3 ${nun};color:${ink(0.3)};font-variant-numeric:tabular-nums;}
+.mar-jcard-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 9px 9px 11px;font:700 11.5px/1.3 ${nun};}
+.mar-jcard-acts:empty{display:none;}
+.mar-jact{flex:none;border:0;border-radius:999px;padding:7px 14px;background:${UI.ink};color:#FFFFFF;font:800 12px/1 ${nun};cursor:pointer;white-space:nowrap;}
+@media (hover:hover){.mar-jcard-open:hover{background:#3B3A5A0A;}.mar-jact:hover{filter:brightness(1.15);}}
+/* one job */
+.mar-job{height:100%;overflow-y:auto;overscroll-behavior:contain;padding:8px 12px 16px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;overflow-wrap:break-word;scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;}
+.mar-job>*{flex:none;max-width:100%;}
+.mar-job-title{font:600 17px/1.25 'Fredoka',sans-serif;outline:none;}
+.mar-job-title:focus-visible,.mar-jobs button:focus-visible,.mar-jobs select:focus-visible{outline:2.5px solid ${UI.ink};outline-offset:1px;}
+.mar-job-head{display:flex;flex-direction:column;align-items:flex-start;gap:5px;}
+.mar-job-waits,.mar-job-steps{width:100%;display:flex;flex-direction:column;gap:7px;}
+.mar-job-waits:empty{display:none;}
+.mar-job h4{font:600 14px/1.2 'Fredoka',sans-serif;}
+.mar-jwait{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 10px;border-radius:12px;background:${amber};box-shadow:inset 0 0 0 1.5px #E0A21F;font:700 12.5px/1.4 ${nun};}
+.mar-jwait p{flex:1 1 200px;min-width:0;}
+.mar-job-steps>li{box-sizing:border-box;margin-left:calc(var(--depth,0) * 10px);display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:8px 10px 9px 12px;border-radius:12px;background:#3B3A5A0A;box-shadow:inset 3px 0 0 var(--acc);}
+.mar-jstep-head{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;font:700 11.5px/1.3 ${nun};color:${ink(0.25)};}
+.mar-jstep-head b{font-weight:800;color:${UI.ink};}
+.mar-jstep-title{font:800 12.5px/1.35 ${nun};}
+.mar-jtext{font:600 12.5px/1.45 ${nun};white-space:pre-line;}
+.mar-jnext{padding:6px 9px;border-radius:9px;background:#4FC3C922;}
+.mar-jquiet{font:700 12px/1.4 ${nun};color:${ink(0.3)};}
+.mar-jreason{font:800 12px/1.4 ${nun};color:${bad};}
+.mar-jreason:empty{display:none;}
+.mar-job h5{font:800 11.5px/1.2 ${nun};color:${ink(0.25)};}
+.mar-jfiles{font:500 11.5px/1.55 ${mono};overflow-wrap:anywhere;}
+/* narrow card and phone sheet: the columns become one list with headings */
+.mar-admin-narrow .mar-jobs-cols{display:block;overflow-y:auto;overscroll-behavior:contain;padding-bottom:10px;scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;}
+.mar-admin-narrow .mar-jobs-col{margin-bottom:12px;}
+.mar-admin-narrow .mar-jobs-scroll{overflow:visible;padding-bottom:0;}
+.mar-admin-narrow .mar-jobs-all{display:none;}
+`;

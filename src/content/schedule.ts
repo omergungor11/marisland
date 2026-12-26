@@ -29,10 +29,10 @@ export const SCHEDULE = {
   costDays: 30,
 
   views: [
-    ['liste', 'Liste'],
+    ['liste', 'Pano'],
     ['zamanli', 'Zamanlanmış'],
   ] as const,
-  viewsLabel: 'Session görünümü',
+  viewsLabel: 'İş görünümü',
   title: 'Zamanlanmış görevler',
   /** Tag of a session a schedule started. */
   tag: 'zamanlı',

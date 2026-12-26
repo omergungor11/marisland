@@ -2582,23 +2582,6 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     admin: 'hafiza:island:coding/memory/golge-acne.md',
     sets: ['dev'],
   },
-  // ---- TASK-630: the Session'lar tab at the F-admin-doc size, unfiltered (the mock's 25 sessions:
-  // live / done / stopped, projects, the Marketing hand-off parent) newest first
-  {
-    id: 'F-admin-sessions',
-    title: 'Inspector wide · Session’lar',
-    seed: 1001,
-    cam: 'overview',
-    time: 14,
-    simt: 2,
-    width: 1056,
-    height: 588,
-    hud: true,
-    fleet: 'mock',
-    panel: 'admin',
-    admin: 'sessionlar',
-    sets: ['dev'],
-  },
   // TASK-591 F-portraits: the fleet list with every session's bot portrait
   {
     id: 'F-portraits',
@@ -2718,37 +2701,34 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     admin: 'sessionlar',
     sets: ['dev'],
   },
-  // ---- TASK-634: the counters strip at the smallest desktop size and on a phone
-  {
-    id: 'F-stats-540',
-    title: 'Session’lar counters · 960×540',
+  // ---- TASK-744: İşler. The board (three columns), one job with its steps, the narrow card (one list),
+  // the phone sheet, and a search that matches nothing
+  ...(
+    [
+      ['F-jobs', 'İşler · board', 'sessionlar', 1280, 720],
+      ['F-job', 'İşler · a finished job', 'sessionlar:@is,done', 1280, 720],
+      ['F-job-chain', 'İşler · a chain that waits', 'sessionlar:@is,req-chain', 960, 540],
+      ['F-jobs-540', 'İşler · narrow, 960×540', 'sessionlar', 960, 540],
+      ['F-jobs-phone', 'İşler · phone', 'sessionlar', 390, 844],
+      ['F-job-phone', 'İşler · phone, one job', 'sessionlar:@is,done', 390, 844],
+      ['F-jobs-empty', 'İşler · nothing matches', 'sessionlar:zzz', 960, 540],
+    ] as const
+  ).map(([id, title, admin, width, height]): ShotPreset => ({
+    id,
+    title,
     seed: 1001,
     cam: 'overview',
     time: 14,
     simt: 2,
-    width: 960,
-    height: 540,
+    ...(height === 720 ? { quality: 'medium' as const } : {}),
+    width,
+    height,
     hud: true,
     fleet: 'mock',
     panel: 'admin',
-    admin: 'sessionlar',
+    admin,
     sets: ['dev'],
-  },
-  {
-    id: 'F-stats-phone',
-    title: 'Session’lar counters · phone',
-    seed: 1001,
-    cam: 'overview',
-    time: 14,
-    simt: 2,
-    width: 390,
-    height: 844,
-    hud: true,
-    fleet: 'mock',
-    panel: 'admin',
-    admin: 'sessionlar',
-    sets: ['dev'],
-  },
+  })),
   {
     id: 'F-desk-phone',
     title: 'Small viewport · no dock, sheet',
