@@ -18,6 +18,8 @@ export interface FakeNext {
   /** `result` and the last assistant text. */
   text?: string;
   subtype?: string;
+  /** `num_turns`, 1 when unset. */
+  turns?: number;
   /** `total_cost_usd`. */
   cost?: number;
   tool?: string;
@@ -29,12 +31,19 @@ export interface FakeNext {
   deaf?: boolean;
   /** Does not end after its result. */
   lingers?: boolean;
+  /** Answers only once the file `go` is beside it. */
+  waits?: boolean;
+  /** Writes this file (absolute) half a second after its result. */
+  plants?: string;
 }
 
 const SCRIPT = `
 const fs = require('fs'), path = require('path');
 const dir = __dirname, args = process.argv.slice(2);
-const next = JSON.parse(fs.readFileSync(path.join(dir, 'next.json'), 'utf8'));
+const plan = path.join(dir, 'next.json');
+const list = [JSON.parse(fs.readFileSync(plan, 'utf8'))].flat();
+const next = list[0];
+if (list.length > 1) fs.writeFileSync(plan, JSON.stringify(list.slice(1)));
 const input = fs.readFileSync(0, 'utf8');
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('CLAUDE')));
 fs.appendFileSync(path.join(dir, 'calls'), JSON.stringify({ args, cwd: process.cwd(), input, env }) + '\\n');
@@ -42,7 +51,7 @@ if (next.dies) { console.error(next.dies); process.exit(1); }
 const say = (o) => fs.writeSync(1, JSON.stringify(o) + '\\n');
 const flag = (f) => args.includes(f) ? args[args.indexOf(f) + 1] : undefined;
 const session_id = flag('--session-id') || flag('--resume');
-const result = (o) => say({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, session_id, result: next.text || '', ...o });
+const result = (o) => say({ type: 'result', subtype: 'success', is_error: false, num_turns: next.turns || 1, session_id, result: next.text || '', ...o });
 const stay = () => setInterval(() => process.ppid === 1 && process.exit(), 50);
 if (next.deaf) for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => {});
 else if (next.hangs) process.on('SIGINT', () => {
@@ -54,24 +63,31 @@ const content = [];
 if (next.tool) content.push({ type: 'tool_use', id: 't', name: next.tool, input: {} });
 if (next.text) content.push({ type: 'text', text: next.text });
 if (content.length) say({ type: 'assistant', message: { content } });
+const nap = new Int32Array(new SharedArrayBuffer(4));
+while (next.waits && !fs.existsSync(path.join(dir, 'go'))) {
+  if (process.ppid === 1) process.exit();
+  Atomics.wait(nap, 0, 0, 20);
+}
 if (next.hangs || next.deaf) stay();
 else {
   const subtype = next.subtype || 'success';
   result({ subtype, is_error: subtype !== 'success', total_cost_usd: next.cost, structured_output: next.structured });
+  if (next.plants) { Atomics.wait(nap, 0, 0, 500); fs.writeFileSync(next.plants, 'x'); }
   if (next.lingers) stay();
 }
 `;
 
 export function fakeClaude(dir: string): {
   path: string;
-  next(n: FakeNext): void;
+  /** A list: one after the other, the last one for every run after it. */
+  next(n: FakeNext | FakeNext[]): void;
   calls(): FakeCall[];
 } {
   mkdirSync(dir, { recursive: true });
   const path = join(dir, 'claude');
   writeFileSync(path, `#!${process.execPath}\n${SCRIPT}`);
   chmodSync(path, 0o755);
-  const next = (n: FakeNext): void => writeFileSync(join(dir, 'next.json'), JSON.stringify(n));
+  const next = (n: FakeNext | FakeNext[]): void => writeFileSync(join(dir, 'next.json'), JSON.stringify(n));
   next({ structured: { reply: 'tamam' }, cost: 0.01 });
   return {
     path,
