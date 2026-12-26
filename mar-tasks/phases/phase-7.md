@@ -145,3 +145,10 @@ The danger is one run that can read private things, reads text written by strang
 - The route card says when its cost is a minimum (`costOpen`), as the conversation does.
 - Bug: "Durdur" does nothing for an ordinary session that waits at a gate. It has to close the gate as refused and end the session as `stopped`, without starting its next turn. Test first.
 - Shots: the card with its menu, pinned, archive filter, a paused route; wide and phone.
+
+## Kept for TASK-748
+
+- The amber button says "3 iş seni bekliyor" where the board shows two jobs: one job waits for two decisions. Count one thing, or name it.
+- Money is written "$0.31" and "0.18 $". One form everywhere.
+- A `claude` process that outlives a killed bridge is not found; `route-go` could run beside it (D-227).
+- Allowed commands can read `fleet-private/`; `Grep` denies are best effort; no deny rule was tried with the real CLI (D-223).
