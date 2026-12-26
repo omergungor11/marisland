@@ -89,7 +89,13 @@ const http = (
       res.on('end', () => ok({ status: res.statusCode!, body: JSON.parse(text || '{}') as never }));
     });
     r.on('error', no);
-    r.end(body === undefined ? undefined : JSON.stringify(body));
+    if (body === undefined) return void r.end();
+    // cut inside the first letter of two bytes, as a long body is on its way
+    const bytes = Buffer.from(JSON.stringify(body));
+    const cut = bytes.findIndex((b) => b > 127) + 1;
+    if (!cut) return void r.end(bytes);
+    r.write(bytes.subarray(0, cut));
+    setTimeout(() => r.end(bytes.subarray(cut)), 50);
   });
 const sessions = (): FleetSession[] => {
   const by = new Map<string, FleetSession>();
@@ -209,7 +215,10 @@ describe('bridge with the private home', () => {
       name: 'Örnek Kahve',
       projects: ['ornek-site'],
     });
-    expect(made).toMatchObject({ status: 201, body: { brand: { id: 'ornek-kahve' } } });
+    expect(made).toMatchObject({
+      status: 201,
+      body: { brand: { id: 'ornek-kahve', name: 'Örnek Kahve' } },
+    });
     expect(await http('PATCH', '/api/brands/ornek-kahve', { note: 'not' })).toMatchObject({
       status: 200,
       body: { brands: [{ note: 'not', projects: ['ornek-site'] }] },
