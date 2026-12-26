@@ -11,7 +11,7 @@ import { createRng } from '../core/rng.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import type { KbApi, KbTreeResponse } from './kb.ts';
 import { foldSearch } from './search-fold.ts';
-import { mockProjects } from './mock.ts';
+import { mockBrands, mockProjects } from './mock.ts';
 import type { FleetProject, KbDoc, KbFile, KbFileKind, KbHit, KbSource } from './protocol.ts';
 
 interface RawFile {
@@ -432,6 +432,15 @@ export function createKbMock(seed: number, now: number): KbMock {
     byPath.set(r.path, { file, raw: r.raw });
   }
   const projects = new Map<string, FleetProject>(mockProjects(now).map((p) => [p.id, p]));
+  let brands = mockBrands(now);
+  const slugOf = (name: string): string =>
+    name
+      .toLocaleLowerCase('tr')
+      .replace(/[ıİ]/g, 'i')
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
   return {
     raw: (path) => byPath.get(path)?.raw,
     tree: (): Promise<KbTreeResponse> =>
@@ -463,19 +472,29 @@ export function createKbMock(seed: number, now: number): KbMock {
     removeProject(id) {
       return Promise.resolve(projects.delete(id) ? {} : { error: ADMIN.mockErrors.missing });
     },
+    saveBrand({ name, projects: ps }, id) {
+      const old = brands.find((b) => b.id === id);
+      const n = (name ?? old?.name ?? '').trim();
+      const E = ADMIN.mockErrors;
+      if (id && !old) return Promise.resolve({ error: E.brandMissing });
+      if (!n) return Promise.resolve({ error: E.brandName });
+      if (brands.some((b) => b !== old && (b.name === n || b.id === slugOf(n))))
+        return Promise.resolve({ error: E.brandTaken });
+      const mine = ps ?? old?.projects ?? [];
+      const brand = { createdAt: now, ...old, id: old?.id ?? slugOf(n), name: n, projects: mine };
+      const next = brands.map((b) =>
+        b === old ? brand : { ...b, projects: b.projects.filter((p) => !mine.includes(p)) },
+      );
+      brands = old ? next : [...next, brand];
+      return Promise.resolve({ brands });
+    },
     addProject({ name, dir, note }) {
       const n = name.trim();
       const d = dir.trim();
       if (!n) return Promise.resolve({ error: ADMIN.mockErrors.name });
       if (!d.startsWith('/') && !d.startsWith('~/'))
         return Promise.resolve({ error: ADMIN.mockErrors.dir });
-      const id = n
-        .toLocaleLowerCase('tr')
-        .replace(/[ıİ]/g, 'i')
-        .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '');
+      const id = slugOf(n);
       if (!id || projects.has(id)) return Promise.resolve({ error: ADMIN.mockErrors.taken });
       const project: FleetProject = {
         id,

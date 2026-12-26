@@ -37,6 +37,10 @@ raporuna "HQ'ya öneri" olarak yaz.
 - Prompt `Proje: <ad> — <dizin>` ile başlıyorsa iş o dizinde yaşar (`--add-dir` ile eklenmiştir). Yalnız
   orada ve kendi ada dizininde yaz; projenin kendi `CLAUDE.md`'si o dizinin içinde geçerlidir.
   Projede de commit yok, push yok.
+- **`fleet-private/` sana kapalı**: okuma, listeleme, arama, yazma yok (kullanıcının projeleri, markaları). Oraya
+  yazılan bir şey session'ı `error` ile bitirir. Gereken bilgi prompt'unda gelir; gelmediyse raporunda sor.
+- **Bu repo herkese açık.** `memory/`, `knowledge/`, `reports/` git'e girer: kayıtlı proje ve marka adı, dizin yolu,
+  müşteri bilgisi oraya yazılmaz ("bir müşteri projesi" yeter). Ad yalnız son mesajında geçebilir.
 - Git: commit yok, push yok. Değişiklikleri working tree'de bırak; bridge ve HQ gözden geçirir.
 - Bütçe: `island.json` → `maxTurns` içinde kal. Başka adadan iş istemek için aşağıdaki biçimi kullan;
   hedef adayı kendin başlatmazsın, kullanıcı kapıdan izin verir.

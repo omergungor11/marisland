@@ -68,6 +68,7 @@ async function boot(env: Record<string, string>): Promise<void> {
       PATH: [join(dir, 'bin'), ...SYSTEM].join(':'),
       HOME: dir,
       FLEET_RUNS_DIR: join(dir, 'runs'),
+      FLEET_PRIVATE_DIR: join(dir, 'private'),
       FLEET_PORT: String(port),
       FLEET_TERMINAL: '0',
       FLEET_SCHEDULE: '0',
@@ -147,7 +148,6 @@ beforeAll(async () => {
       recursive: true,
       filter: (f) => !f.startsWith(join(ROOT, 'fleet/runs/')),
     });
-  rmSync(join(repo, 'fleet/projects.json'), { force: true });
   cpSync(join(ROOT, 'package.json'), join(repo, 'package.json'));
   symlinkSync(realpathSync(join(ROOT, 'node_modules')), join(repo, 'node_modules'));
   writeFileSync(join(repo, '.gitignore'), 'node_modules\nfleet/runs/*\n');

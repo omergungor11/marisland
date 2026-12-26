@@ -180,6 +180,47 @@ describe('store projects (TASK-585)', () => {
     expect(st.projects.size).toBe(2);
   });
 
+  it('brands (TASK-737): snapshot, then the whole list; unset with an older bridge', () => {
+    const st = emptyFleetState();
+    const evs: FleetEvent[] = [];
+    createFleetMock({ seed: 1001, now: NOW, frozen: true }, (e) => evs.push(e)).stop();
+    for (const e of evs) applyFleetEvent(st, e);
+    expect(st.brands?.map((b) => b.id)).toEqual(['ornek-kahve', 'deneme-berber']);
+    applyFleetEvent(st, { type: 'brands', brands: [] });
+    expect(st.brands).toEqual([]);
+    const snap = evs.find((e) => e.type === 'snapshot')!;
+    applyFleetEvent(st, { ...snap, brands: undefined } as FleetEvent);
+    expect(st.brands).toBeUndefined();
+  });
+
+  it('saves a brand over POST / PATCH; the mock moves a project like the bridge (TASK-737)', async () => {
+    const calls: [string, string | undefined][] = [];
+    let status = 200;
+    const f = (async (url: string, init?: RequestInit) => {
+      calls.push([url, init?.method]);
+      return new Response(JSON.stringify(status === 200 ? { brands: [] } : { error: 'yok' }), {
+        status,
+      });
+    }) as unknown as typeof fetch;
+    const api = createKbApi('http://h:1', f);
+    expect(await api.saveBrand({ name: 'x' })).toEqual({ brands: [] });
+    await api.saveBrand({ projects: [] }, 'a');
+    expect(calls).toEqual([
+      ['http://h:1/api/brands', 'POST'],
+      ['http://h:1/api/brands/a', 'PATCH'],
+    ]);
+    status = 404;
+    expect(await api.saveBrand({}, 'x')).toEqual({ error: 'yok' });
+
+    const mock = createKbMock(1001, NOW);
+    const r = await mock.saveBrand({ projects: ['marisland', 'piton-studios'] }, 'deneme-berber');
+    expect(r.brands?.map((b) => b.projects)).toEqual([[], ['marisland', 'piton-studios']]);
+    expect((await mock.saveBrand({ name: 'Örnek Kahve' })).error).toBeTruthy();
+    expect((await mock.saveBrand({ name: ' ' })).error).toBeTruthy();
+    expect((await mock.saveBrand({}, 'yok')).error).toBeTruthy();
+    expect((await mock.saveBrand({ name: 'Yeni' })).brands?.at(-1)?.id).toBe('yeni');
+  });
+
   it('removes a project over DELETE and reports a refusal (TASK-619)', async () => {
     const calls: [string, string | undefined][] = [];
     let status = 200;

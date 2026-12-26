@@ -85,7 +85,7 @@ describe('island manifest', () => {
       'coding',
       parseConfig({}),
     );
-    const sp = islandSpawn('/r', m);
+    const sp = islandSpawn('/r', m, '/r/fleet-private');
     expect(sp.cwd).toBe('/r/fleet/islands/coding');
     expect(sp.args).toEqual(
       expect.arrayContaining(['--max-turns', '30', '--model', 'sonnet', '--add-dir', '/r/src']),
@@ -93,6 +93,7 @@ describe('island manifest', () => {
     expect(JSON.parse(sp.args[sp.args.indexOf('--settings') + 1])).toEqual({
       autoMemoryDirectory: '/r/fleet/islands/coding/memory',
       disableSkillShellExecution: true,
+      permissions: { deny: ['Read(//r/fleet-private/**)', 'Edit(//r/fleet-private/**)'] },
     });
     expect(sp.args[sp.args.indexOf('--allowedTools') + 1]).toContain('Bash(git diff*)');
     expect(sp.writable).toEqual(['fleet/islands/coding/', 'src/', 'server/']);

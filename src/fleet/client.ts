@@ -9,6 +9,7 @@ import {
   FLEET_PORT,
   FLEET_WS_PATH,
   type BridgeInfo,
+  type FleetBrand,
   type FleetCommand,
   type FleetEvent,
   type FleetGate,
@@ -44,6 +45,8 @@ export interface FleetStore {
   readonly refusals: ReadonlyMap<FleetCommand['type'], Refusal>;
   /** M43: registered projects (snapshot `projects`, then `project` events, upsert by id). */
   readonly projects: ReadonlyMap<string, FleetProject>;
+  /** TASK-737; unset: an older bridge. */
+  readonly brands?: readonly FleetBrand[];
   /** The last snapshot's `bridge` (TASK-732); unset before it. */
   readonly bridge?: BridgeInfo;
   /** Scheduled tasks (TASK-733); unset: an older bridge. */
@@ -70,6 +73,7 @@ export interface FleetState {
   gateErrors: Map<string, number>;
   refusals: Map<FleetCommand['type'], Refusal>;
   projects: Map<string, FleetProject>;
+  brands?: readonly FleetBrand[];
   lines: Map<string, FleetLine[]>;
   ready: boolean;
   bridge?: BridgeInfo;
@@ -124,6 +128,7 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
       for (const g of ev.gates ?? []) st.gates.set(g.id, g);
       st.projects.clear();
       for (const p of ev.projects ?? []) st.projects.set(p.id, p);
+      st.brands = ev.brands;
       st.bridge = ev.bridge;
       st.schedules = ev.schedules;
       st.studio = ev.studio;
@@ -154,6 +159,9 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
     case 'project':
       if (ev.removed) st.projects.delete(ev.project.id);
       else st.projects.set(ev.project.id, ev.project);
+      break;
+    case 'brands':
+      st.brands = ev.brands;
       break;
     case 'request':
       st.requests.set(ev.request.id, ev.request);
@@ -299,6 +307,9 @@ export function createFleetClient(o: FleetClientOptions): FleetStore {
     gateErrors: st.gateErrors,
     refusals: st.refusals,
     projects: st.projects,
+    get brands() {
+      return st.brands;
+    },
     linesOf: (id) => st.lines.get(id) ?? [],
     subscribe(cb) {
       subs.add(cb);

@@ -70,7 +70,6 @@ describe('kb', () => {
       'fleet/CLAUDE.md',
       'fleet/kb/one.md',
       'fleet/fleet.config.json',
-      'fleet/projects.json',
       'mar-docs/MEMORY.md',
       'mar-docs/DECISIONS.md',
       'hq-memory/MEMORY.md',
@@ -89,7 +88,6 @@ describe('kb', () => {
     expect(by['island:coding/CLAUDE.md']).toMatchObject({ kind: 'claude', title: 'Coding' });
     expect(by['island:coding/island.json'].kind).toBe('config');
     expect(by['mar-docs/MEMORY.md'].kind).toBe('doc');
-    expect(by['fleet/projects.json'].kind).toBe('config');
     expect(by['hq-memory/sub/deep.md'].kind).toBe('memory');
   });
 
@@ -135,6 +133,19 @@ describe('kb', () => {
     expect(at('ılik iskele')).toEqual([[0, 'description: ILIK İskele']]);
     expect(at('İSTANBUL IŞIĞI')).toEqual([[3, 'istanbul ışığı']]);
     expect(kbDoc(root, cfg, 'fleet/kb/tr.md')?.text.split('\n')[2]).toBe('istanbul ışığı');
+  });
+
+  it('TASK-737: shows nothing of the private home, nor of the old project list', () => {
+    const { root, cfg } = fixture();
+    const files = ['fleet/projects.json', 'fleet-private/projects.json'];
+    files.push('fleet-private/brands.json', 'fleet-private/brands/x/BRAND.md');
+    for (const f of files) put(root, f, 'gizlikahve');
+    expect(kbTree(root, cfg).files.filter((f) => /projects|brands|private/.test(f.path))).toEqual(
+      [],
+    );
+    expect(kbSearch(root, cfg, 'gizlikahve')).toEqual([]);
+    for (const p of [...files, 'fleet/../fleet-private/projects.json'])
+      expect(kbDoc(root, cfg, p)).toBeNull();
   });
 
   it('parses frontmatter-less text untouched', () => {

@@ -306,9 +306,10 @@ export interface IslandSpawn {
 /**
  * The one place the island folder layout is applied (FLEET.md "Dizin yapısı"): cwd is the island
  * dir, the rest comes from its manifest. Auto-memory lands in `<island>/memory/` through
- * `autoMemoryDirectory`.
+ * `autoMemoryDirectory`. `privateDir` is denied by absolute path (TASK-737): a session on a project
+ * whose directory contains it has it among its working directories.
  */
-export function islandSpawn(root: string, m: IslandManifest): IslandSpawn {
+export function islandSpawn(root: string, m: IslandManifest, privateDir: string): IslandSpawn {
   const cwd = `${root}/fleet/islands/${m.theme}`;
   const args = [
     '--allowedTools',
@@ -320,7 +321,12 @@ export function islandSpawn(root: string, m: IslandManifest): IslandSpawn {
     ...m.addDirs.flatMap((d) => ['--add-dir', `${root}/${d}`]),
     '--settings',
     // the island's settings.json says the second one too: an edit there must not switch it off
-    JSON.stringify({ autoMemoryDirectory: `${cwd}/memory`, disableSkillShellExecution: true }),
+    JSON.stringify({
+      autoMemoryDirectory: `${cwd}/memory`,
+      disableSkillShellExecution: true,
+      // `//` = from the filesystem root; `Read` is also tried on Grep and Glob, `Edit` covers Write
+      permissions: { deny: [`Read(/${privateDir}/**)`, `Edit(/${privateDir}/**)`] },
+    }),
   ];
   const writable = [
     `fleet/islands/${m.theme}/`,

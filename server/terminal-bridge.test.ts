@@ -170,6 +170,7 @@ beforeAll(async () => {
       HOME: dir,
       CLAUDE_CONFIG_DIR: join(dir, 'claude'),
       FLEET_RUNS_DIR: join(dir, 'runs'),
+      FLEET_PRIVATE_DIR: join(dir, 'private'),
       FLEET_PORT: String(port),
       FLEET_TERMINAL: '1',
     },
@@ -317,7 +318,9 @@ describe('bridge with terminal sessions', () => {
       method: 'OPTIONS',
       headers: { origin: page },
     });
-    expect(pre.headers.get('access-control-allow-methods')).toBe('GET, POST, DELETE, OPTIONS');
+    expect(pre.headers.get('access-control-allow-methods')).toBe(
+      'GET, POST, PATCH, DELETE, OPTIONS',
+    );
     expect(await call('/api/projects/no-such-project', { origin: page }, 'DELETE')).toMatchObject({
       status: 404,
       allow: page,

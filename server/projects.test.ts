@@ -9,58 +9,58 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { createPrivateHome, type PrivateHome } from './private.ts';
 import { addProject, loadProjects, removeProject, writableDir } from './projects.ts';
 
-function fixture(): { root: string; dir: string } {
+function fixture(): { home: PrivateHome; dir: string } {
   const root = mkdtempSync(join(tmpdir(), 'proj-'));
-  mkdirSync(join(root, 'fleet'));
   const dir = join(root, 'work');
   mkdirSync(dir);
-  return { root, dir };
+  return { home: createPrivateHome(join(root, 'private')), dir };
 }
 
 describe('projects', () => {
   it('missing file gives []', () => {
-    expect(loadProjects(fixture().root)).toEqual([]);
+    expect(loadProjects(fixture().home)).toEqual([]);
   });
 
   it('adds with slug id, suffixes clashes, writes pretty JSON', () => {
-    const { root, dir } = fixture();
-    const a = addProject(root, { name: 'Piton Studios', dir, note: 'x', color: '#AABBCC' });
+    const { home, dir } = fixture();
+    const a = addProject(home, { name: 'Piton Studios', dir, note: 'x', color: '#AABBCC' });
     expect(a.id).toBe('piton-studios');
-    expect(addProject(root, { name: 'Piton Studios', dir }).id).toBe('piton-studios-2');
-    const text = readFileSync(join(root, 'fleet/projects.json'), 'utf8');
+    expect(addProject(home, { name: 'Piton Studios', dir }).id).toBe('piton-studios-2');
+    const text = readFileSync(join(home.dir, 'projects.json'), 'utf8');
     expect(text.endsWith('}\n')).toBe(true);
     expect(text).toContain('\n  "projects": [');
-    expect(loadProjects(root)).toHaveLength(2);
+    expect(loadProjects(home)).toHaveLength(2);
   });
 
   it('validates input', () => {
-    const { root, dir } = fixture();
+    const { home, dir } = fixture();
     writeFileSync(join(dir, 'f.txt'), '');
-    expect(() => addProject(root, { name: '', dir })).toThrow(/name/);
-    expect(() => addProject(root, { name: 'a'.repeat(61), dir })).toThrow(/name/);
-    expect(() => addProject(root, { name: 'a', dir: 'rel/x' })).toThrow(/absolute/);
-    expect(() => addProject(root, { name: 'a', dir: join(dir, 'none') })).toThrow(/directory/);
-    expect(() => addProject(root, { name: 'a', dir: join(dir, 'f.txt') })).toThrow(/directory/);
-    expect(() => addProject(root, { name: 'a', dir, note: 'n'.repeat(201) })).toThrow(/note/);
-    expect(() => addProject(root, { name: 'a', dir, color: 'red' })).toThrow(/color/);
-    expect(() => addProject(root, null)).toThrow(/object/);
+    expect(() => addProject(home, { name: '', dir })).toThrow(/name/);
+    expect(() => addProject(home, { name: 'a'.repeat(61), dir })).toThrow(/name/);
+    expect(() => addProject(home, { name: 'a', dir: 'rel/x' })).toThrow(/absolute/);
+    expect(() => addProject(home, { name: 'a', dir: join(dir, 'none') })).toThrow(/directory/);
+    expect(() => addProject(home, { name: 'a', dir: join(dir, 'f.txt') })).toThrow(/directory/);
+    expect(() => addProject(home, { name: 'a', dir, note: 'n'.repeat(201) })).toThrow(/note/);
+    expect(() => addProject(home, { name: 'a', dir, color: 'red' })).toThrow(/color/);
+    expect(() => addProject(home, null)).toThrow(/object/);
   });
 
   it('removing unregisters only: the directory and its files stay (TASK-619)', () => {
-    const { root, dir } = fixture();
+    const { home, dir } = fixture();
     writeFileSync(join(dir, 'keep.txt'), 'x');
-    const a = addProject(root, { name: 'A', dir });
-    addProject(root, { name: 'B', dir });
-    expect(removeProject(root, a.id)?.id).toBe('a');
-    expect(loadProjects(root).map((p) => p.id)).toEqual(['b']);
+    const a = addProject(home, { name: 'A', dir });
+    addProject(home, { name: 'B', dir });
+    expect(removeProject(home, a.id)?.id).toBe('a');
+    expect(loadProjects(home).map((p) => p.id)).toEqual(['b']);
     expect(readdirSync(dir)).toEqual(['keep.txt']);
-    expect(removeProject(root, 'a')).toBeUndefined();
+    expect(removeProject(home, 'a')).toBeUndefined();
   });
 
   it('asks whether a dir is writable without leaving anything there', () => {
-    const { root, dir } = fixture();
+    const { home, dir } = fixture();
     expect(writableDir(dir)).toBe(true);
     expect(writableDir(join(dir, 'none'))).toBe(false);
     expect(readdirSync(dir)).toEqual([]);
@@ -69,7 +69,7 @@ describe('projects', () => {
     chmodSync(dir, 0o500);
     try {
       expect(writableDir(dir)).toBe(false);
-      expect(() => addProject(root, { name: 'ro', dir })).toThrow(/writable/);
+      expect(() => addProject(home, { name: 'ro', dir })).toThrow(/writable/);
     } finally {
       chmodSync(dir, 0o700);
     }

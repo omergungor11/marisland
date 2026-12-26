@@ -1,7 +1,12 @@
 import { ADMIN as A, FLEET_TERM } from '../content/fleet.ts';
 import { THEMES } from '../content/themes.ts';
 import { shortDir } from '../fleet/kb.ts';
-import { isLive, type FleetProject, type FleetSession } from '../fleet/protocol.ts';
+import {
+  isLive,
+  type FleetBrand,
+  type FleetProject,
+  type FleetSession,
+} from '../fleet/protocol.ts';
 import { statusGlyph, syncKeyed } from '../fleet/rows.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import { STUDIO } from '../content/studio.ts';
@@ -13,7 +18,8 @@ import { escHtml as esc } from './md.ts';
  * Projeler tab (M43 TASK-585): one card per `FleetProject` (accent bar, name, `~/` dir, note, agent
  * chips: live first with the running glyph, finished ones muted ✓ / ✗; a chip opens the session),
  * "Bu projede başlat" (island chips + prompt → `start` with `project`), and a dashed "+ proje" card
- * (POST /api/projects; the bridge's `project` event adds it).
+ * (POST /api/projects; the bridge's `project` event adds it). A card also names the project's brand
+ * (TASK-737): pick one, none, or type a new one.
  */
 export interface ProjectsTab {
   el: HTMLElement;
@@ -27,6 +33,8 @@ export interface ProjectsTab {
   dispose(): void;
 }
 
+/** Option value of "new brand"; no brand id can be this. */
+const NEW_BRAND = '+';
 const FINISHED_MARK: Readonly<Record<string, string>> = { done: '✓', error: '✗', stopped: '■' };
 
 interface Card {
@@ -34,9 +42,11 @@ interface Card {
   head: HTMLElement;
   counts: HTMLElement;
   chips: HTMLElement;
+  brand: HTMLElement;
   form: HTMLElement;
   rm: HTMLElement;
   key: string;
+  brandKey: string;
   rmKey: string;
 }
 
@@ -63,6 +73,12 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
   let rmError = '';
   /** Removed here while no `project` event will come (mock). */
   const removed = new Set<string>();
+  /** Brand choice: the card that names a new brand, a request under way, the last refusal. */
+  let brandNew = '';
+  let brandBusy = false;
+  let brandError = { pid: '', text: '' };
+  /** Brands after a change here while no `brands` event will come (mock). */
+  let ownBrands: readonly FleetBrand[] | undefined;
   /** Refusals of `start` seen before the last one sent from here. */
   let startRefusals = Infinity;
 
@@ -74,6 +90,9 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
       else out.push(p);
     return out.filter((p) => !removed.has(p.id));
   };
+  const brands = (): readonly FleetBrand[] | undefined => ownBrands ?? store.brands;
+  const brandOf = (pid: string): FleetBrand | undefined =>
+    brands()?.find((b) => b.projects.includes(pid));
   const sessionsOf = (id: string): FleetSession[] => {
     const all = [...store.sessions.values()].filter((s) => s.project === id);
     const live = all.filter(isLive).sort((a, b) => b.startedAt - a.startedAt);
@@ -93,15 +112,17 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
     const c = document.createElement('article');
     c.className = 'mar-acard';
     c.dataset.pid = id;
-    c.innerHTML = `<div class="mar-acard-head"><div class="mar-acard-id"></div><span class="mar-acard-counts"></span></div><div class="mar-achips"></div><div class="mar-acard-form"></div><div class="mar-acard-rm"></div>`;
+    c.innerHTML = `<div class="mar-acard-head"><div class="mar-acard-id"></div><span class="mar-acard-counts"></span></div><div class="mar-achips"></div><div class="mar-acard-brand"></div><div class="mar-acard-form"></div><div class="mar-acard-rm"></div>`;
     return {
       el: c,
       head: c.querySelector('.mar-acard-id') as HTMLElement,
       counts: c.querySelector('.mar-acard-counts') as HTMLElement,
       chips: c.querySelector('.mar-achips') as HTMLElement,
+      brand: c.querySelector('.mar-acard-brand') as HTMLElement,
       form: c.querySelector('.mar-acard-form') as HTMLElement,
       rm: c.querySelector('.mar-acard-rm') as HTMLElement,
       key: '',
+      brandKey: '',
       rmKey: '',
     };
   };
@@ -129,8 +150,42 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
     c.rmKey = html;
     c.rm.innerHTML = html;
   };
+  const brandHtml = (p: FleetProject): string => {
+    const all = brands();
+    if (!all) return '';
+    const B = A.projects.brand;
+    const naming = brandNew === p.id;
+    const cur = naming ? NEW_BRAND : (brandOf(p.id)?.id ?? '');
+    const options = [['', B.none], ...all.map((b) => [b.id, b.name]), [NEW_BRAND, B.add]]
+      .map(
+        ([v, l]) => `<option value="${esc(v!)}"${v === cur ? ' selected' : ''}>${esc(l!)}</option>`,
+      )
+      .join('');
+    return `<label class="mar-stu-pick"><span>${esc(B.label)}</span><select class="mar-ainput" data-f="brand">${options}</select></label>${
+      naming
+        ? `<input class="mar-ainput" data-f="brand-name" type="text" maxlength="${B.nameMax}" spellcheck="false" autocomplete="off" placeholder="${esc(B.name)}" aria-label="${esc(B.name)}"><div class="mar-aform-acts"><button class="mar-abtn" type="button" data-act="brand-cancel">${esc(A.projects.cancel)}</button><button class="mar-abtn mar-abtn-go" type="button" data-act="brand-go">${esc(B.go)}</button></div>`
+        : ''
+    }${brandError.pid === p.id ? `<p class="mar-aerr" role="alert">${esc(brandError.text)}</p>` : ''}`;
+  };
+  /** `force`: the select shows a choice that did not happen. */
+  const renderBrand = (c: Card, p: FleetProject, force = false): void => {
+    const html = brandHtml(p);
+    if (html === c.brandKey && !force) return;
+    c.brandKey = html;
+    const field = (f: string | undefined): HTMLInputElement | null =>
+      f ? c.brand.querySelector<HTMLInputElement>(`[data-f="${f}"]`) : null;
+    const typed = field('brand-name')?.value ?? '';
+    const focused = c.brand.contains(document.activeElement)
+      ? ((document.activeElement as HTMLElement).dataset.f ?? 'brand')
+      : undefined;
+    c.brand.innerHTML = html;
+    const name = field('brand-name');
+    if (name) name.value = typed;
+    (field(focused) ?? field(focused && 'brand'))?.focus();
+  };
   const renderCard = (c: Card, p: FleetProject, i: number): void => {
     renderRemove(c, p);
+    renderBrand(c, p);
     const color = p.color ?? A.projects.palette[i % A.projects.palette.length];
     c.el.style.setProperty('--pc', color);
     const ss = sessionsOf(p.id);
@@ -251,6 +306,12 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
         }
         return;
       }
+      case 'brand-cancel':
+        nameBrand('');
+        return;
+      case 'brand-go':
+        void saveBrand(pid, NEW_BRAND);
+        return;
       case 'rm-open':
         askRemove(pid);
         if (!o.capture) focusIn(pid, '[data-act="rm-cancel"]');
@@ -277,6 +338,55 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
       case 'add-go':
         void submitProject();
         return;
+    }
+  };
+  const nameBrand = (pid: string): void => {
+    brandNew = pid;
+    brandError = { pid: '', text: '' };
+    renderProjects();
+    if (pid && !o.capture) focusIn(pid, '[data-f="brand-name"]');
+  };
+  /** Puts a project into brand `to` ('' = none, NEW_BRAND = the one typed on its card). */
+  const saveBrand = async (pid: string, to: string): Promise<void> => {
+    if (brandBusy) return;
+    const known = new Set(projects().map((p) => p.id));
+    const others = (b: FleetBrand | undefined): string[] =>
+      (b?.projects ?? []).filter((p) => p !== pid && known.has(p));
+    const from = brandOf(pid);
+    const target = to === '' ? from : brands()?.find((b) => b.id === to);
+    if (to === '' && !from) return nameBrand('');
+    const name = cards.get(pid)?.brand.querySelector<HTMLInputElement>('[data-f="brand-name"]');
+    if (to === NEW_BRAND && !name?.value.trim()) return;
+    brandBusy = true;
+    const r = !o.kb
+      ? { error: A.kb.offline }
+      : to === NEW_BRAND
+        ? await o.kb.saveBrand({ name: name!.value.trim(), projects: [pid] })
+        : await o.kb.saveBrand(
+            { projects: to === '' ? others(from) : [...others(target), pid] },
+            target?.id,
+          );
+    brandBusy = false;
+    if (r.error) brandError = { pid, text: r.error };
+    else {
+      brandError = { pid: '', text: '' };
+      brandNew = '';
+      if (store.mode !== 'live') ownBrands = r.brands;
+    }
+    if (!o.active()) return;
+    renderProjects();
+    const [c, p] = [cards.get(pid), projects().find((x) => x.id === pid)];
+    if (r.error && c && p) renderBrand(c, p, true);
+  };
+  const onChange = (e: Event): void => {
+    const t = e.target as HTMLElement;
+    const pid = t.closest<HTMLElement>('.mar-acard')?.dataset.pid;
+    if (!pid || !t.matches('select[data-f="brand"]')) return;
+    const to = (t as HTMLSelectElement).value;
+    if (to === NEW_BRAND) nameBrand(pid);
+    else {
+      if (brandNew === pid) brandNew = '';
+      void saveBrand(pid, to);
     }
   };
   const askRemove = (id: string): void => {
@@ -308,7 +418,7 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
     renderProjects();
     // the focused button went with the card
     if (!r.error && !o.capture)
-      cardsEl.querySelector<HTMLElement>('.mar-aadd-open, .mar-ainput')?.focus();
+      cardsEl.querySelector<HTMLElement>('.mar-aadd-open, .mar-aadd-form .mar-ainput')?.focus();
   };
   const submitProject = async (): Promise<void> => {
     if (!addCard || addBusy) return;
@@ -345,6 +455,9 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
       (
         t.closest('.mar-acard-form')?.querySelector('[data-act="start-go"]') as HTMLElement | null
       )?.click();
+    } else if (t.matches('[data-f="brand-name"]')) {
+      e.preventDefault();
+      void saveBrand(t.closest<HTMLElement>('.mar-acard')?.dataset.pid ?? '', NEW_BRAND);
     } else if (t.matches('input.mar-ainput')) {
       e.preventDefault();
       void submitProject();
@@ -353,6 +466,7 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
 
   cardsEl.addEventListener('click', onCards);
   cardsEl.addEventListener('keydown', onPromptKey);
+  cardsEl.addEventListener('change', onChange);
   return {
     el,
     render: renderProjects,
@@ -370,6 +484,7 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
     dispose() {
       cardsEl.removeEventListener('click', onCards);
       cardsEl.removeEventListener('keydown', onPromptKey);
+      cardsEl.removeEventListener('change', onChange);
       el.remove();
     },
   };
