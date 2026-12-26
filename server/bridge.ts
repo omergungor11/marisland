@@ -47,6 +47,7 @@ import {
   type ReportStatus,
 } from './chain.ts';
 import {
+  chatEnabled,
   islandSpawn,
   maxPerMessage,
   parseConfig,
@@ -78,6 +79,7 @@ import { createStudio, type StudioClient } from './studio.ts';
 import { createTerminalWatcher } from './terminal.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
 import { leaveBrand, loadBrands, removeBrand, saveBrand } from './brands.ts';
+import { createBrandDesk } from './brand-desk.ts';
 import {
   createPrivateHome,
   openAddDirs,
@@ -915,6 +917,15 @@ const studio = createStudio({
   publish: (state) => broadcast({ type: 'studio', studio: state }),
 });
 
+/* ---------------------------------------------------------------- brand knowledge (TASK-738) */
+
+const brandDesk = createBrandDesk({
+  home,
+  learn: chatEnabled(process.env),
+  now: () => Date.now(),
+  env: process.env,
+});
+
 /* ---------------------------------------------------------------- commands + http */
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -1009,6 +1020,13 @@ function handleCommand(ws: WebSocket, raw: string, client: StudioClient): void {
         studio.command(v, client);
       } catch (e) {
         reply({ type: 'error', message: (e as Error).message, command: 'studio' });
+      }
+      return;
+    case 'knowledge': // TASK-738
+      try {
+        brandDesk.command(v, client);
+      } catch (e) {
+        reply({ type: 'error', message: (e as Error).message, command: 'knowledge' });
       }
       return;
     default:
@@ -1174,6 +1192,7 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => {
     clients.delete(ws);
     studio.leave(client);
+    brandDesk.leave(client);
   });
   // a message over the limit ends its own connection, not the bridge
   ws.on('error', () => clients.delete(ws));
@@ -1195,6 +1214,7 @@ wss.on('connection', (ws, req) => {
     brands: loadBrands(home),
     schedules: scheduler?.state() ?? offState(schedCfg),
     studio: studio.state(),
+    knowledge: brandDesk.info(),
   };
   ws.send(JSON.stringify(snap));
 });
@@ -1217,6 +1237,7 @@ server.listen(cfg.port, HOST, () => {
 const shutdown = (): void => {
   scheduler?.stop();
   terminal?.stop();
+  brandDesk.stop();
   for (const id of runs.keys()) stopSession(id);
   setTimeout(() => process.exit(0), 300);
 };
