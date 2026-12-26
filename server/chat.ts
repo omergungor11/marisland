@@ -319,13 +319,13 @@ export function createChat(o: ChatOptions): Chat {
     s.length <= max ? s : `${s.slice(0, max - 1)}…`;
   /** What was said so far, for a session that does not know it; the newest part when it is long. */
   function recapOf(c: Stored): string {
-    const said = c.turns
-      .slice(0, -1)
-      .flatMap((t) => [
-        `${CHAT_PROMPT.user}: ${t.prompt}`,
-        ...(t.reply ? [`${CHAT_PROMPT.agent}: ${t.reply}`] : []),
-        ...(t.question ? [`${CHAT_PROMPT.agent}: ${t.question.text}`] : []),
-      ]);
+    const said = c.turns.slice(0, -1).flatMap((t) => [
+      `${CHAT_PROMPT.user}: ${t.prompt}`,
+      ...(t.reply ? [`${CHAT_PROMPT.agent}: ${t.reply}`] : []),
+      ...(t.question ? [`${CHAT_PROMPT.agent}: ${t.question.text}`] : []),
+      // "change step 2" needs the steps; a recipe's route was never said by an agent
+      ...(t.route ? [CHAT_PROMPT.recapRoute(t.route.title, t.route.steps)] : []),
+    ]);
     const text = said.join('\n\n');
     return (
       text && `${CHAT_PROMPT.recap}\n\n${text.length > L.recap ? '…' : ''}${text.slice(-L.recap)}`

@@ -411,7 +411,12 @@ Yeni araştırma notları:
 ${r.notes.map((n) => `- ${n.file} (${n.day}): ${n.title}`).join('\n') || '(yok)'}
 </rota>`,
   noCards: '(henüz marka kartı yok)',
-  recap: 'Bu sohbetin önceki kaydı kayboldu. Şimdiye kadar yazılanlar (eskiden yeniye):',
+  recap: 'Bu sohbetin önceki kaydı sende yok. Şimdiye kadar yazılanlar (eskiden yeniye):',
+  recapRoute: (
+    title: string,
+    steps: readonly { island: string; task: string; gives: string }[],
+  ): string =>
+    `Karttaki rota: ${title}\n${steps.map((s, i) => `${i + 1}. ${s.island}: ${s.task} (teslim: ${s.gives})`).join('\n')}`,
   user: 'Kullanıcı',
   agent: 'Sen',
 } as const;
