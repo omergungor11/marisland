@@ -89,6 +89,7 @@ import { morningInput } from './morning.ts';
 import { researchNotes } from './research-notes.ts';
 import { routeIslands } from './route-rules.ts';
 import { createTerminalWatcher } from './terminal.ts';
+import { createChildren } from './children.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
 import { leaveBrand, loadBrands, removeBrand, saveBrand } from './brands.ts';
 import { createBrandDesk } from './brand-desk.ts';
@@ -108,7 +109,7 @@ import {
   parseTitle,
   reduceEvent,
   reduceJsonl,
-  titlePrompt,
+  titleArgs,
   type StreamState,
   isHookNoise,
 } from './stream.ts';
@@ -117,6 +118,7 @@ import { unpublished, webSpawn, type WebSpawn } from './web-spawn.ts';
 import { createRouteRunner, islandStamp, type StepMark } from './route-runner.ts';
 import {
   indexPath,
+  isIndex,
   parseIndex,
   publicGate,
   recoverIndex,
@@ -158,10 +160,14 @@ if (process.env.FLEET_PRIVATE_DIR === undefined)
   }
 
 const startedAt = Date.now();
-const index = recoverIndex(
-  parseIndex(existsSync(indexPath(RUNS)) ? readFileSync(indexPath(RUNS), 'utf8') : undefined),
-  startedAt,
-);
+const stored = existsSync(indexPath(RUNS)) ? readFileSync(indexPath(RUNS), 'utf8') : undefined;
+if (stored !== undefined && !isIndex(stored)) {
+  // read as empty, and written over below: the user's list of sessions stays beside it
+  const kept = `${indexPath(RUNS)}.unreadable-${startedAt}`;
+  writeFileSync(kept, stored, { mode: 0o600 });
+  console.warn(`fleet: index.json could not be read, kept as ${basename(kept)}`);
+}
+const index = recoverIndex(parseIndex(stored), startedAt);
 const writeIndex = (): void => {
   const tmp = `${indexPath(RUNS)}.tmp`;
   writeFileSync(tmp, serializeIndex(index));
@@ -175,6 +181,11 @@ for (const s of index.sessions) {
     s.lastSeq = reduceJsonl(readFileSync(f, 'utf8'), s.id, s.startedAt).length - 1;
 }
 
+const children = createChildren(join(RUNS, 'pids.json'));
+/** The bridge is going down: no process starts any more, whatever ends now would have led to. */
+let closing = false;
+const CLOSING = 'bridge kapanıyor';
+
 /* ---------------------------------------------------------------- live session runtime */
 
 interface Run {
@@ -182,6 +193,8 @@ interface Run {
   proc?: ChildProcess;
   /** Of `proc`: it is gone; the check after it (`checkPolicy`) is through. */
   closed?: Promise<unknown>;
+  /** `endRun` has been through: no event of `proc` will come any more. */
+  over?: boolean;
   checked?: Promise<void>;
   stream: StreamState;
   mem: FleetLine[];
@@ -485,7 +498,7 @@ async function nudgeSession(run: Run): Promise<void> {
     stderrLine(run, (e as Error).message);
     return settleOk(run);
   }
-  if (run.stopRequested || !isLive(run.session)) return;
+  if (closing || run.stopRequested || !isLive(run.session)) return;
   const project = s.project ? loadProjects(home).find((p) => p.id === s.project) : undefined;
   if (project && !s.web) sp.args.push('--add-dir', project.dir);
   try {
@@ -672,21 +685,12 @@ function finishRequest(run: Run, status: FleetRequest['status']): void {
 let titleWarned = false;
 function runTitleJob(run: Run): Promise<void> {
   return new Promise((done) => {
-    const p = spawn(
-      'claude',
-      [
-        '-p',
-        '--model',
-        cfg.titleModel,
-        '--max-turns',
-        '1',
-        '--no-session-persistence',
-        '--output-format',
-        'json',
-        titlePrompt(run.prompt),
-      ],
-      { cwd: tmpdir(), stdio: ['ignore', 'pipe', 'ignore'] },
-    );
+    if (closing) return done();
+    const p = spawn('claude', titleArgs(cfg.titleModel, run.prompt), {
+      cwd: tmpdir(),
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    children.track(p);
     let out = '';
     const fail = (why: string): void => {
       if (!titleWarned) {
@@ -767,6 +771,7 @@ async function startSession(
   const title = mark.route?.step ?? draftTitle(cmd.prompt);
   const requestId = cmd.requestId ?? randomUUID();
   // from here on nothing waits: what is asked now still holds when the process starts
+  if (closing) throw new Error(CLOSING);
   const from = mark.gate?.fromSessionId;
   if (from && index.sessions.find((s) => s.id === from)?.status !== 'waiting')
     throw new Error('gate: parent is not waiting');
@@ -850,20 +855,33 @@ async function startSession(
 function attachProc(run: Run, argv: string[], cwd: string, webEnv?: WebSpawn['env']): void {
   // the hook counts the run's calls here
   const count = webEnv && mkdtempSync(join(tmpdir(), 'fleet-web-'));
-  const proc = spawn('claude', argv, {
-    cwd,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: {
-      ...process.env,
-      // text from the web gets into the prompts of other sessions: an `@path` in it opens no file
-      ...(webEnabled(process.env) || webEnv ? { CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1' } : {}),
-      ...webEnv,
-      ...(count ? { FLEET_WEB_CALLS: join(count, 'calls') } : {}),
-    },
-  });
+  const start = () =>
+    spawn('claude', argv, {
+      cwd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: {
+        ...process.env,
+        // text from the web gets into the prompts of other sessions: an `@path` in it opens no file
+        ...(webEnabled(process.env) || webEnv ? { CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1' } : {}),
+        ...webEnv,
+        ...(count ? { FLEET_WEB_CALLS: join(count, 'calls') } : {}),
+      },
+    });
+  let proc: ReturnType<typeof start>;
+  try {
+    proc = start();
+  } catch (e) {
+    // too long for an argument, or a character that none can hold; the message would quote the prompt
+    if (count) rmSync(count, { recursive: true, force: true });
+    Object.assign(run, { proc: undefined, closed: undefined });
+    endRun(run, null, `spawn failed: ${(e as NodeJS.ErrnoException).code ?? 'error'}`);
+    return;
+  }
   if (count) proc.once('close', () => rmSync(count, { recursive: true, force: true }));
+  children.track(proc);
   run.proc = proc;
   run.checked = undefined;
+  run.over = false;
   run.closed = new Promise((ok) => proc.once('close', ok));
 
   const guard = <T extends unknown[]>(fn: (...a: T) => void) => onlyCurrent(run, proc, fn);
@@ -937,6 +955,7 @@ async function sendSession(
   const cur = index.sessions.find((x) => x.id === sessionId);
   const raced = cur ? blocked(cur) : 'send: unknown session';
   if (!cur || raced) throw new Error(raced); // raced during the await
+  if (closing) throw new Error(CLOSING);
   sp.args = withBudget(
     sp.args,
     routes.grant(cur.requestId, sessionId, by === 'route' ? 'step' : 'again'),
@@ -1008,6 +1027,7 @@ async function sendSession(
 }
 
 function endRun(run: Run, code: number | null, detail?: string): void {
+  run.over = true;
   if (run.buf.trim()) handleStdoutLine(run, run.buf);
   run.buf = '';
   // a run without a `result` ends with its process
@@ -1020,8 +1040,7 @@ function endRun(run: Run, code: number | null, detail?: string): void {
   }
   const now = Date.now();
   if (run.stopRequested) {
-    publishSession(run, { status: 'stopped', endedAt: now, reason: 'stopped by user' });
-    finishRequest(run, 'stopped');
+    endStopped(run);
   } else if (!run.gotResult && run.nudgeBefore !== undefined) {
     // the nudge turn died without a result: settle on the report we already have
     run.finalText = run.nudgeBefore;
@@ -1033,14 +1052,28 @@ function endRun(run: Run, code: number | null, detail?: string): void {
   }
 }
 
+function endStopped(run: Run): void {
+  publishSession(run, { status: 'stopped', endedAt: Date.now(), reason: 'stopped by user' });
+  finishRequest(run, 'stopped');
+}
+
 /** `down`: the bridge is shutting down, which ends processes and nothing that waits for the user. */
 function stopSession(id: string, down = false): boolean {
   const run = runs.get(id);
   const known = index.sessions.find((s) => s.id === id);
   if (known && routes.stopStep(known)) return true;
-  if (known?.status === 'waiting' && !down) return stopWaiting(known, run);
+  if (known?.status === 'waiting') {
+    if (!down) return stopWaiting(known, run);
+    run?.proc?.kill('SIGTERM'); // one that lingers after its result
+    return false;
+  }
   if (!run || !run.proc || !isLive(run.session)) return false;
   run.stopRequested = true;
+  if (run.over) {
+    // its result is in, but not settled yet (`settleOk`): nobody else would end it any more
+    endStopped(run);
+    return true;
+  }
   // SIGINT: Claude still writes a result, with the cost a route has to count
   run.proc.kill(routes.has(run.session.requestId) ? 'SIGINT' : 'SIGTERM');
   const timer = setTimeout(() => run.proc?.kill('SIGKILL'), KILL_GRACE_MS);
@@ -1209,6 +1242,7 @@ const brandDesk = createBrandDesk({
   learn: chatEnabled(process.env),
   now: () => Date.now(),
   env: process.env,
+  track: children.track,
 });
 
 /* ---------------------------------------------------------------- chat (TASK-739) */
@@ -1230,6 +1264,7 @@ const chat = createChat({
   routes,
   now: () => Date.now(),
   wrote: (brand) => brandDesk.refresh(brand),
+  track: children.track,
 });
 
 /* ---------------------------------------------------------------- commands + http */
@@ -1279,12 +1314,19 @@ function handleCommand(ws: WebSocket, raw: string, client: StudioClient): void {
       );
       return;
     }
-    case 'stop':
-      if (typeof v.sessionId === 'string' && viewOnly(v.sessionId))
-        return reply({ type: 'error', message: `stop: ${VIEW_ONLY}`, command: 'stop' });
-      if (typeof v.sessionId !== 'string' || !stopSession(v.sessionId))
-        reply({ type: 'error', message: 'stop: no such live session', command: 'stop' });
+    case 'stop': {
+      const { sessionId } = v;
+      const no = (message: string): void =>
+        reply({
+          type: 'error',
+          message: `stop: ${message}`,
+          command: 'stop',
+          ...(typeof sessionId === 'string' ? { sessionId } : {}),
+        });
+      if (typeof sessionId === 'string' && viewOnly(sessionId)) return no(VIEW_ONLY);
+      if (typeof sessionId !== 'string' || !stopSession(sessionId)) no('no such live session');
       return;
+    }
     case 'tail': {
       if (typeof v.sessionId !== 'string')
         return reply({ type: 'error', message: 'tail: sessionId required', command: 'tail' });
@@ -1298,9 +1340,12 @@ function handleCommand(ws: WebSocket, raw: string, client: StudioClient): void {
           message: 'send: sessionId and prompt required',
           command: 'send',
         });
-      sendSession(v.sessionId, v.prompt).catch((e: Error) =>
-        reply({ type: 'error', message: e.message, command: 'send' }),
-      );
+      {
+        const { sessionId } = v;
+        sendSession(sessionId, v.prompt).catch((e: Error) =>
+          reply({ type: 'error', message: e.message, command: 'send', sessionId }),
+        );
+      }
       return;
     case 'gate':
       if (typeof v.gateId !== 'string' || typeof v.allow !== 'boolean')
@@ -1382,8 +1427,8 @@ const publishBrands = (): void => {
 };
 
 const server = createServer((req, res) => {
-  if (!allowedRequest(req.headers)) {
-    res.writeHead(403).end();
+  if (closing || !allowedRequest(req.headers)) {
+    res.writeHead(closing ? 503 : 403).end();
     return;
   }
   if (req.headers.origin) res.setHeader('access-control-allow-origin', req.headers.origin);
@@ -1502,7 +1547,7 @@ const wss = new WebSocketServer({
   server,
   maxPayload: MAX_BODY,
   path: FLEET_WS_PATH,
-  verifyClient: ({ req }: { req: IncomingMessage }) => allowedRequest(req.headers),
+  verifyClient: ({ req }: { req: IncomingMessage }) => !closing && allowedRequest(req.headers),
 });
 wss.on('connection', (ws, req) => {
   clients.add(ws);
@@ -1547,6 +1592,9 @@ server.listen(cfg.port, HOST, () => {
   console.info(`fleet bridge: http://localhost:${cfg.port}  ws ${FLEET_WS_PATH}`);
   // only now: a second bridge that could not take the port must not start anything
   home.sweep();
+  // before anything can go on with their sessions
+  const lost = children.reap();
+  if (lost) console.warn(`fleet: ended ${lost} claude processes of a bridge that was killed`);
   routes.start();
   chat.start();
   if (scheduler) {
@@ -1561,14 +1609,24 @@ server.listen(cfg.port, HOST, () => {
   );
 });
 
+/** The port stays taken until the last process is gone: until then the files are this bridge's. */
 const shutdown = (): void => {
+  if (closing) return;
+  closing = true;
+  for (const c of clients) c.terminate();
   chat.close();
   routes.close();
   scheduler?.stop();
   terminal?.stop();
   brandDesk.stop();
   for (const id of runs.keys()) stopSession(id, true);
-  setTimeout(() => process.exit(0), 300);
+  const from = Date.now();
+  setInterval(() => {
+    const ms = Date.now() - from;
+    if (ms < 300 || (children.alive() && ms < KILL_GRACE_MS)) return;
+    children.kill();
+    process.exit(0);
+  }, 50);
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

@@ -66,6 +66,9 @@ describe('what may leave the machine', () => {
     'örnek-kahve.com yorum',
     'https://a.example/?d=%C3%96rnek%20Kahve',
     'https://a.example/?d=%25C3%2596rnek%2520Kahve',
+    // Turkish in one byte per letter, as old sites want it; and a stray byte behind a coded name
+    'https://a.example/?d=%D6rnek+Kahve',
+    'https://a.example/?d=%6F%72%6E%65%6B%6B%61%68%76%65%FF',
     'https://ornekkahve.a.example/',
     'ör\u200bnek kah\u00advesi',
     'O\u0308rnek Kahve',

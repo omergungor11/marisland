@@ -26,7 +26,25 @@ export default defineConfig({
       },
     },
   },
-  server: { port: 5173, strictPort: false },
+  server: {
+    port: 5173,
+    strictPort: false,
+    fs: {
+      // TASK-748: the dev server hands out files of the repo root; what is private lies below it. The list
+      // replaces Vite's own, so that one is repeated.
+      deny: [
+        ...[
+          '.env',
+          '.env.*',
+          '*.{crt,pem,key,p12,pfx,cer,der}',
+          '.npmrc',
+          '.yarnrc.yml',
+          '**/.git/**',
+        ],
+        ...['**/fleet-private/**', '**/fleet/runs/**', '**/fleet/projects.json'],
+      ],
+    },
+  },
   test: {
     include: ['src/**/*.test.ts', 'scripts/**/*.test.ts', 'server/**/*.test.ts'],
     environment: 'node',

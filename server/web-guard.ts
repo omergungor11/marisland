@@ -47,6 +47,7 @@ const norm = (s: string): string =>
   fold(s.normalize('NFC')).normalize('NFKD').replace(/\p{M}/gu, '');
 const words = (s: string): string[] => norm(s).match(/[\p{L}\p{N}]+/gu) ?? [];
 
+const LATIN = new TextDecoder('windows-1254');
 /** `%C3%B6` and the like read as what they say, also when it was done twice. */
 function decoded(s: string): string {
   let out = s;
@@ -55,7 +56,8 @@ function decoded(s: string): string {
       try {
         return decodeURIComponent(m);
       } catch {
-        return m;
+        // not UTF-8: one byte per letter then, never left as it is
+        return LATIN.decode(Buffer.from(m.replaceAll('%', ''), 'hex'));
       }
     });
   return out;

@@ -686,6 +686,8 @@ export interface ChatState {
   routes?: RouteRun[];
   /** Kept routes, newest first (TASK-750); unset: an older bridge, chat off, or not a page. */
   recipes?: FleetRecipe[];
+  /** Their file cannot be read, so the list is empty (TASK-748). */
+  recipesBroken?: true;
 }
 
 /** A kept route as the panel lists it (TASK-750). Its steps stay with the bridge until it is run. */
@@ -737,7 +739,7 @@ export type ChatEvent =
   /** An approved route is new or changed. */
   | { type: 'route'; run: RouteRun }
   /** The whole list again (TASK-750). */
-  | { type: 'recipes'; recipes: FleetRecipe[] };
+  | { type: 'recipes'; recipes: FleetRecipe[]; broken?: true };
 
 export type FleetEvent =
   | {
@@ -777,7 +779,14 @@ export type FleetEvent =
   | { type: 'line'; line: FleetLine }
   | { type: 'lines'; sessionId: string; lines: FleetLine[] }
   | { type: 'gate'; gate: FleetGate }
-  | { type: 'error'; message: string; command?: FleetCommand['type']; gateId?: string };
+  | {
+      type: 'error';
+      message: string;
+      command?: FleetCommand['type'];
+      gateId?: string;
+      /** The session a refused `send` or `stop` named (TASK-748). */
+      sessionId?: string;
+    };
 
 export type FleetCommand =
   | {

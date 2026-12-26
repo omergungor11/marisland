@@ -45,6 +45,8 @@ export interface BrandDeskOptions {
   learn: boolean;
   now(): number;
   env: NodeJS.ProcessEnv;
+  /** Every process that is started (`children.ts`). */
+  track?(proc: ChildProcess): void;
 }
 
 export interface BrandDesk {
@@ -133,6 +135,7 @@ export function createBrandDesk(o: BrandDeskOptions): BrandDesk {
       // its stderr can name private paths, and nobody here may log them
       stdio: ['pipe', 'pipe', 'ignore'],
     });
+    o.track?.(proc);
     const run: Run = { proc };
     runs.set(id, run);
     last.delete(id);

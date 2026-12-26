@@ -101,6 +101,8 @@ export interface ChatOptions {
   now(): number;
   /** "Ekle" wrote into this brand's `BRAND.md`. */
   wrote?(brand: string): void;
+  /** Every process that is started (`children.ts`). */
+  track?(proc: ChildProcess): void;
   limits?: Partial<Record<keyof typeof CHAT.limits, number>>;
 }
 
@@ -405,6 +407,7 @@ export function createChat(o: ChatOptions): Chat {
       env: { ...process.env, ...plan.env },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
+    o.track?.(proc);
     const r: Run = {
       proc,
       turn,
@@ -676,18 +679,20 @@ export function createChat(o: ChatOptions): Chat {
       notes: [],
       sessions: [],
     }).why;
-  /** For display: a file that cannot be read shows as empty. Every change refuses to touch it. */
-  function recipes(): FleetRecipe[] {
+  /** For display: a file that cannot be read is empty and said to be `broken`. Every change refuses to touch it. */
+  function recipes(): { recipes: FleetRecipe[]; broken?: true } {
     try {
-      return readRecipes(o.home)
-        .map((r) => recipeView(r, notNow(r)))
-        .sort((a, b) => b.createdAt - a.createdAt);
+      return {
+        recipes: readRecipes(o.home)
+          .map((r) => recipeView(r, notNow(r)))
+          .sort((a, b) => b.createdAt - a.createdAt),
+      };
     } catch {
-      return [];
+      return { recipes: [], broken: true };
     }
   }
   const recipesChanged = (): void => {
-    if (o.enabled && pages.size) publish({ type: 'recipes', recipes: recipes() });
+    if (o.enabled && pages.size) publish({ type: 'recipes', ...recipes() });
   };
   /**
    * A new conversation whose one turn holds the route of a recipe, built like any proposal. No process,
@@ -799,13 +804,15 @@ export function createChat(o: ChatOptions): Chat {
 
   const state = (client: ChatClient): ChatState => {
     const routes = o.enabled && client.page ? o.routes.list() : [];
+    const kept = o.enabled && client.page ? recipes() : undefined;
     return {
       enabled: o.enabled,
       chats: client.page
         ? [...chats.values()].map(view).sort((a, b) => b.updatedAt - a.updatedAt)
         : [],
       ...(routes.length ? { routes } : {}),
-      ...(o.enabled && client.page ? { recipes: recipes() } : {}),
+      ...(kept ? { recipes: kept.recipes } : {}),
+      ...(kept?.broken ? { recipesBroken: true as const } : {}),
     };
   };
 

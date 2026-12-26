@@ -232,3 +232,22 @@ export function parseTitle(stdout: string): string | undefined {
 /** Prompt for the haiku title job. */
 export const titlePrompt = (prompt: string): string =>
   `Şu işi 4-7 kelimelik Türkçe bir başlıkla özetle, sadece başlığı yaz: ${prompt.slice(0, 500)}`;
+
+/**
+ * The title job's argv. It runs with the user's own settings, whose rules may allow commands, and the prompt
+ * of a hand-off is written by a model: so it has no tool and no MCP server at all (TASK-748).
+ */
+export const titleArgs = (model: string, prompt: string): string[] => [
+  '-p',
+  '--model',
+  model,
+  '--max-turns',
+  '1',
+  '--tools',
+  '',
+  '--strict-mcp-config',
+  '--no-session-persistence',
+  '--output-format',
+  'json',
+  titlePrompt(prompt),
+];

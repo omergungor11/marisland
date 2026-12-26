@@ -32,6 +32,9 @@ export interface Refusal {
   message: string;
 }
 
+/** A command type; with a session id behind it when the refusal names one (TASK-748). */
+export type RefusalKey = FleetCommand['type'] | `${FleetCommand['type']}:${string}`;
+
 export type FleetMode = 'live' | 'mock' | 'off';
 
 export interface FleetStore {
@@ -46,8 +49,8 @@ export interface FleetStore {
   readonly gates: ReadonlyMap<string, FleetGate>;
   /** Rejected `gate` commands per gate id (a count: the panel re-enables the card on a rise). */
   readonly gateErrors: ReadonlyMap<string, number>;
-  /** Last refusal per command type; `n` counts them, so a sender sees a new one (TASK-721). */
-  readonly refusals: ReadonlyMap<FleetCommand['type'], Refusal>;
+  /** Last refusal per command type, or per session when it names one; `n` counts them, so a sender sees a new one (TASK-721). */
+  readonly refusals: ReadonlyMap<RefusalKey, Refusal>;
   /** M43: registered projects (snapshot `projects`, then `project` events, upsert by id). */
   readonly projects: ReadonlyMap<string, FleetProject>;
   /** TASK-737; unset: an older bridge. */
@@ -82,7 +85,7 @@ export interface FleetState {
   requests: Map<string, FleetRequest>;
   gates: Map<string, FleetGate>;
   gateErrors: Map<string, number>;
-  refusals: Map<FleetCommand['type'], Refusal>;
+  refusals: Map<RefusalKey, Refusal>;
   projects: Map<string, FleetProject>;
   brands?: readonly FleetBrand[];
   knowledge?: KnowledgeView;
@@ -123,7 +126,7 @@ function applyChat(st: FleetState, ev: ChatEvent): void {
     const rest = (st.chat.routes ?? []).filter((r) => r.id !== ev.run.id);
     st.chat = { ...st.chat, routes: [ev.run, ...rest].sort((a, b) => b.at - a.at) };
   } else if (ev.type === 'recipes') {
-    if (st.chat) st.chat = { ...st.chat, recipes: ev.recipes };
+    if (st.chat) st.chat = { ...st.chat, recipes: ev.recipes, recipesBroken: ev.broken };
   } else if (ev.type === 'chat-turns') st.chatTurns.set(ev.id, ev.turns);
   else if (ev.type === 'chat-gone') {
     put(ev.id);
@@ -236,11 +239,13 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
       break;
     case 'error':
       console.warn(`fleet: ${ev.message}`);
-      if (ev.command)
-        st.refusals.set(ev.command, {
-          n: (st.refusals.get(ev.command)?.n ?? 0) + 1,
+      if (ev.command) {
+        const key: RefusalKey = ev.sessionId ? `${ev.command}:${ev.sessionId}` : ev.command;
+        st.refusals.set(key, {
+          n: (st.refusals.get(key)?.n ?? 0) + 1,
           message: ev.message,
         });
+      }
       if (ev.gateId) st.gateErrors.set(ev.gateId, (st.gateErrors.get(ev.gateId) ?? 0) + 1);
       break;
     case 'gate':

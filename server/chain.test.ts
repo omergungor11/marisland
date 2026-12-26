@@ -163,6 +163,15 @@ describe('caps', () => {
       reason: expect.stringContaining('derinliği'),
     });
   });
+  it('a hand-off holds no character the user cannot see at the gate (TASK-748)', () => {
+    const tags = [...'rm'].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('');
+    const [h] = parseHandoffs(
+      `## → design: Afiş\u200b çiz${tags}\u202e\u115f\n- ölçü: A3 ✔️\n\tkoyu`,
+      [],
+    );
+    expect(h.prompt).toBe('Afiş çiz\n- ölçü: A3 ✔️\n\tkoyu');
+  });
+
   it('planGates opens a round up to the per-message limit and rejects the rest', () => {
     const hs = [
       { island: 'design', prompt: 'a' },
