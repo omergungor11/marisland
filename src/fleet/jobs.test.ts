@@ -283,6 +283,18 @@ describe('boardOf', () => {
     expect(done({ sort: 'cost' })).toEqual(['err', 'ok', 'old']);
   });
 
+  it('puts only the errors of the last day first, so an old one does not stay on top', () => {
+    const at = (ms: number) => ({ startedAt: ms - H, updatedAt: ms, endedAt: ms });
+    const all = buildJobs(
+      store([
+        mk('ok', at(NOW - MIN)),
+        mk('fresh', { status: 'error', ...at(NOW - 20 * H) }),
+        mk('stale', { status: 'error', ...at(NOW - 30 * H) }),
+      ]),
+      NOW,
+    );
+    expect(ids(boardOf(all, query()).done)).toEqual(['fresh', 'ok', 'stale']);
+  });
   it('filtersActive ignores the sort', () => {
     expect(filtersActive({ ...DEFAULT_FILTERS, sort: 'cost' })).toBe(false);
     expect(filtersActive({ ...DEFAULT_FILTERS, failedOnly: true })).toBe(true);

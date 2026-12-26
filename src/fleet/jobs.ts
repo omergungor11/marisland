@@ -311,7 +311,7 @@ export interface Board {
   waiting: Job[];
   /** The working ones, then the open terminals that wait for nothing (`idle`). */
   running: Job[];
-  /** Errors first. */
+  /** Errors of the last 24 hours first. */
   done: Job[];
   shown: number;
   total: number;
@@ -328,7 +328,8 @@ export function boardOf(jobs: readonly Job[], c: JobQuery): Board {
     sortKey(c.filters.sort, b) - sortKey(c.filters.sort, a) || (a.id < b.id ? -1 : 1);
   out.waiting.sort((a, b) => a.waits[0].since - b.waits[0].since || (a.id < b.id ? -1 : 1));
   out.running.sort((a, b) => Number(a.idle) - Number(b.idle) || by(a, b));
-  out.done.sort((a, b) => Number(b.failed) - Number(a.failed) || by(a, b));
+  const fresh = (j: Job): number => Number(j.failed && (j.endedAt ?? j.updatedAt) > c.now - DAY);
+  out.done.sort((a, b) => fresh(b) - fresh(a) || by(a, b));
   return out;
 }
 
