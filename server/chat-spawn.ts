@@ -147,9 +147,9 @@ export function chatSpawn(o: ChatSpawnInput): ChatSpawn {
     '--strict-mcp-config',
     '--disable-slash-commands',
     '--no-chrome',
-    // no settings, hooks or CLAUDE.md of the user, the repo around the home, or a project
-    '--setting-sources',
-    '',
+    // no settings of the user, the repo around the home, or a project, and with them no hooks or
+    // plugins; the file tools stay inside the working directories
+    '--restricted',
     '--append-system-prompt',
     CHAT_PROMPT.system,
     '--json-schema',

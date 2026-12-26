@@ -81,6 +81,7 @@ import { createTerminalWatcher } from './terminal.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
 import { leaveBrand, loadBrands, removeBrand, saveBrand } from './brands.ts';
 import { createBrandDesk } from './brand-desk.ts';
+import { brandCard } from './brand-knowledge.ts';
 import {
   createPrivateHome,
   openAddDirs,
@@ -931,14 +932,16 @@ const brandDesk = createBrandDesk({
 /* ---------------------------------------------------------------- chat (TASK-739) */
 
 const chat = createChat({
-  enabled: process.env.FLEET_CHAT === '1',
+  enabled: chatEnabled(process.env),
   home,
   claude: 'claude',
   claudeDir: process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
   brands: () => loadBrands(home),
   projects: () => loadProjects(home),
-  // TASK-738: brandCard(home, brand) of every brand
-  cards: () => '',
+  cards: () =>
+    loadBrands(home)
+      .map((b) => brandCard(home, b))
+      .join('\n'),
   now: () => Date.now(),
 });
 
@@ -1248,6 +1251,7 @@ wss.on('connection', (ws, req) => {
 server.listen(cfg.port, HOST, () => {
   console.info(`fleet bridge: http://localhost:${cfg.port}  ws ${FLEET_WS_PATH}`);
   // only now: a second bridge that could not take the port must not start anything
+  home.sweep();
   chat.start();
   if (scheduler) {
     scheduler.start();

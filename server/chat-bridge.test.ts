@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
+import { BRAND } from '../src/content/brand.ts';
 import { CHAT } from '../src/content/chat.ts';
 import type { ChatTurn, FleetEvent } from '../src/fleet/protocol.ts';
 import { fakeClaude } from './fixtures/fake-claude.ts';
@@ -236,6 +237,8 @@ describe('chat over the bridge (TASK-739)', () => {
     page.send({ op: 'send', id, prompt: 'yarım kalacak' });
     await until(() => fake.calls().length === 2);
     await down('SIGKILL');
+    // it may have died while it wrote: here it always did
+    writeFileSync(join(home(), `chats/${id}.json.4711.tmp`), '{"id":');
     await boot();
     expect(snap(page).chat!.chats).toMatchObject([
       { id, status: 'interrupted', turns: 2, costUsd: 0.02, costOpen: true },
@@ -250,5 +253,20 @@ describe('chat over the bridge (TASK-739)', () => {
     page.send({ op: 'remove', id });
     await until(() => page.events.some((e) => e.type === 'chat-gone'));
     expect(readdirSync(join(home(), 'chats'))).toEqual([]);
+  }, 60_000);
+
+  it('the general agent is given the card of every brand, a brand agent none', async () => {
+    const before = fake.calls().length;
+    const id = randomUUID();
+    page.send({ op: 'new', id, prompt: 'hangi markalar var' });
+    await until(() => last(id)?.status === 'done');
+    const other = randomUUID();
+    page.send({ op: 'new', id: other, brand: 'ornek-kahve', prompt: 'selam' });
+    await until(() => last(other)?.status === 'done');
+    const [general, own] = fake.calls().slice(before);
+    expect(general.cwd).toBe(join(home(), 'general'));
+    for (const name of ['Örnek Kahve', 'Deneme Berber'])
+      expect(general.input).toContain(`# ${name}\n${BRAND.card.none}`);
+    expect(own.input).not.toContain('Deneme Berber');
   }, 60_000);
 });

@@ -95,8 +95,7 @@ describe('flags of a chat turn (TASK-739)', () => {
     expect(flag(p, '--tools')).toBe('Read,Glob,Grep');
     expect(flag(p, '--disallowedTools')).toContain('mcp__*');
     expect(flag(p, '--permission-mode')).toBe('dontAsk');
-    expect(flag(p, '--setting-sources')).toBe('');
-    for (const f of ['--strict-mcp-config', '--disable-slash-commands'])
+    for (const f of ['--restricted', '--strict-mcp-config', '--disable-slash-commands'])
       expect(p.args).toContain(f);
     for (const a of ['--allowedTools', '--dangerously-skip-permissions'])
       expect(p.args).not.toContain(a);
