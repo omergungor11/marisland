@@ -42,12 +42,13 @@ From the official docs (2026-12-26, CLI 2.1.358). Nothing here was tried with a 
 - `--tools "Read,Glob,Grep"` removes the other built-in tools; `--allowedTools` only skips the prompt. MCP tools stay unless
   `--strict-mcp-config` **and** `--disallowedTools "mcp__*"`. `--disable-slash-commands`, or a prompt starting with `/` runs a skill.
 - `permissions.blockReadsOutsideWorkingDirectories: true` (via `--settings`) keeps Read / Glob / Grep inside cwd and `--add-dir`. A `Read(...)`
-  deny covers Glob and Grep on a best-effort basis only. Not documented: whether the block follows symlinks, so resolve paths first.
+  deny covers Glob and Grep on a best-effort basis only. A deny also applies to what a link resolves to; still resolve paths first.
 - CLAUDE.md files of cwd and every parent load, also the user's own, and auto memory: `--setting-sources` and `autoMemoryEnabled: false` leave
   them out. `--bare` does not work with a subscription login. Never set `CLAUDE_CONFIG_DIR`.
 - `--json-schema`: the object is `structured_output` on the final `result` event. Accept only `subtype == "success"`, not `is_error`, and
   the object present. Not documented: whether the prose stays in `result`, so the schema carries the reply too.
-- `--resume` restores none of `--tools`, `--settings`, `--add-dir`, `--allowedTools`: pass everything on every turn.
+- `--resume` restores none of `--tools`, `--settings`, `--add-dir`, `--allowedTools`: pass everything on every turn. The first system prompt stays, so
+  whatever can change goes in on stdin.
 - `total_cost_usd` after a resume is the total of the conversation (`ownCost` in `server/resume.ts`). `--max-budget-usd` counts one run.
 - Prompt on stdin, not as an argument. SIGTERM leaves no `result`; SIGINT does.
 
@@ -75,3 +76,20 @@ What TASK-737 left for both (`server/private.ts`, D-223):
 - The answer is structured: `reply`, optional `question`, optional `route` (shape only; TASK-740 owns the rules). Anything invalid falls back
   to plain text, never to a route. A chat is not a job: it does not show up as an island session, a bot or a request.
 - One turn at a time per conversation, stop, time limit, budget per turn, cost shown. Nothing is started again after a bridge restart.
+
+## Wave 3
+
+### TASK-740: router rules (engine)
+The chat agent proposes a route with its answer (no extra model call); code decides whether it becomes a card. Pure functions, no route runs yet.
+- `server/route-rules.ts`: which islands can be a step and what each is for (from the island manifests, one source), at most 8 steps, text limits, the same island
+  twice in a row is one step, a step must say what it hands over. Broken: the reply is shown, the route is not, with the reason in words.
+- **Research first.** A route starts with Research unless it names one of four reasons: a small fix, already in the brand's knowledge, a note on the same subject
+  younger than 14 days, the user said so. Code checks what can be checked (the named file exists and is young enough). Without a valid reason code puts a research
+  step in front and marks it as added, so the card can say so. The reason for skipping is part of the route and shown.
+- What the agent is told about the islands and the rule lives in `content/chat.ts` and is built from the same source as the check.
+- Estimate per route from past sessions of those islands (median time and cost, number of samples; "bilinmiyor" below 3 samples).
+- `routeKey(route)`: a hash over everything the user sees and approves. TASK-741 starts only the route whose key was approved.
+- A table of 30 invented requests with the model answer a fake gives and the card that must come out, ten of them broken or hostile.
+
+### TASK-741: route runner (engine) · TASK-743: chat screen and route card (general-purpose)
+Briefs follow when TASK-740 is merged.
