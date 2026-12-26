@@ -158,6 +158,16 @@ Two things, kept apart: what happened (written by code) and what is true about t
 - `BRAND.md` page: a "Geçmiş işler" list from the history, with a link to the conversation while it exists.
 - Tests with the fake `claude`; mock and shots: facts under an answer, one added, the history list; wide and phone.
 
+### TASK-746: terminal in the dock strip (general-purpose)
+Layout A: the strip at the bottom shows either the timeline or one session as a terminal. The map and the İşler board stay visible beside it.
+- A switch in the strip's head: "Zaman çizelgesi" / "Terminal". The strip keeps its place and height; the choice is remembered in this browser. Phone and narrow panel: the session view that exists.
+- The terminal shows one session, chosen from the board ("Terminalde aç" in a job's menu and step), from the strip, or by itself the last one opened. A short list of the live ones is one press away.
+- Lines come from the session view that exists (its reducer, tail and follow logic), not from a second copy: take the shared part out if you have to. It follows the end unless the user scrolled up.
+- It is not a shell. A panel session gets a prompt line (same drafts and guards as the session view); a terminal session, a route's step and a web run say why there is none or what it does. "Durdur" asks twice (D-229).
+- Monospace, dense, from existing tokens; tool lines, errors and the user's own prompts can be told apart without colour alone. Output is text, never HTML, control characters removed.
+- A session with thousands of lines stays quick: only what is near the view is in the DOM, measured with the 6000-line mock session. The map keeps its frame rate while lines arrive.
+- Esc, focus, screen reader (no line-by-line reading aloud), reduced motion as in the panel. Shots: `F-term-dock` (live, waiting, finished, read only), the switch, 1280 and 1920.
+
 ## Kept for TASK-748
 
 - The amber button says "3 iş seni bekliyor" where the board shows two jobs: one job waits for two decisions. Count one thing, or name it.
@@ -166,3 +176,7 @@ Two things, kept apart: what happened (written by code) and what is true about t
 - Allowed commands can read `fleet-private/`; `Grep` denies are best effort; no deny rule was tried with the real CLI (D-223).
 - HQ can read raw web pages in `fleet/runs/` and may write below `fleet/` (D-228). Rebinding, redirects on one host, `Grep` over a directory with uncommitted files.
 - `leaks()` with key-like text and an address with `user:pass@` have no test of their own (`keyLike` itself has).
+- On a phone the open menu half hides the card's main button. In an opened job that waits, "…" stands alone under the box.
+- Refusals are counted per command type: one from elsewhere in the panel can be shown on the wrong job.
+- A `stop` that lands after the process has gone and before its result is settled can leave the session "running".
+- The İşler tab has no DOM tests; the two-press "Durdur" was checked by hand in a browser.

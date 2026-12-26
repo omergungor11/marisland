@@ -2,6 +2,15 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-229: What a job offers, and what one press may do (TASK-745) — 2026-12-26
+
+**Decision.** `fleet/job-actions.ts` names one main button and a menu per state; nothing the bridge would refuse is offered. No single press starts paid work: a reply is typed, "Tekrar dene"
+only fills a form. "Durdur" asks a second time ("Evet, durdur", 6 s), because cards move while jobs run. A route is stopped, continued and repeated from its own card, so its job
+offers "Rotaya git" and no "Tekrar dene" (that would copy its first step only).
+
+A session keeps the prompt the user typed, up to 4000 characters, for "Tekrar dene"; never the ones the bridge composed. Pins and the archive are ids in this browser. Stopping a session
+that waits for a hand-off closes its gates as refused without starting its next turn; a bridge that shuts down leaves waiting sessions as they are.
+
 ## D-228: A run with the web has nothing private in reach (TASK-742) — 2026-12-26
 
 **Decision.** With `FLEET_WEB=1` a new session of the Research island may search and open pages. In exchange it loses commands, project directories, MCP servers and hand-offs, reads only
