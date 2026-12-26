@@ -2,6 +2,7 @@ import { FLEET_TERM as T } from '../content/fleet.ts';
 import { PORTRAIT } from '../content/fleet-portrait.ts';
 import { SCHEDULE } from '../content/schedule.ts';
 import { SESSION_VIEW as V, TERMINAL_VIEW as X, WORK_STATE as W } from '../content/session-view.ts';
+import { STUDIO } from '../content/studio.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import { boxKey, boxState, createDrafts } from '../fleet/composer.ts';
@@ -18,6 +19,7 @@ import {
 } from '../fleet/session-view.ts';
 import { byItself, isTerminal, stateGlyph, workState } from '../fleet/state.ts';
 import type { ThemeId } from '../world/types.ts';
+import { agentOptions } from './agent-pick.ts';
 import { putPortrait, sessionLook } from './bot-portrait.ts';
 import { put, setHtml } from './dom.ts';
 import { escHtml as esc } from './md.ts';
@@ -83,6 +85,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     <div class="mar-ses-term" hidden tabindex="0" role="group" aria-label="${X.badge}"></div>
     <p class="mar-ses-note" hidden></p>
     <footer class="mar-ses-foot">
+      <label class="mar-stu-pick" hidden><span>${STUDIO.pick.label}</span><select class="mar-ainput"></select></label>
       <p class="mar-ses-state" role="status" id="mar-ses-state"></p>
       <textarea class="mar-fterm-prompt" rows="1" spellcheck="false" aria-label="${V.box.label}" aria-describedby="mar-ses-state"></textarea>
       <button class="mar-fterm-go" type="button"></button>
@@ -100,6 +103,8 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
   const note = q<HTMLElement>('.mar-ses-note');
   const foot = q<HTMLElement>('.mar-ses-foot');
   const stateEl = q<HTMLElement>('.mar-ses-state');
+  const pick = q<HTMLElement>('.mar-stu-pick');
+  const agentEl = q<HTMLSelectElement>('.mar-stu-pick select');
   const prompt = q<HTMLTextAreaElement>('.mar-fterm-prompt');
   const go = q<HTMLButtonElement>('.mar-fterm-go');
   const stopBtn = q<HTMLButtonElement>('.mar-fterm-stop');
@@ -110,6 +115,8 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
   let sessionId = '';
   let draftIsland: ThemeId | null = null;
   const drafts = createDrafts();
+  /** Agent chosen for the new session of an island (TASK-734). */
+  const agents = new Map<ThemeId, string>();
   let filesOpen = false;
   let online = store.connected;
 
@@ -281,7 +288,11 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       if (online && mode === 'session') tail();
     }
     const started = drafts.settle(store).get(key());
-    if (mode === 'draft' && started) return o.onStarted(started);
+    if (mode === 'draft' && started) {
+      if (draftIsland) agents.delete(draftIsland);
+      return o.onStarted(started);
+    }
+    pick.hidden = true;
     load();
     if (mode === 'session') {
       const s = store.sessions.get(sessionId);
@@ -320,6 +331,9 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       );
       note.hidden = false;
       put(note, T.newHint);
+      const options = agentOptions(store, draftIsland, agents.get(draftIsland) ?? '');
+      setHtml(agentEl, options);
+      pick.hidden = !options;
       renderBox(null, now);
     }
   };
@@ -327,7 +341,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
   // ---- events ---------------------------------------------------------------------------------
   const submit = (): void => {
     if (renderBox(current(), at)) {
-      drafts.submit(store, mode === 'session' ? sessionId : '', draftIsland, at);
+      drafts.submit(store, mode === 'session' ? sessionId : '', draftIsland, at, agentEl.value);
       o.onChange();
     } else if (prompt.value.trim()) stateEl.classList.add('mar-ses-warn');
   };
@@ -341,6 +355,9 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     drafts.set(key(), prompt.value);
     fit();
     renderBox(current(), at);
+  };
+  const onAgent = (): void => {
+    if (draftIsland) agents.set(draftIsland, agentEl.value);
   };
   const onStop = (): void => {
     drafts.stop(store, sessionId);
@@ -363,6 +380,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
   stopBtn.addEventListener('click', onStop);
   prompt.addEventListener('keydown', onKey);
   prompt.addEventListener('input', onInput);
+  agentEl.addEventListener('change', onAgent);
 
   return {
     el,
@@ -401,6 +419,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       stopBtn.removeEventListener('click', onStop);
       prompt.removeEventListener('keydown', onKey);
       prompt.removeEventListener('input', onInput);
+      agentEl.removeEventListener('change', onAgent);
       log.dispose();
       el.remove();
     },
