@@ -155,6 +155,10 @@ export function studioEnabled(cfg: FleetConfig, env: Record<string, string | und
   return flag === '1' || flag === '0' ? flag === '1' : cfg.studio?.enabled === true;
 }
 
+/** TASK-738: what talks about a brand with Claude (the chat too) starts only with it. Environment only. */
+export const chatEnabled = (env: Record<string, string | undefined>): boolean =>
+  env.FLEET_CHAT === '1';
+
 function parseStudio(raw: unknown): { enabled: boolean } {
   if (!isObj(raw)) throw new Error('fleet.config: studio must be an object');
   if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean')
