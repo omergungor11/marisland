@@ -6,16 +6,22 @@
  * The files stay outside `brands/`, so no agent has them in a directory it may read. What was written
  * (message, answer) is kept, the raw stream is not. Nothing starts by itself: a turn that was running
  * when the bridge went down is marked `interrupted`, a lost session waits for the next message.
+ *
+ * Every turn of a brand's chat gets the brand's finished routes (`brand-history.ts`), and its answer may
+ * propose facts that only the user's "Ekle" writes (`chat-facts.ts`, TASK-747).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { CHAT, CHAT_PROMPT, ROUTE_RUN_WHY, ROUTE_WHY } from '../src/content/chat.ts';
+import { BRAND } from '../src/content/brand.ts';
+import { SECTION_IDS } from '../src/fleet/brand-file.ts';
 import {
   draftTitle,
   type ChatClosed,
   type ChatEvent,
+  type ChatFact,
   type ChatState,
   type ChatTurn,
   type FleetBrand,
@@ -24,8 +30,10 @@ import {
   type FleetSession,
   type RouteRun,
 } from '../src/fleet/protocol.ts';
+import { historyBlock } from './brand-history.ts';
 import { readBrandFile } from './brand-knowledge.ts';
 import { readAnswer } from './chat-answer.ts';
+import { addFact, offerFacts } from './chat-facts.ts';
 import { chatSpawn, type ChatDisk, type ChatSpawn } from './chat-spawn.ts';
 import { realPath, type PrivateHome } from './private.ts';
 import { notesFor, type ResearchNote } from './research-notes.ts';
@@ -67,6 +75,8 @@ export interface ChatOptions {
   /** Runs what the user approves here (TASK-741). */
   routes: Pick<RouteRunner, 'list' | 'approve' | 'stop' | 'go' | 'busy' | 'forget'>;
   now(): number;
+  /** "Ekle" wrote into this brand's `BRAND.md`. */
+  wrote?(brand: string): void;
   limits?: Partial<Record<keyof typeof CHAT.limits, number>>;
 }
 
@@ -106,6 +116,8 @@ interface Stored {
   gap?: true;
   /** Hash of the context (brand, directories, cards) the session was given. */
   seen?: string;
+  /** Turn id → the stamp of `BRAND.md` its open facts stand on. */
+  bases?: Record<string, string>;
 }
 
 interface Run {
@@ -159,6 +171,16 @@ export const chatDisk: ChatDisk = {
     return out;
   },
 };
+
+const isFacts = (v: unknown): boolean =>
+  Array.isArray(v) &&
+  v.length <= CHAT.limits.facts &&
+  (v as Partial<ChatFact>[]).every(
+    (f) =>
+      typeof f?.text === 'string' &&
+      SECTION_IDS.includes(f.section!) &&
+      (f.state === undefined || ['added', 'known', 'skipped'].includes(f.state)),
+  );
 
 const isStored = (v: unknown, id: string): v is Stored => {
   const c = (v ?? {}) as Record<string, unknown>;
@@ -220,6 +242,13 @@ export function createChat(o: ChatOptions): Chat {
     const cards = brand ? '' : o.cards().trim();
     return [
       brand ? T.brand(brand.name, brand.note ?? '') : T.general,
+      brand
+        ? T.facts({
+            sections: SECTION_IDS.map((id) => [id, BRAND.sections[id].heading] as const),
+            facts: L.facts,
+            chars: BRAND.factMax,
+          })
+        : '',
       plan.open.length ? [T.dirs, ...plan.open.map((d) => `- ${d.name}: ${d.dir}`)].join('\n') : '',
       plan.closed.length
         ? [T.closed, ...plan.closed.map((x) => `- ${name(x.project)}: ${CHAT.closed[x.why]}`)].join(
@@ -310,6 +339,8 @@ export function createChat(o: ChatOptions): Chat {
     const input = [
       c.seen === context ? '' : `<bağlam>\n${about}\n</bağlam>`,
       c.session === undefined && c.turns.length ? recapOf(next) : '',
+      // every turn: a route can end between two messages
+      historyBlock(o.home, o.brands(), c.brand, L.history),
       `<mesaj>\n${prompt}\n</mesaj>`,
     ];
     try {
@@ -446,7 +477,7 @@ export function createChat(o: ChatOptions): Chat {
     const noShape = result?.subtype === 'error_max_structured_output_retries' && text.trim();
     // a halted turn counts as answered only when the whole answer was there
     if ((result?.ok && (!r.halted || r.structured !== undefined)) || (noShape && !r.halted)) {
-      const { proposal, ...a } = readAnswer(
+      const { proposal, facts, ...a } = readAnswer(
         result?.ok ? r.structured : undefined,
         result?.text.trim() || text,
       );
@@ -456,6 +487,7 @@ export function createChat(o: ChatOptions): Chat {
           { status: 'done' },
           a,
           proposal === undefined ? {} : routeOf(c, proposal),
+          factsOf(c, turn, facts),
         );
         c.seen = r.context;
       } else fail('failed');
@@ -474,6 +506,50 @@ export function createChat(o: ChatOptions): Chat {
     }
     changed(c, turn);
     keep(c);
+  }
+
+  /* -------------------------------------------------------------- facts (TASK-747) */
+
+  /** The general agent proposes none. */
+  function factsOf(c: Stored, turn: ChatTurn, proposed: unknown): Partial<ChatTurn> {
+    if (c.brand === undefined || !o.brands().some((b) => b.id === c.brand)) return {};
+    // runs when a process has ended: nobody is there to catch what a broken disk throws
+    try {
+      const { base, ...got } = offerFacts(o.home, c.brand, proposed, o.now());
+      if (base !== undefined) c.bases = { ...c.bases, [turn.id]: base };
+      return got;
+    } catch {
+      return {};
+    }
+  }
+  /** "Ekle" or "Geç". The command names the line, the bridge's own copy says what it is. */
+  function decide(c: Stored, v: Record<string, unknown>): void {
+    const turn = c.turns.find((t) => t.id === v.turn);
+    const fact = typeof v.n === 'number' ? turn?.facts?.[v.n] : undefined;
+    if (typeof v.add !== 'boolean') throw new Error(W.input);
+    if (!turn || !fact) throw new Error(W.fact.unknown);
+    if (fact.state) throw new Error(W.fact.decided[fact.state]);
+    if (!v.add) fact.state = 'skipped';
+    else {
+      if (!o.brands().some((b) => b.id === c.brand)) throw new Error(W.brand);
+      const brand = c.brand!;
+      const got = addFact(o.home, brand, fact, c.bases?.[turn.id], o.now());
+      if (got.state === 'changed') {
+        // refused once: the next press is made knowing that the file changed
+        c.bases = { ...c.bases, [turn.id]: got.stamp };
+        keep(c);
+        throw new Error(W.fact.changed);
+      }
+      fact.state = got.state;
+      if (got.state === 'added') {
+        // this conversation's other offers stood on the file as it was before the user's own press
+        for (const [id, base] of Object.entries(c.bases ?? {}))
+          if (base === got.before) c.bases![id] = got.after;
+        o.wrote?.(brand);
+      }
+    }
+    keep(c);
+    publish({ type: 'chat', chat: view(c), turn });
   }
 
   /* -------------------------------------------------------------- commands */
@@ -569,6 +645,7 @@ export function createChat(o: ChatOptions): Chat {
             delete t.route;
             t.routeRefused = ROUTE_WHY.old;
           }
+        for (const t of c.turns) if (t.facts !== undefined && !isFacts(t.facts)) delete t.facts;
         chats.set(id, c);
         const last = c.turns[c.turns.length - 1];
         if (last.status === 'running') {
@@ -605,6 +682,8 @@ export function createChat(o: ChatOptions): Chat {
           return remove(find(v));
         case 'approve':
           return approve(find(v), v);
+        case 'fact':
+          return decide(find(v), v);
         case 'route-stop':
           return o.routes.stop(v.run);
         case 'route-go':

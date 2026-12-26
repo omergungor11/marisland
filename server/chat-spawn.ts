@@ -15,7 +15,7 @@
 import { join } from 'node:path';
 import { CHAT, CHAT_PROMPT } from '../src/content/chat.ts';
 import type { ChatClosed, FleetBrand, FleetProject } from '../src/fleet/protocol.ts';
-import { ANSWER_SCHEMA } from './chat-answer.ts';
+import { ANSWER_SCHEMA, BRAND_ANSWER_SCHEMA } from './chat-answer.ts';
 import { within } from './private.ts';
 
 export interface ChatDisk {
@@ -153,7 +153,7 @@ export function chatSpawn(o: ChatSpawnInput): ChatSpawn {
     '--append-system-prompt',
     CHAT_PROMPT.system,
     '--json-schema',
-    JSON.stringify(ANSWER_SCHEMA),
+    JSON.stringify(o.brand === undefined ? ANSWER_SCHEMA : BRAND_ANSWER_SCHEMA),
     '--settings',
     JSON.stringify({
       autoMemoryEnabled: false,

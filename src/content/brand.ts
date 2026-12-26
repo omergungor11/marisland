@@ -30,6 +30,17 @@ export const BRAND = {
   factsMax: 12,
   source: (file: string): string => `(kaynak: ${file})`,
   guess: '(tahmin)',
+  /** TASK-747: a line the user took over from a chat. */
+  chatSource: (day: string): string => `(sohbet, ${day})`,
+  /** `history.json`: routes kept, characters of a summary, bytes read. */
+  history: { max: 200, summary: 300, bytes: 2_000_000 },
+  jobs: {
+    head: 'Geçmiş işler',
+    state: { done: 'bitti', stopped: 'durduruldu', error: 'hata ile durdu' },
+    cost: (usd: string, open: boolean): string => `${open ? 'en az ' : ''}${usd}`,
+    talk: 'Sohbeti aç',
+    broken: 'history.json okunamıyor, dokunulmadı.',
+  },
   /** A preview older than this is not written. */
   previewMs: 10 * 60_000,
 
@@ -169,6 +180,30 @@ Bölüm başına en çok ${o.facts} madde, madde başına en çok ${o.chars} kar
     nothing: 'yeni bir bilgi bulunmadı',
   },
 } as const;
+
+/** `?fleet=mock`: finished routes of that brand, `agoMin` before the mock's now (TASK-747). */
+export const BRAND_MOCK_JOBS = [
+  {
+    run: 'req-coding-cast1',
+    agoMin: 180,
+    title: 'Şubeler sayfasına yol tarifi düğmesi',
+    islands: ['coding', 'qa'],
+    status: 'done',
+    costUsd: 0.82,
+    summary:
+      'İki şubenin altına yol tarifi düğmesi eklendi; telefon genişliğinde denetlendi, sorun yok.',
+  },
+  {
+    run: 'mock-old-run',
+    agoMin: 9000,
+    title: 'Örnek Kahve güz menüsü görselleri',
+    islands: ['research', 'design'],
+    status: 'stopped',
+    costUsd: 0.44,
+    costOpen: true,
+    summary: 'Araştırma notu hazır; görsel yön adımı durduruldu.',
+  },
+] as const;
 
 /** `?fleet=mock`: what an invented brand knows, and what "Markayı tanı" would add. */
 export const BRAND_MOCK: {

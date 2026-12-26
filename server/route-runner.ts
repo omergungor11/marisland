@@ -82,6 +82,11 @@ export interface RouteRunnerOptions {
   halt(requestId: string): void;
   request(id: string, status: FleetRequest['status']): void;
   publish(run: RouteRun): void;
+  /**
+   * A route that is over, as it is now (TASK-747): when it ends, when its cost still changes, and at
+   * the start for each record. May be told the same twice; must not throw.
+   */
+  over?(run: StoredRun): void;
 }
 
 export interface RouteRunner {
@@ -170,6 +175,7 @@ export function createRouteRunner(o: RouteRunnerOptions): RouteRunner {
         console.error(`fleet route: not written (${(e as NodeJS.ErrnoException).code ?? 'error'})`);
       }
     o.publish(publicRun(run));
+    if (isOver(run.status)) o.over?.(run);
     if (!over) return;
     o.request(run.id, run.status as 'done' | 'stopped' | 'error');
     // the record is over first: nothing of the job can start a run any more
@@ -368,6 +374,8 @@ export function createRouteRunner(o: RouteRunnerOptions): RouteRunner {
           continue;
         }
         runs.set(id, v);
+        // the bridge may have died between the record and the history
+        if (isOver(v.status)) o.over?.(v);
         const costs = o
           .sessions()
           .filter((s) => s.requestId === id)
