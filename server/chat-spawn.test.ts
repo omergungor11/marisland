@@ -14,7 +14,7 @@ import { CHAT, CHAT_PROMPT } from '../src/content/chat.ts';
 import type { FleetBrand, FleetProject } from '../src/fleet/protocol.ts';
 import { chatDisk } from './chat.ts';
 import { readAnswer } from './chat-answer.ts';
-import { chatSpawn, type ChatSpawn } from './chat-spawn.ts';
+import { chatSpawn, SECRET_FILES, type ChatSpawn } from './chat-spawn.ts';
 import { within } from './private.ts';
 
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'mar-chat-spawn-')));
@@ -107,6 +107,12 @@ describe('flags of a chat turn (TASK-739)', () => {
     });
     expect(p.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe('1');
     expect(flag(p, '--max-budget-usd')).toBe(String(CHAT.limits.budgetUsd));
+  });
+
+  it('files that hold secrets are denied in every directory it opens', () => {
+    const { deny } = settings(plan('kahve')).permissions;
+    for (const f of SECRET_FILES) expect(deny).toContain(`Read(/${at('work/kahve-site')}/**/${f})`);
+    expect(SECRET_FILES).toEqual(expect.arrayContaining(['.env', '.env.*', '*.pem', '*.key']));
   });
 
   it('a brand agent: its own directory and projects, nothing of another brand', () => {
