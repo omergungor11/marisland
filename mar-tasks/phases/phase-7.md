@@ -182,6 +182,26 @@ A good route can be kept and run again with one approval. It goes through everyt
   stays listed and says why it cannot run.
 - Tests with the fake `claude`: no process is started by saving or running a recipe; a changed file, a removed island, two presses at once. Mock and shots: the list, the saved card; wide and phone.
 
+### TASK-749: a route on the map (life)
+An approved route (`RouteRun`, D-227) can be followed on the map with the courier ships that exist (D-164). Today they know gates only; a route's steps follow each other without one.
+- When a step is done and the next one starts on another island, the ship of the first island carries the report there, waits while the step works, and comes home with the scroll.
+  A failed step brings the red scroll. A paused route: the ship waits at its pier with the crate on deck. The ordinary gates keep their behaviour and their order.
+- Everything stays a pure function of the store and the clock (`courierState`): a reload or a capture lands on the right phase, `frozen` frames are the same every time.
+- The way ahead: the islands of the route that is open in the panel (or the only one that runs) are joined by a quiet dotted line on the sea, done part and rest told apart by more than colour, with
+  the step number at each island. It goes when the route is over or another tab is open. It must not disturb the look of the map: small, no glow, no text over the island names.
+- The line shares one material and one draw call; no new texture; nothing when no route runs. `budgets.ts` stays as it is. Reduced motion: no moving dots.
+- Pressing the ship or the line opens the route's conversation, as a crate opens its gate today.
+- The mock has a running, a paused and a finished route: use them. Shots `F-route-map` (running, paused), wide and phone, noon and night; look also at one ordinary frame before and after.
+
+### TASK-751: morning summary (engine)
+The general agent can write a short summary each morning. It is off until the user turns it on, and the switch says what it costs.
+- A task of the scheduler that exists (TASK-733): same clock, catch-up, limits and "one at a time" rules, not a second timer. It needs `FLEET_SCHEDULE` and `FLEET_CHAT`; without them the panel says why.
+- What it knows is collected by code: routes and sessions that ended since the last summary, what waits for the user, what failed, cost, per brand. The model only words it, with no tools, in one
+  turn, with a hard cost cap. Titles and reports are data in a marked block (as `<geçmiş>`). Nothing happened since the last one: no run, no cost.
+- It lands as a message in one conversation "Sabah özeti" of the general agent, unread until opened; the user can answer there. It can propose nothing by itself: no route, no facts.
+- The panel: on/off, time, last run and its cost, in Zamanlanmış. Turning it on is the approval for the daily run; the text says "en çok $X, her gün".
+- Tests with the fake `claude`: off by default, not twice a day, bridge restart, nothing new, over the cap, two pages. Mock and shots.
+
 ## Kept for TASK-748
 
 - The amber button says "3 iş seni bekliyor" where the board shows two jobs: one job waits for two decisions. Count one thing, or name it.
@@ -194,3 +214,4 @@ A good route can be kept and run again with one approval. It goes through everyt
 - Refusals are counted per command type: one from elsewhere in the panel can be shown on the wrong job.
 - A `stop` that lands after the process has gone and before its result is settled can leave the session "running".
 - The İşler tab has no DOM tests; the two-press "Durdur" was checked by hand in a browser.
+- `recipes.json` that cannot be read looks like an empty list in the panel; the reason shows only when something is saved.
