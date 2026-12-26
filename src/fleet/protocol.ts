@@ -95,6 +95,11 @@ export interface FleetSession {
    * the bridge only, a `start` command cannot carry it.
    */
   schedule?: { id: string; manual?: true };
+  /**
+   * TASK-742: it began with the web and keeps that profile for good. `opened`: the pages it read, oldest
+   * first. Set by the bridge only.
+   */
+  web?: { opened: string[] };
   /** Status detail for `error` / `stopped` (exit code, bridge restarted…). */
   reason?: string;
   /** Highest line `seq` the bridge holds for this session (M41: a reconnecting client tails from `linesOf(id).length`). */

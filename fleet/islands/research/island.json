@@ -23,5 +23,6 @@
   ],
   "addDirs": ["mar-docs"],
   "owner": "hq",
+  "web": true,
   "agents": ["default"]
 }

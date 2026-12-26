@@ -8,6 +8,8 @@ export function claudeArgs(o: {
   sessionId: string;
   resume: boolean;
   islandArgs: string[];
+  /** TASK-742: only what the profile names is allowed, and the log gets whole messages only. */
+  locked?: boolean;
 }): string[] {
   return [
     '-p',
@@ -15,10 +17,10 @@ export function claudeArgs(o: {
     '--output-format',
     'stream-json',
     '--verbose',
-    '--include-partial-messages',
+    ...(o.locked ? [] : ['--include-partial-messages']),
     ...(o.resume ? ['--resume', o.sessionId] : ['--session-id', o.sessionId]),
     '--permission-mode',
-    'acceptEdits',
+    o.locked ? 'dontAsk' : 'acceptEdits',
     '--permission-prompts',
     'none',
     // --settings / --add-dir / --allowedTools ... are NOT restored by --resume: always repeat them

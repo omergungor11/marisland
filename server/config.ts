@@ -65,6 +65,8 @@ export interface IslandManifest {
   allowedTools: string[];
   addDirs: string[];
   owner: 'hq' | 'user';
+  /** TASK-742: its sessions may use the web, once `FLEET_WEB=1` allows it. Research only. */
+  web?: boolean;
   agents?: string[];
   panel?: { accent?: string };
 }
@@ -159,6 +161,10 @@ export function studioEnabled(cfg: FleetConfig, env: Record<string, string | und
 export const chatEnabled = (env: Record<string, string | undefined>): boolean =>
   env.FLEET_CHAT === '1';
 
+/** TASK-742: sessions of an island with `web` get the web profile. Environment only. */
+export const webEnabled = (env: Record<string, string | undefined>): boolean =>
+  env.FLEET_WEB === '1';
+
 function parseStudio(raw: unknown): { enabled: boolean } {
   if (!isObj(raw)) throw new Error('fleet.config: studio must be an object');
   if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean')
@@ -229,6 +235,7 @@ const KEYS = [
   'allowedTools',
   'addDirs',
   'owner',
+  'web',
   'agents',
   'panel',
 ];
@@ -270,6 +277,8 @@ export function validateManifest(raw: unknown, dirName: string): string[] {
   if (raw.addDirs !== undefined && !strArr(raw.addDirs, 1))
     p.push('addDirs must be a list of non-empty strings');
   if (owner !== undefined && owner !== 'hq' && owner !== 'user') p.push('owner must be hq|user');
+  if (raw.web !== undefined && typeof raw.web !== 'boolean') p.push('web must be a boolean');
+  if (raw.web === true && dirName !== 'research') p.push('web is for the research island only');
   if (raw.agents !== undefined && !strArr(raw.agents, 0))
     p.push('agents must be a list of strings');
   if (raw.panel !== undefined) {
