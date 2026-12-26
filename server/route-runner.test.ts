@@ -244,6 +244,18 @@ describe('an approved route', () => {
   });
 });
 
+it('only the session its step was given may start or finish it', () => {
+  r.approve('c', 't', TWO);
+  expect(() => r.grant(ID, 'other', 'step')).toThrow(W.over);
+  starts[0].enter();
+  // a child's end, and a step that is not done
+  sessions.push({ id: 'child', requestId: ID, status: 'done', runs: [] } as never);
+  r.ended(sessions[1], 'x');
+  r.ended(sessions[0], 'x');
+  expect(states()).toEqual(['running', 'planned']);
+  expect(starts).toHaveLength(1);
+});
+
 describe('stop', () => {
   it('while a step starts: the session is never made', async () => {
     r.approve('c', 't', TWO);
