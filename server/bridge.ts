@@ -4,14 +4,12 @@
  * HTTP + WebSocket on FLEET_PORT. Node only (no three, no DOM); the wall clock is fine here.
  */
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   appendFileSync,
   existsSync,
-  lstatSync,
   mkdirSync,
   readFileSync,
-  readlinkSync,
   renameSync,
   writeFileSync,
 } from 'node:fs';
@@ -77,7 +75,15 @@ import { createScheduler, offState } from './scheduler.ts';
 import { createStudio, type StudioClient } from './studio.ts';
 import { createTerminalWatcher } from './terminal.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
-import { addProject, loadProjects, removeProject, writableDir } from './projects.ts';
+import { leaveBrand, loadBrands, removeBrand, saveBrand } from './brands.ts';
+import {
+  createPrivateHome,
+  openAddDirs,
+  privateDir,
+  stampFile,
+  type PrivateState,
+} from './private.ts';
+import { addProject, loadProjects, moveProjects, removeProject, writableDir } from './projects.ts';
 import {
   clip,
   newStreamState,
@@ -120,6 +126,16 @@ const cfg: FleetConfig = withEnvPort(
 );
 mkdirSync(RUNS, { recursive: true });
 
+/** Projects and brands (TASK-737). A bridge with its own directory leaves the repo's old file alone. */
+const home = createPrivateHome(privateDir(ROOT, process.env));
+if (process.env.FLEET_PRIVATE_DIR === undefined)
+  try {
+    const n = moveProjects(home, ROOT);
+    if (n) console.info(`fleet private: ${n} projects moved to ${home.dir}`);
+  } catch (e) {
+    console.error(`fleet private: ${(e as Error).message}`);
+  }
+
 const startedAt = Date.now();
 const index = recoverIndex(
   parseIndex(existsSync(indexPath(RUNS)) ? readFileSync(indexPath(RUNS), 'utf8') : undefined),
@@ -161,6 +177,8 @@ interface Run {
   baseline: string;
   /** Agents, skills and settings as they were at start (TASK-734). */
   policy: PolicyState;
+  /** The private home as it was at start (TASK-737). */
+  priv: PrivateState;
   lastPublish: number;
   /** turns / cost of earlier runs of this session (each run's `result` counts only itself). */
   baseTurns: number;
@@ -301,15 +319,15 @@ function gitStatus(): Promise<string> {
   );
 }
 
-/** Content of a repo file as a short text that changes with it. */
-function stamp(path: string): string {
-  const file = resolve(ROOT, path);
-  try {
-    if (lstatSync(file).isSymbolicLink()) return `link ${readlinkSync(file)}`;
-    return createHash('sha256').update(readFileSync(file)).digest('hex');
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code ?? 'unreadable';
-  }
+const stamp = (path: string): string => stampFile(resolve(ROOT, path));
+/**
+ * Somebody else than the bridge wrote into the private home while a session was running (TASK-737).
+ * The reason goes into the prompts of other sessions too, so it does not name the file.
+ */
+function privateBroken(before: PrivateState): string | undefined {
+  const file = home.changed(before);
+  if (file) console.warn(`fleet private: changed during a session: ${file}`);
+  return file && 'fleet-private/';
 }
 /** The agent, skill or settings file that changed while `run` was running. */
 const policyBroken = (run: Run, before: PolicyState, after: string): string | undefined =>
@@ -339,6 +357,7 @@ async function settleOk(run: Run): Promise<void> {
   // concurrent sessions legitimately write in their own dirs: their prefixes are allowed too
   const allowed = [...runs.values()].filter((r) => isLive(r.session)).flatMap((r) => r.writable);
   const bad =
+    privateBroken(run.priv) ??
     policyBroken(run, run.policy, after) ??
     firstOutOfBounds(run.baseline, after, [...run.writable, ...allowed]);
   if (run.stopRequested || !isLive(run.session)) return;
@@ -358,8 +377,9 @@ async function settleOk(run: Run): Promise<void> {
  * written after it. A definition that changed is named.
  */
 async function checkPolicy(run: Run): Promise<void> {
-  const { policy } = run;
-  const bad = policyBroken(run, policy, await gitStatus());
+  const { policy, priv } = run;
+  const after = await gitStatus();
+  const bad = privateBroken(priv) ?? policyBroken(run, policy, after);
   const reason = `out-of-bounds write: ${bad}`;
   if (!bad || run.policy !== policy || run.session.reason === reason) return;
   stderrLine(run, reason);
@@ -395,8 +415,8 @@ async function nudgeSession(run: Run): Promise<void> {
       });
     });
   if (run.stopRequested || !isLive(run.session)) return;
-  const sp = islandSpawn(ROOT, loadManifest(s.island));
-  const project = s.project ? loadProjects(ROOT).find((p) => p.id === s.project) : undefined;
+  const sp = islandSpawn(ROOT, loadManifest(s.island), home.dir);
+  const project = s.project ? loadProjects(home).find((p) => p.id === s.project) : undefined;
   if (project) sp.args.push('--add-dir', project.dir);
   try {
     sp.args = asAgent(sp.args, s.island, s.agent);
@@ -543,7 +563,7 @@ async function decideGate(gateId: string, allow: boolean): Promise<void> {
         parentSummary: gate.parentSummary ?? '',
         parentSummaryExplicit: gate.parentSummaryExplicit,
         // only while it is still registered: a removed project does not stop the hand-off
-        project: loadProjects(ROOT).find((p) => p.id === parent.project)?.id,
+        project: loadProjects(home).find((p) => p.id === parent.project)?.id,
       }),
     });
     gate.childId = child.id;
@@ -601,7 +621,10 @@ function runTitleJob(run: Run): Promise<void> {
 function loadManifest(island: FleetIsland): IslandManifest {
   const file = resolve(ROOT, 'fleet/islands', island, 'island.json');
   if (!existsSync(file)) throw new Error(`island "${island}" has no island.json`);
-  return parseManifestText(readFileSync(file, 'utf8'), island, cfg);
+  const manifest = parseManifestText(readFileSync(file, 'utf8'), island, cfg);
+  const open = openAddDirs(ROOT, home.dir, manifest.addDirs);
+  if (open.length) throw new Error(`island ${island}: addDirs "${open[0]}" opens the private data`);
+  return manifest;
 }
 
 /** `mark`: started by a schedule (TASK-733). Never read from a command. */
@@ -612,11 +635,11 @@ async function startSession(
   const id = mark?.sessionId ?? randomUUID();
   const now = Date.now();
   const manifest = loadManifest(cmd.island);
-  const project = cmd.project ? loadProjects(ROOT).find((p) => p.id === cmd.project) : undefined;
+  const project = cmd.project ? loadProjects(home).find((p) => p.id === cmd.project) : undefined;
   if (cmd.project && !project) throw new Error(`proje bulunamadı: ${cmd.project}`);
   if (project && !writableDir(project.dir))
     throw new Error(`proje dizini yok ya da yazılamıyor: ${project.name}`);
-  const sp = islandSpawn(ROOT, manifest);
+  const sp = islandSpawn(ROOT, manifest, home.dir);
   if (project) sp.args.push('--add-dir', project.dir);
   const agent = cmd.agent ?? 'default';
   const baseline = await gitStatus();
@@ -655,6 +678,7 @@ async function startSession(
     writable: sp.writable,
     baseline,
     policy: policyState(baseline, stamp),
+    priv: home.state(),
     lastPublish: 0,
     baseTurns: 0,
     baseCost: 0,
@@ -745,14 +769,15 @@ async function sendSession(
   const why = blocked(known);
   if (why) throw new Error(why);
   if (!prompt.trim()) throw new Error('send: prompt is required');
-  const sp = islandSpawn(ROOT, loadManifest(known.island));
+  const sp = islandSpawn(ROOT, loadManifest(known.island), home.dir);
   const knownProject = known.project
-    ? loadProjects(ROOT).find((p) => p.id === known.project)
+    ? loadProjects(home).find((p) => p.id === known.project)
     : undefined;
   if (knownProject) sp.args.push('--add-dir', knownProject.dir); // not restored by --resume
   const baseline = await gitStatus();
   sp.args = asAgent(sp.args, known.island, known.agent);
   const policy = policyState(baseline, stamp);
+  const priv = home.state();
   const cur = index.sessions.find((x) => x.id === sessionId);
   const raced = cur ? blocked(cur) : 'send: unknown session';
   if (!cur || raced) throw new Error(raced); // raced during the await
@@ -778,6 +803,7 @@ async function sendSession(
       writable: sp.writable,
       baseline,
       policy,
+      priv,
       lastPublish: 0,
       baseTurns: 0,
       baseCost: 0,
@@ -796,6 +822,7 @@ async function sendSession(
     writable: sp.writable,
     baseline,
     policy,
+    priv,
     lastPublish: 0,
     baseTurns: run.session.turns,
     baseCost: run.session.costUsd ?? 0,
@@ -861,7 +888,7 @@ const scheduler = schedCfg.enabled
       tz: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
       sessions: () => index.sessions,
       project: (id) => {
-        const p = loadProjects(ROOT).find((x) => x.id === id);
+        const p = loadProjects(home).find((x) => x.id === id);
         return !p ? 'unknown' : writableDir(p.dir) ? 'ok' : 'known';
       },
       start: (cmd, mark) => startSession({ type: 'start', ...cmd }, mark),
@@ -988,7 +1015,7 @@ function handleCommand(ws: WebSocket, raw: string, client: StudioClient): void {
 
 const CORS = {
   vary: 'origin',
-  'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
+  'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'access-control-allow-headers': 'content-type',
 };
 
@@ -1011,6 +1038,8 @@ function readBody(req: IncomingMessage): Promise<string> {
     req.on('error', fail);
   });
 }
+
+const publishBrands = (): void => broadcast({ type: 'brands', brands: loadBrands(home) });
 
 const server = createServer((req, res) => {
   if (!allowedRequest(req.headers)) {
@@ -1039,7 +1068,7 @@ const server = createServer((req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/kb/search')
       return json(res, 200, { hits: kbSearch(ROOT, cfg, url.searchParams.get('q') ?? '') });
     if (req.method === 'GET' && url.pathname === '/api/projects')
-      return json(res, 200, { projects: loadProjects(ROOT) });
+      return json(res, 200, { projects: loadProjects(home) });
     if (req.method === 'POST' && url.pathname === '/api/projects') {
       let body: unknown;
       try {
@@ -1048,7 +1077,7 @@ const server = createServer((req, res) => {
         return json(res, 400, { error: 'malformed JSON' });
       }
       try {
-        const project = addProject(ROOT, body);
+        const project = addProject(home, body);
         broadcast({ type: 'project', project });
         return json(res, 201, { project });
       } catch (e) {
@@ -1057,10 +1086,36 @@ const server = createServer((req, res) => {
     }
     const pm = /^\/api\/projects\/([a-z0-9-]+)$/.exec(url.pathname);
     if (req.method === 'DELETE' && pm) {
-      const project = removeProject(ROOT, pm[1]);
-      if (!project) return json(res, 404, { error: 'proje bulunamadı' });
+      if (!loadProjects(home).some((p) => p.id === pm[1]))
+        return json(res, 404, { error: 'proje bulunamadı' });
+      if (leaveBrand(home, pm[1])) publishBrands();
+      const project = removeProject(home, pm[1])!;
       broadcast({ type: 'project', project, removed: true });
       return json(res, 200, { project });
+    }
+    const bm = /^\/api\/brands(?:\/([a-z0-9-]+))?$/.exec(url.pathname);
+    if (bm && !bm[1] && req.method === 'GET') return json(res, 200, { brands: loadBrands(home) });
+    if (bm && req.method === (bm[1] ? 'PATCH' : 'POST')) {
+      let body: unknown;
+      try {
+        body = JSON.parse(await readBody(req));
+      } catch {
+        return json(res, 400, { error: 'malformed JSON' });
+      }
+      try {
+        const brand = saveBrand(home, body, bm[1]);
+        if (!brand) return json(res, 404, { error: 'marka bulunamadı' });
+        publishBrands();
+        return json(res, bm[1] ? 200 : 201, { brand, brands: loadBrands(home) });
+      } catch (e) {
+        return json(res, 400, { error: (e as Error).message });
+      }
+    }
+    if (bm?.[1] && req.method === 'DELETE') {
+      const brand = removeBrand(home, bm[1]);
+      if (!brand) return json(res, 404, { error: 'marka bulunamadı' });
+      publishBrands();
+      return json(res, 200, { brand, brands: loadBrands(home) });
     }
     const m = /^\/api\/sessions\/([^/]+)\/lines$/.exec(url.pathname);
     if (req.method === 'GET' && m)
@@ -1133,7 +1188,8 @@ wss.on('connection', (ws, req) => {
     sessions: allSessions(),
     requests: index.requests,
     gates: index.gates.map(publicGate),
-    projects: loadProjects(ROOT),
+    projects: loadProjects(home),
+    brands: loadBrands(home),
     schedules: scheduler?.state() ?? offState(schedCfg),
     studio: studio.state(),
   };

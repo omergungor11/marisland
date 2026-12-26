@@ -75,12 +75,9 @@ function walk(dir: string, prefix = ''): string[] {
 
 function candidates(s: SourceRoot): string[] {
   if (s.id === 'fleet')
-    return [
-      'CLAUDE.md',
-      ...walk(resolve(s.dir, 'kb'), 'kb/'),
-      'fleet.config.json',
-      'projects.json',
-    ].filter((r) => existsSync(resolve(s.dir, r)));
+    return ['CLAUDE.md', ...walk(resolve(s.dir, 'kb'), 'kb/'), 'fleet.config.json'].filter((r) =>
+      existsSync(resolve(s.dir, r)),
+    );
   if (s.id === 'mar-docs')
     return ['MEMORY.md', 'DECISIONS.md'].filter((r) => existsSync(resolve(s.dir, r)));
   if (s.id === 'hq-memory') return walk(s.dir).filter((r) => r.endsWith('.md'));

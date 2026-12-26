@@ -3,10 +3,12 @@
  * `lintFleet(root)` returns the problems (empty = clean); the CLI exits 1 on any. The vitest run
  * (`scripts/fleet-lint.test.ts`) calls it on the real repo, so `pnpm test` guards the layout.
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { validateManifest } from '../server/config.ts';
+import { validateManifest, type IslandManifest } from '../server/config.ts';
+import { openAddDirs, PRIVATE_DIR, privateDir } from '../server/private.ts';
 import { readEntries } from '../server/studio-files.ts';
 import {
   lintEntries,
@@ -47,6 +49,18 @@ const POLICY_DENY = [
   'Edit(**/.claude/agents/**)',
   'Edit(**/.claude/skills/**)',
   'Edit(**/.claude/commands/**)',
+];
+
+/**
+ * TASK-737: the private home, from an island's directory. A second layer: it lies outside every
+ * `addDirs`, and the bridge denies it by absolute path as well. The Bash rules only match the text of a
+ * command; `git diff --no-index` would print any file.
+ */
+const PRIVATE_DENY = [
+  `Read(../../../${PRIVATE_DIR}/**)`,
+  `Edit(../../../${PRIVATE_DIR}/**)`,
+  `Bash(*${PRIVATE_DIR}*)`,
+  'Bash(*--no-index*)',
 ];
 
 /** Frontmatter keys of a memory file; `type` may sit top-level or under `metadata:`. */
@@ -104,9 +118,36 @@ export function lintFleet(root: string): string[] {
 
   for (const dir of dirs) problems.push(...lintIsland(root, dir));
 
-  const projectsFile = resolve(root, 'fleet/projects.json');
-  if (existsSync(projectsFile)) problems.push(...lintProjects(read(projectsFile)));
+  for (const f of trackedPrivate(root)) problems.push(`${f}: private data is tracked by git`);
   return problems;
+}
+
+/**
+ * Tracked files that must not be public (TASK-737): anything in the private home, the project list's
+ * old place, and any file with a project entry (a JSON `dir` that is an absolute path). Outside a git repository: none.
+ */
+export function trackedPrivate(root: string): string[] {
+  const git = (...args: string[]): string[] => {
+    try {
+      const out = execFileSync('git', args, {
+        cwd: root,
+        encoding: 'utf8',
+        maxBuffer: 1 << 26,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      return out.split('\0').filter(Boolean);
+    } catch {
+      return []; // `git grep` without a match exits 1
+    }
+  };
+  return [
+    ...new Set([
+      ...git('ls-files', '-z', '--', PRIVATE_DIR, 'fleet/projects.json').filter(
+        (f) => f !== `${PRIVATE_DIR}/.gitkeep`,
+      ),
+      ...git('grep', '-zlE', '"dir"[[:space:]]*:[[:space:]]*"(/|~)'),
+    ]),
+  ];
 }
 
 /**
@@ -129,8 +170,12 @@ export function lintIsland(
   if (!existsSync(manifest)) problems.push(at('island.json missing'));
   else {
     try {
-      for (const p of validateManifest(JSON.parse(read(manifest)), dir))
-        problems.push(at(`island.json: ${p}`));
+      const raw: unknown = JSON.parse(read(manifest));
+      const bad = validateManifest(raw, dir);
+      for (const p of bad) problems.push(at(`island.json: ${p}`));
+      if (!bad.length)
+        for (const d of openAddDirs(root, privateDir(root, {}), (raw as IslandManifest).addDirs))
+          problems.push(at(`island.json: addDirs "${d}" opens ${PRIVATE_DIR}/`));
     } catch (e) {
       problems.push(at(`island.json: invalid JSON (${(e as Error).message})`));
     }
@@ -150,7 +195,11 @@ export function lintIsland(
     const own = readSettings(settings);
     if (typeof own === 'string') problems.push(at(`settings.json ${own}`));
     else {
-      for (const rule of new Set([...POLICY_DENY, ...(typeof ref === 'string' ? [] : ref.deny)]))
+      for (const rule of new Set([
+        ...POLICY_DENY,
+        ...PRIVATE_DENY,
+        ...(typeof ref === 'string' ? [] : ref.deny),
+      ]))
         if (dir === 'hq' && HQ_EXEMPT_RULES.includes(rule)) continue;
         else if (!own.deny.includes(rule)) problems.push(at(`settings.json deny lacks "${rule}"`));
       if (!own.skillShellOff)
@@ -182,32 +231,6 @@ export function lintIsland(
     for (const f of readdirSync(claudeDir))
       if (!CLAUDE_DIR.includes(f)) problems.push(at(`.claude/${f} does not belong there`));
   for (const p of lintEntries(entries, studioRules(root, dir))) problems.push(at(p));
-  return problems;
-}
-
-/** `fleet/projects.json` shape (M43): unique slug ids, non-empty names, absolute dirs. */
-export function lintProjects(text: string): string[] {
-  let o: unknown;
-  try {
-    o = JSON.parse(text);
-  } catch (e) {
-    return [`projects.json: invalid JSON (${(e as Error).message})`];
-  }
-  const list = (o as { projects?: unknown } | null)?.projects;
-  if (!Array.isArray(list)) return ['projects.json: "projects" must be a list'];
-  const problems: string[] = [];
-  const seen = new Set<string>();
-  list.forEach((p: unknown, i) => {
-    const q = (p ?? {}) as Record<string, unknown>;
-    const at = `projects.json[${i}]`;
-    if (typeof q.id !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(q.id))
-      problems.push(`${at}: id must be a slug`);
-    else if (seen.has(q.id)) problems.push(`${at}: duplicate id "${q.id}"`);
-    else seen.add(q.id);
-    if (typeof q.name !== 'string' || !q.name.trim()) problems.push(`${at}: name is empty`);
-    if (typeof q.dir !== 'string' || !isAbsolute(q.dir))
-      problems.push(`${at}: dir must be an absolute path`);
-  });
   return problems;
 }
 

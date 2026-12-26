@@ -21,3 +21,8 @@ dist-*/
 # fleet: raw session streams stay local
 fleet/runs/*
 !fleet/runs/.gitkeep
+
+# fleet: registered projects, brands, chats (TASK-737); never commit anything from here
+/fleet-private/*
+!/fleet-private/.gitkeep
+/fleet/projects.json

@@ -68,6 +68,7 @@ async function boot(env: Record<string, string>): Promise<void> {
         HOME: dir,
         TZ: 'Europe/Istanbul',
         FLEET_RUNS_DIR: join(dir, 'runs'),
+        FLEET_PRIVATE_DIR: join(dir, 'private'),
         FLEET_PORT: String(port),
         FLEET_TERMINAL: '0',
         ...env,

@@ -132,8 +132,8 @@ export interface FleetGate {
 
 /**
  * M43 admin window (TASK-584 / 585). A registered project the fleet may work on: `dir` is an
- * absolute path on the bridge machine (added to a session with `--add-dir`). Stored in
- * `fleet/projects.json` (`{ "projects": FleetProject[] }`), HQ and the window read it.
+ * absolute path on the bridge machine (added to a session with `--add-dir`). Stored outside git
+ * (`server/private.ts`, TASK-737); the bridge and the window read it, sessions do not.
  */
 export interface FleetProject {
   /** Slug, unique (`marisland`, `piton-studios`). */
@@ -147,6 +147,18 @@ export interface FleetProject {
   createdAt: number;
 }
 
+/** TASK-737: a brand groups registered projects; a project belongs to at most one. Stored outside git. */
+export interface FleetBrand {
+  /** Slug, unique, never changes: also the name of the brand's private directory. */
+  id: string;
+  name: string;
+  /** `#RRGGBB`. */
+  color?: string;
+  note?: string;
+  projects: FleetProject['id'][];
+  createdAt: number;
+}
+
 /**
  * Knowledge-base sources the bridge serves read-only over HTTP (TASK-584):
  *   GET /api/kb/tree                → { sources: KbSource[]; files: KbFile[] }
@@ -155,6 +167,11 @@ export interface FleetProject {
  *   GET /api/projects               → { projects: FleetProject[] }
  *   POST /api/projects {name, dir, note?, color?} → { project: FleetProject } (201) | { error } (400)
  *   DELETE /api/projects/<id>       → { project } (200) | { error } (404); unregisters only
+ * TASK-737, brands. `projects` takes those projects out of the brand they were in:
+ *   GET /api/brands                 → { brands: FleetBrand[] }
+ *   POST /api/brands {name, color?, note?, projects?} → { brand, brands } (201) | { error } (400)
+ *   PATCH /api/brands/<id> {the same, all optional}   → { brand, brands } (200) | { error } (400, 404)
+ *   DELETE /api/brands/<id>         → { brand, brands } (200) | { error } (404); unregisters only
  * `KbFile.path` is `<source id>/<relative path>`; the bridge resolves it inside that source's root
  * only (no `..`, no symlink escape). Sources: `island:<theme>` (the island dir: CLAUDE.md, memory/,
  * knowledge/, reports/), `fleet` (fleet/CLAUDE.md, fleet/kb/, fleet/fleet.config.json),
@@ -361,6 +378,8 @@ export type FleetEvent =
       gates: FleetGate[];
       /** M43 (TASK-584): registered projects; older bridges omit it. */
       projects?: FleetProject[];
+      /** TASK-737; older bridges omit it. */
+      brands?: FleetBrand[];
       /** TASK-733; older bridges omit it. */
       schedules?: ScheduleState;
       /** TASK-734; older bridges omit it. */
@@ -374,8 +393,10 @@ export type FleetEvent =
   | { type: 'session'; session: FleetSession }
   /** TASK-730: a terminal session left the list (too old, over the cap, file gone). */
   | { type: 'drop'; sessionId: string }
-  /** M43: a project was added / changed (`fleet/projects.json`), or unregistered (`removed`). */
+  /** M43: a project was added / changed, or unregistered (`removed`). */
   | { type: 'project'; project: FleetProject; removed?: boolean }
+  /** TASK-737: all brands, after any change. */
+  | { type: 'brands'; brands: FleetBrand[] }
   | { type: 'request'; request: FleetRequest }
   | { type: 'line'; line: FleetLine }
   | { type: 'lines'; sessionId: string; lines: FleetLine[] }
