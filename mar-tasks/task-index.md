@@ -702,8 +702,8 @@ Plan `mar-plans/PHASE7.md`, briefs `phases/phase-7.md`, decision D-221.
 | TASK-740 | Router: route schema, rules, research first, limits | engine | M | DONE | TASK-739 |
 | TASK-741 | Route runner: one approval, ordered steps, stop, recovery | engine | L | DONE | TASK-740 |
 | TASK-742 | Limited web access for Research | engine | M | IN_PROGRESS | TASK-741 |
-| TASK-743 | Chat screen and route card | general-purpose | M | REVIEW | TASK-739 |
-| TASK-744 | İşler: jobs, live board, results first | general-purpose | L | REVIEW | – |
+| TASK-743 | Chat screen and route card | general-purpose | M | DONE | TASK-739 |
+| TASK-744 | İşler: jobs, live board, results first | general-purpose | L | DONE | – |
 | TASK-745 | Actions from the list: reply, stop, retry, pin, archive | general-purpose | M | IN_PROGRESS | TASK-744 |
 | TASK-746 | Terminal in the dock strip | general-purpose | M | PENDING | TASK-744 |
 | TASK-747 | Learning: job history, approved facts | general-purpose | M | PENDING | TASK-738, TASK-741 |
