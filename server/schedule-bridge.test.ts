@@ -186,7 +186,12 @@ describe('bridge with scheduled tasks', () => {
     const max = sched().maxPerDay;
     await until(() => sessions().filter((s) => s.status === 'done').length === max);
     await until(() => sched().log.filter((e) => e.skip === 'cap').length === 5 - max);
-    expect(sessions().map((s) => s.schedule)).toEqual([1, 2, 3].map((n) => ({ id: id(n) })));
+    // three starts at once: their sessions appear in any order
+    expect(
+      sessions()
+        .map((s) => JSON.stringify(s.schedule))
+        .sort(),
+    ).toEqual([1, 2, 3].map((n) => JSON.stringify({ id: id(n) })));
     expect(calls().sort()).toEqual(['job 1', 'job 2', 'job 3']);
     expect(sched().startsToday).toBe(max);
 
