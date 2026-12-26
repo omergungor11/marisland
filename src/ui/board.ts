@@ -220,9 +220,11 @@ export function createBoard(o: BoardContext): Board {
       if (arg && kbShown()) kb.openPath(arg);
       else if (o.active()) render();
       if (arg && tab === 'projeler') {
-        // `projeler:<id>` asks to remove it, `projeler:<id>,<island>` opens its start form
+        // `projeler:<id>` asks to remove it, `projeler:<id>,<island>` opens its start form,
+        // `projeler:@marka,<BrandView.show>` a brand's knowledge (TASK-738)
         const [id, isle] = arg.split(',');
-        if (isle) projects.openStart(id, isle);
+        if (id === '@marka') projects.showBrand(arg.slice(id.length + 1));
+        else if (isle) projects.openStart(id, isle);
         else projects.confirmRemove(id);
       }
     },

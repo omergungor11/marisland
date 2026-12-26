@@ -4,6 +4,7 @@
  * No three.js; the only wall-clock reads are the live socket's (the mock gets `now` passed in).
  */
 import { FLEET } from '../content/fleet.ts';
+import { applyKnowledge, type KnowledgeView } from './brand-view.ts';
 import { createFleetMock, type FleetChain, type FleetMock } from './mock.ts';
 import {
   FLEET_PORT,
@@ -51,6 +52,8 @@ export interface FleetStore {
   readonly projects: ReadonlyMap<string, FleetProject>;
   /** TASK-737; unset: an older bridge. */
   readonly brands?: readonly FleetBrand[];
+  /** TASK-738; unset: an older bridge. */
+  readonly knowledge?: KnowledgeView;
   /** The last snapshot's `bridge` (TASK-732); unset before it. */
   readonly bridge?: BridgeInfo;
   /** Scheduled tasks (TASK-733); unset: an older bridge. */
@@ -82,6 +85,7 @@ export interface FleetState {
   refusals: Map<FleetCommand['type'], Refusal>;
   projects: Map<string, FleetProject>;
   brands?: readonly FleetBrand[];
+  knowledge?: KnowledgeView;
   lines: Map<string, FleetLine[]>;
   ready: boolean;
   bridge?: BridgeInfo;
@@ -164,6 +168,8 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
       st.projects.clear();
       for (const p of ev.projects ?? []) st.projects.set(p.id, p);
       st.brands = ev.brands;
+      // TASK-738: a new connection has opened no brand and asked for no preview
+      st.knowledge = ev.knowledge && { learn: ev.knowledge.learn };
       st.bridge = ev.bridge;
       st.schedules = ev.schedules;
       st.studio = ev.studio;
@@ -205,6 +211,11 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
       break;
     case 'brands':
       st.brands = ev.brands;
+      break;
+    case 'knowledge':
+    case 'knowledge-preview':
+    case 'knowledge-done':
+      st.knowledge = applyKnowledge(st.knowledge, ev);
       break;
     case 'request':
       st.requests.set(ev.request.id, ev.request);
@@ -356,6 +367,9 @@ export function createFleetClient(o: FleetClientOptions): FleetStore {
     projects: st.projects,
     get brands() {
       return st.brands;
+    },
+    get knowledge() {
+      return st.knowledge;
     },
     linesOf: (id) => st.lines.get(id) ?? [],
     subscribe(cb) {

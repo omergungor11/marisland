@@ -47,6 +47,7 @@ import {
   type ReportStatus,
 } from './chain.ts';
 import {
+  chatEnabled,
   islandSpawn,
   maxPerMessage,
   parseConfig,
@@ -81,6 +82,8 @@ import { routeIslands } from './route-rules.ts';
 import { createTerminalWatcher } from './terminal.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
 import { leaveBrand, loadBrands, removeBrand, saveBrand } from './brands.ts';
+import { createBrandDesk } from './brand-desk.ts';
+import { brandCard } from './brand-knowledge.ts';
 import {
   createPrivateHome,
   openAddDirs,
@@ -919,17 +922,28 @@ const studio = createStudio({
   publish: (state) => broadcast({ type: 'studio', studio: state }),
 });
 
+/* ---------------------------------------------------------------- brand knowledge (TASK-738) */
+
+const brandDesk = createBrandDesk({
+  home,
+  learn: chatEnabled(process.env),
+  now: () => Date.now(),
+  env: process.env,
+});
+
 /* ---------------------------------------------------------------- chat (TASK-739) */
 
 const chat = createChat({
-  enabled: process.env.FLEET_CHAT === '1',
+  enabled: chatEnabled(process.env),
   home,
   claude: 'claude',
   claudeDir: process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
   brands: () => loadBrands(home),
   projects: () => loadProjects(home),
-  // TASK-738: brandCard(home, brand) of every brand
-  cards: () => '',
+  cards: () =>
+    loadBrands(home)
+      .map((b) => brandCard(home, b))
+      .join('\n'),
   // TASK-740: an island whose manifest is broken cannot be a step
   islands: () =>
     routeIslands(
@@ -1040,6 +1054,13 @@ function handleCommand(ws: WebSocket, raw: string, client: StudioClient): void {
         studio.command(v, client);
       } catch (e) {
         reply({ type: 'error', message: (e as Error).message, command: 'studio' });
+      }
+      return;
+    case 'knowledge': // TASK-738
+      try {
+        brandDesk.command(v, client);
+      } catch (e) {
+        reply({ type: 'error', message: (e as Error).message, command: 'knowledge' });
       }
       return;
     case 'chat':
@@ -1212,6 +1233,7 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => {
     clients.delete(ws);
     studio.leave(client);
+    brandDesk.leave(client);
     chat.leave(client);
   });
   // a message over the limit ends its own connection, not the bridge
@@ -1234,6 +1256,7 @@ wss.on('connection', (ws, req) => {
     brands: loadBrands(home),
     schedules: scheduler?.state() ?? offState(schedCfg),
     studio: studio.state(),
+    knowledge: brandDesk.info(),
     chat: chat.state(client),
   };
   ws.send(JSON.stringify(snap));
@@ -1243,6 +1266,7 @@ wss.on('connection', (ws, req) => {
 server.listen(cfg.port, HOST, () => {
   console.info(`fleet bridge: http://localhost:${cfg.port}  ws ${FLEET_WS_PATH}`);
   // only now: a second bridge that could not take the port must not start anything
+  home.sweep();
   chat.start();
   if (scheduler) {
     scheduler.start();
@@ -1260,6 +1284,7 @@ const shutdown = (): void => {
   chat.close();
   scheduler?.stop();
   terminal?.stop();
+  brandDesk.stop();
   for (const id of runs.keys()) stopSession(id);
   setTimeout(() => process.exit(0), 300);
 };

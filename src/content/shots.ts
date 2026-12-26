@@ -2797,6 +2797,40 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     admin: `sessionlar:${spec}`,
     sets: ['dev'],
   })),
+  // ---- TASK-738: Projeler → a brand's knowledge (invented) — the sections, a proposal, its preview, the
+  // form, nothing known yet, a phone; and the brands above the cards
+  ...(
+    [
+      ['F-brands', 'Projects · brands above the cards', 'projeler', 1280, 720],
+      ['F-brand', 'Brand · knowledge', 'projeler:@marka,ornek-kahve', 1280, 720],
+      ['F-brand-found', 'Brand · a proposal', 'projeler:@marka,ornek-kahve,learned', 960, 540],
+      ['F-brand-prev', 'Brand · preview', 'projeler:@marka,ornek-kahve,preview', 1280, 720],
+      ['F-brand-form', 'Brand · form', 'projeler:@marka,ornek-kahve,edit', 960, 540],
+      ['F-brand-empty', 'Brand · nothing known', 'projeler:@marka,deneme-berber', 960, 540],
+      [
+        'F-brand-phone',
+        'Brand · phone, a proposal',
+        'projeler:@marka,ornek-kahve,learned',
+        390,
+        844,
+      ],
+    ] as const
+  ).map(([id, title, admin, width, height]): ShotPreset => ({
+    id,
+    title,
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    ...(height >= 720 && width > 600 ? { quality: 'medium' as const } : {}),
+    width,
+    height,
+    hud: true,
+    fleet: 'mock',
+    panel: 'admin',
+    admin,
+    sets: ['dev'],
+  })),
   // ---- TASK-734: Session'lar → Agent · Skill — what an island has (one file read-only), a new agent
   // from a template, the bridge's preview of an edit and of a removal, no entry yet, editing switched
   // off, a phone; and the agent choice in a project's start form

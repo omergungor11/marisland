@@ -386,6 +386,72 @@ export interface StudioPreview {
   model?: string;
 }
 
+/* ---- TASK-738: brand knowledge ---- */
+
+export type BrandSectionId =
+  'who' | 'audience' | 'tone' | 'colours' | 'do' | 'dont' | 'decisions' | 'history';
+/** Text of every section; '' = unknown. */
+export type BrandSections = Record<BrandSectionId, string>;
+
+/** `brands/<id>/BRAND.md` as the panel shows it. Partly model output: text, never HTML. */
+export interface BrandKnowledge {
+  brand: FleetBrand['id'];
+  /** The file; '' = there is none. */
+  text: string;
+  /** Changes with the file; a preview names the one it was made from. */
+  stamp: string;
+  /** Unset: not in the panel's form, read-only; `foreign` says why. */
+  sections?: BrandSections;
+  foreign?: string;
+  /** "Markayı tanı" is running. */
+  running?: boolean;
+  /** Why the last run brought nothing. */
+  failed?: string;
+  /** Cost of the last run, as far as it is known. */
+  costUsd?: number;
+  /** What a run found, already added to today's sections. Only in the bridge's memory. */
+  proposal?: BrandProposal;
+}
+
+export interface BrandProposal {
+  id: string;
+  sections: BrandSections;
+  added: number;
+  /** Of `added`: without a file they came from. */
+  guesses: number;
+  /** Left out: looks like a key, or does not fit. */
+  dropped: number;
+}
+
+/** The exact text `apply` would write, once, from the same connection. `diff` unset: a new file. */
+export interface BrandPreview {
+  id: string;
+  brand: FleetBrand['id'];
+  text: string;
+  diff?: StudioDiffLine[];
+}
+
+/** Answers go to the pages that opened the brand, never to every connection. */
+export type KnowledgeEvent =
+  | { type: 'knowledge'; knowledge: BrandKnowledge }
+  | { type: 'knowledge-preview'; preview: BrandPreview }
+  | { type: 'knowledge-done'; id: string };
+
+/** Nothing but `apply` writes; nothing but `learn` starts a run. */
+export type KnowledgeCommand = { type: 'knowledge' } & (
+  | { op: 'open' | 'learn' | 'stop' | 'discard'; brand: string }
+  | {
+      op: 'preview';
+      brand: string;
+      /** `BrandKnowledge.stamp` the sections were made from. */
+      base: string;
+      sections: Partial<BrandSections>;
+      /** The proposal these come from: approved, it is used up. */
+      proposal?: string;
+    }
+  | { op: 'apply'; preview: string }
+);
+
 /* ---------------------------------------------------------------- chat (TASK-739) */
 
 /** A question the agent needs answered to go on; the answer is the next message. Model output: text. */
@@ -539,9 +605,12 @@ export type FleetEvent =
       schedules?: ScheduleState;
       /** TASK-734; older bridges omit it. */
       studio?: StudioState;
+      /** TASK-738; older bridges omit it. `learn`: "Markayı tanı" is switched on. */
+      knowledge?: { learn: boolean };
       /** TASK-739; older bridges omit it. */
       chat?: ChatState;
     }
+  | KnowledgeEvent
   | { type: 'schedules'; schedules: ScheduleState }
   | { type: 'studio'; studio: StudioState }
   /** Answers to one connection: the preview it asked for; the preview it approved is on disk. */
@@ -584,6 +653,7 @@ export type FleetCommand =
   /** TASK-733. `run` = "Şimdi çalıştır", a manual start. Refused while the feature is off. */
   | ScheduleCommand
   | StudioCommand
+  | KnowledgeCommand
   | ChatCommand;
 
 /**

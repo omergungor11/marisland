@@ -76,6 +76,11 @@ export interface PrivateHome {
   write(rel: string, text: string): void;
   /** Removes one file below the home; a missing one is fine. */
   remove(rel: string): void;
+  /**
+   * Removes what a bridge that was killed while it wrote left behind: half a file, with private text in
+   * it. Only once the port is taken, so that no other bridge is writing.
+   */
+  sweep(): void;
   state(): PrivateState;
   /** First file that is not as it was at `before`, unless it holds what the bridge itself wrote last. */
   changed(before: PrivateState): string | undefined;
@@ -149,6 +154,9 @@ export function createPrivateHome(dir: string): PrivateHome {
       return items as T[];
     },
     save: (name, key, items) => write(name, `${JSON.stringify({ [key]: items }, null, 2)}\n`),
+    sweep() {
+      for (const p of state().keys()) if (/\.\d+\.tmp$/.test(p)) remove(p);
+    },
     state,
     changed(before) {
       const now = state();

@@ -47,4 +47,17 @@ export const STUDIO_CSS = `
 .mar-stu-pick select{flex:1;min-width:0;height:33px;padding:0 8px;cursor:pointer;text-overflow:ellipsis;}
 .mar-ses-foot .mar-stu-pick{flex:1 0 100%;}
 .mar-acard-form .mar-stu-pick{margin:6px 0;}
+/* Projeler: a brand's knowledge (TASK-738, board-brand.ts) */
+.mar-brands{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 2px 10px;font:800 12px/1.2 ${nun};color:${muted(0.25)};}
+.mar-brands[hidden]{display:none;}
+.mar-sch.mar-brand{padding:0;}
+.mar-brand[hidden]{display:none;}
+.mar-brand .mar-sch-bar h3{flex:1 0 100%;margin:0;}
+.mar-brand-secs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px;}
+.mar-brand-secs section{min-width:0;padding:9px 12px 10px;border-radius:14px;background:#FFFFFF;box-shadow:0 2px 0 #3B3A5A14;}
+.mar-brand-secs h4{margin:0 0 4px;}
+.mar-brand-secs p{font:600 12.5px/1.45 ${nun};white-space:pre-wrap;overflow-wrap:anywhere;}
+.mar-brand-secs p[data-none]{color:${muted(0.3)};}
+.mar-brand .mar-brand-acts{margin:10px 0 8px;}
+.mar-brand .mar-sch-note .mar-aform-acts{margin-top:7px;flex-wrap:wrap;}
 `;
