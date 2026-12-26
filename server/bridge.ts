@@ -109,7 +109,7 @@ import {
   parseTitle,
   reduceEvent,
   reduceJsonl,
-  titlePrompt,
+  titleArgs,
   type StreamState,
   isHookNoise,
 } from './stream.ts';
@@ -681,21 +681,10 @@ let titleWarned = false;
 function runTitleJob(run: Run): Promise<void> {
   return new Promise((done) => {
     if (closing) return done();
-    const p = spawn(
-      'claude',
-      [
-        '-p',
-        '--model',
-        cfg.titleModel,
-        '--max-turns',
-        '1',
-        '--no-session-persistence',
-        '--output-format',
-        'json',
-        titlePrompt(run.prompt),
-      ],
-      { cwd: tmpdir(), stdio: ['ignore', 'pipe', 'ignore'] },
-    );
+    const p = spawn('claude', titleArgs(cfg.titleModel, run.prompt), {
+      cwd: tmpdir(),
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
     children.track(p);
     let out = '';
     const fail = (why: string): void => {
