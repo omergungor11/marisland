@@ -1,5 +1,6 @@
 import { ADMIN } from '../content/fleet.ts';
 import { REPORT as R } from '../content/report.ts';
+import { SCHEDULE } from '../content/schedule.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetIsland, FleetProject } from '../fleet/protocol.ts';
 import {
@@ -146,7 +147,7 @@ export function createReportView(o: BoardContext, projects: () => FleetProject[]
   };
 
   const row = (r: Report, list: string, x: ReportItem, sub: string, meter = ''): string =>
-    `<li><button class="mar-rep-row" type="button" data-sid="${esc(x.id)}" data-k="${list}:${esc(x.id)}">${chartGlyph(x)}<span class="mar-rep-main"><b>${x.terminal ? `${terminalMark(11)} ` : ''}${esc(x.title)}</b>${sub}${meter}</span><span class="mar-rep-side">${r.spec.island ? '' : `<span>${disc(x.island)} ${esc(THEMES[x.island].displayName)}</span>`}<span>${esc(workText(x.ms))}</span></span></button></li>`;
+    `<li><button class="mar-rep-row" type="button" data-sid="${esc(x.id)}" data-k="${list}:${esc(x.id)}">${chartGlyph(x)}<span class="mar-rep-main"><b>${x.terminal ? `${terminalMark(11)} ` : ''}${esc(x.title)}${x.scheduled ? ` <span class="mar-atag mar-sch-tag" title="${esc(SCHEDULE.tagHint)}">${esc(SCHEDULE.tag)}</span>` : ''}</b>${sub}${meter}</span><span class="mar-rep-side">${r.spec.island ? '' : `<span>${disc(x.island)} ${esc(THEMES[x.island].displayName)}</span>`}<span>${esc(workText(x.ms))}</span></span></button></li>`;
 
   const listCard = (r: Report, id: ListId): string => {
     const items = r.items[id];

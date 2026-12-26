@@ -23,6 +23,8 @@ export const SCHEDULE = {
   /** Newest log entries sent to the panel; rows shown at first. */
   logSent: 60,
   logRows: 8,
+  /** Characters of the prompt shown as a schedule's name (the tooltip has all of it). */
+  titleMax: 140,
   /** Window of "what past sessions of this island cost". */
   costDays: 30,
 
@@ -93,7 +95,7 @@ export const SCHEDULE = {
   },
   cost: {
     known: (island: string, days: number, n: number, total: string, avg: string, max: string) =>
-      `${island} adasında son ${days} günde maliyeti bilinen ${n} session toplam ${total} tuttu: ortalama ${avg}, en pahalısı ${max}.`,
+      `${island} adasında son ${days} günde biten ve maliyeti bilinen ${n} panel session’ı toplam ${total} tuttu: ortalama ${avg}, en pahalısı ${max}.`,
     unknown: (n: number): string => `${n} session’ın maliyeti bilinmiyor, bu hesapta yok.`,
     none: (island: string, days: number): string =>
       `${island} adasının geçmiş maliyeti bilinmiyor: son ${days} günde maliyeti kayıtlı session yok.`,
@@ -120,6 +122,7 @@ export const SCHEDULE = {
     days: 'En az bir gün seç.',
   },
 
+  ok: 'Tamam',
   offNotice: (n: number): string => `${n} çalışma üst üste hata verdi, bridge bu görevi kapattı.`,
   problem: {
     log: 'Zamanlayıcı durdu: kayıt dosyası (schedule-log.jsonl) okunamıyor, bugün kaç kez başlatıldığı bilinmiyor. Dosyayı düzeltip bridge’i yeniden başlat.',

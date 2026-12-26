@@ -10,13 +10,14 @@
  */
 import { ADMIN, FLEET_TERM } from '../content/fleet.ts';
 import { REPORT as R } from '../content/report.ts';
+import { SCHEDULE } from '../content/schedule.ts';
 import { WORK_STATE, type WorkState } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import { THEME_IDS } from '../world/types.ts';
 import type { BridgeInfo, FleetGate, FleetIsland, FleetSession } from './protocol.ts';
 import { resultBar } from './rows.ts';
 import { clockTime } from './sessions.ts';
-import { workState } from './state.ts';
+import { byItself, workState } from './state.ts';
 import { dayStart, periodWindows, windowTotals, type Totals, type Window } from './stats.ts';
 
 const DAY = 86_400_000;
@@ -69,6 +70,8 @@ export interface ReportItem {
   island: FleetIsland;
   title: string;
   terminal: boolean;
+  /** Started by a schedule, without the user (TASK-733). */
+  scheduled: boolean;
   state: ItemState;
   /** Time inside the window. */
   ms: number;
@@ -170,6 +173,7 @@ function itemsOf(
       island: s.island,
       title: s.title,
       terminal: s.source === 'terminal',
+      scheduled: byItself(s),
       state,
       ms: t.workMs,
       costUsd: t.costUsd,
@@ -483,7 +487,11 @@ export function reportMarkdown(r: Report): string {
     );
   }
   const item = (x: ReportItem, extra: string): string => {
-    const who = [r.spec.island ? '' : scopeName(x.island), x.terminal ? R.terminal : '']
+    const who = [
+      r.spec.island ? '' : scopeName(x.island),
+      x.terminal ? R.terminal : '',
+      x.scheduled ? SCHEDULE.tag : '',
+    ]
       .filter(Boolean)
       .join(', ');
     return `- ${who ? `\\[${who}\\] ` : ''}${mdText(x.title)} · ${mdText(workText(x.ms))}${extra}`;

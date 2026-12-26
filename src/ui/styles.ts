@@ -3,6 +3,7 @@ import { CURTAIN_CSS } from './curtain.ts';
 import { DESK_CSS } from './desk-styles.ts';
 import { INBOX_CSS } from './inbox-styles.ts';
 import { REPORT_CSS } from './report-styles.ts';
+import { SCHEDULE_CSS } from './schedule-styles.ts';
 import { SESSION_CSS } from './session-styles.ts';
 import { UI } from '../content/palette.ts';
 import { HUD } from '../content/ui.ts';
@@ -593,6 +594,7 @@ export const ADMIN_CSS = `
 .mar-md a.mar-md-dead{color:${muted(0.5)};background:#3B3A5A0A;border-bottom:0;cursor:help;text-decoration:line-through;text-decoration-color:#3B3A5A55;}
 .mar-md .mar-md-hit{background:#FFE9A8;border-radius:6px;box-shadow:0 0 0 4px #FFE9A8;}
 ${REPORT_CSS}
+${SCHEDULE_CSS}
 .mar-admin-state{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;}
 .mar-astate{max-width:340px;text-align:center;padding:18px 22px;background:#3B3A5A08;border-radius:16px;}
 .mar-astate b{display:block;margin-bottom:6px;font:600 17px/1.2 'Fredoka',sans-serif;}

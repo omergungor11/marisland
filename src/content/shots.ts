@@ -2788,6 +2788,35 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     admin: `raporlar:${spec}`,
     sets: ['dev'],
   })),
+  // ---- TASK-733: Session'lar → Zamanlanmış — the list, the question before switching on (cost known /
+  // unknown), the form, the first visit, the feature switched off, a phone
+  ...(
+    [
+      ['F-sched', 'Scheduled tasks · list', '@zamanli', 1280, 720],
+      ['F-sched-540', 'Scheduled tasks · 960×540', '@zamanli', 960, 540],
+      ['F-sched-1080', 'Scheduled tasks · switching on', '@zamanli,on,3', 1920, 1080],
+      ['F-sched-form', 'Scheduled tasks · form', '@zamanli,new', 1280, 720],
+      ['F-sched-empty', 'Scheduled tasks · none yet', '@zamanli,empty', 960, 540],
+      ['F-sched-off', 'Scheduled tasks · feature off', '@zamanli,off', 960, 540],
+      ['F-sched-phone', 'Scheduled tasks · phone, switching on', '@zamanli,on,4', 390, 844],
+      ['F-sched-phone-form', 'Scheduled tasks · phone, form', '@zamanli,new', 390, 844],
+    ] as const
+  ).map(([id, title, spec, width, height]): ShotPreset => ({
+    id,
+    title,
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    ...(height >= 720 && width > 600 ? { quality: 'medium' as const } : {}),
+    width,
+    height,
+    hud: true,
+    fleet: 'mock',
+    panel: 'admin',
+    admin: `sessionlar:${spec}`,
+    sets: ['dev'],
+  })),
   // ---- TASK-721: session view — a terminal session that asks, one at work with its subagents (read-only),
   // a finished session, and the sheet on a phone
   ...(

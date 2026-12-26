@@ -187,6 +187,20 @@ describe('buildReport', () => {
 });
 
 describe('report export', () => {
+  it('names the work a schedule started, not what the user started from it', () => {
+    const md = reportMarkdown(
+      buildReport(
+        spec(),
+        input([
+          session(NOW - H, H, { title: 'own', schedule: { id: 'x' } }),
+          session(NOW - H, H, { title: 'hand', schedule: { id: 'x', manual: true } }),
+        ]),
+      ),
+    );
+    expect(md).toMatch(/zamanlı\\\] own/);
+    expect(md).not.toMatch(/zamanlı\\\] hand/);
+  });
+
   it('escapes every text that comes from a session', () => {
     const nasty = session(NOW - H, H, {
       title: '<img src=x> | **a** [b](c)\n# d',

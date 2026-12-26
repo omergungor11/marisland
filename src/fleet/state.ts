@@ -13,6 +13,10 @@ type Wire = Pick<FleetSession, 'status'> & Partial<Pick<FleetSession, 'source' |
 
 export const isTerminal = (s: Source): boolean => s.source === 'terminal';
 
+/** A schedule started it on its own (TASK-733); "Şimdi çalıştır" is the user's start. */
+export const byItself = (s: Pick<FleetSession, 'schedule'>): boolean =>
+  s.schedule !== undefined && !s.schedule.manual;
+
 /**
  * What a waiting terminal session asks, null when it asks nothing. The wire carries no "asks" flag:
  * the last tool stands for it, so a turn that ended right after an answered question reads as one
