@@ -150,6 +150,8 @@ export const PICK = {
     gulls: [0.8, 0.1],
     // M51 courier ships size their own sphere per hull (Couriers.positions, FLEET_CARD.pick)
     couriers: null,
+    // TASK-749: every mark of the route line carries its own radius
+    route: null,
   } as Record<string, readonly [number, number] | null>,
   /** Ray-march: step = clamp(t × stepRel, stepMin, stepMax); bisect iterations on the hit. */
   march: { stepRel: 0.012, stepMin: 0.4, stepMax: 3, bisect: 14 },

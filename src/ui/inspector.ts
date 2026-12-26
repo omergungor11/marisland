@@ -54,6 +54,8 @@ export interface Inspector {
   open(view: InspectorView, byKey?: boolean): void;
   /** `<tab>[:<arg>]` of the wide mode (`admin=`), opened. */
   showBoard(spec: string): void;
+  /** TASK-749: `Board.mapFocus` while the wide mode is on screen, else null. */
+  mapFocus(): string | null;
   /** The inbox at this hand-off's card. */
   openGate(gateId: string): void;
   close(): void;
@@ -363,6 +365,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       board.show(spec);
       go({ kind: 'board' }, 'reset');
     },
+    mapFocus: () => (view?.kind === 'board' ? board.mapFocus() : null),
     openGate(id) {
       inbox.openGate(id);
       go({ kind: 'inbox' }, 'reset');

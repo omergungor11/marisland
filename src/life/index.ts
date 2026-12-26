@@ -100,6 +100,8 @@ export interface LifeSystem extends System {
     puffins?: Puffins;
     /** Fleet couriers (M51): one ship per island, added by the app when a fleet feed is on. */
     couriers?: AgentKind;
+    /** TASK-749: the way ahead of the route on the map (not counted as an agent). */
+    route?: AgentKind;
   };
   /** Story-spot animals (TASK-433): instanced per species, not agents (not in `kinds`, never counted or picked). */
   readonly spots?: SpotCritters;
