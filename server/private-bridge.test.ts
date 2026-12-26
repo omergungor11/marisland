@@ -242,7 +242,11 @@ describe('bridge with the private home', () => {
       permissions: { deny: string[] };
     };
     const home = join(repo, 'fleet-private');
-    expect(settings.permissions.deny).toEqual([`Read(/${home}/**)`, `Edit(/${home}/**)`]);
+    expect(settings.permissions.deny).toEqual([
+      `Read(/${home}/**)`,
+      `Edit(/${home}/**)`,
+      `Edit(/${repo}/fleet/runs/**)`,
+    ]);
 
     // the planted line made the file unreadable: it is shown as empty and not written over
     expect((await http('POST', '/api/brands', { name: 'x' })).body.error).toContain('dokunulmadı');

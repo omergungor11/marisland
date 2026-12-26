@@ -64,7 +64,7 @@ export function parseIndex(text: string | undefined): FleetIndex {
 export function isIndex(text: string): boolean {
   try {
     const o = JSON.parse(text) as Partial<FleetIndex> | null;
-    return [o?.sessions, o?.requests, o?.gates ?? []].every(Array.isArray);
+    return [o?.sessions, o?.requests ?? [], o?.gates ?? []].every(Array.isArray);
   } catch {
     return false;
   }
