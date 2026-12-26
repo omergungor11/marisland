@@ -35,7 +35,7 @@ export const BRAND = {
   /** `history.json`: routes kept, characters of a summary, bytes read. */
   history: { max: 200, summary: 300, bytes: 2_000_000 },
   jobs: {
-    head: 'Geçmiş işler',
+    head: 'Biten rotalar',
     state: { done: 'bitti', stopped: 'durduruldu', error: 'hata ile durdu' },
     cost: (usd: string, open: boolean): string => `${open ? 'en az ' : ''}${usd}`,
     talk: 'Sohbeti aç',
