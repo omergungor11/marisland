@@ -20,6 +20,7 @@ import {
   type FleetGate,
   type FleetIsland,
   type FleetLine,
+  type FleetBrand,
   type FleetProject,
   type FleetRequest,
   type FleetSession,
@@ -405,6 +406,13 @@ export interface FleetMock {
 export const mockProjects = (now: number): FleetProject[] =>
   MP.projects.map(({ createdAgoD, ...p }) => ({ ...p, createdAt: now - createdAgoD * 86_400_000 }));
 
+export const mockBrands = (now: number): FleetBrand[] =>
+  MP.brands.map(({ createdAgoD, projects, ...b }) => ({
+    ...b,
+    projects: [...projects],
+    createdAt: now - createdAgoD * 86_400_000,
+  }));
+
 /** Emits the snapshot at once, then (unless frozen) the line feed. */
 export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => void): FleetMock {
   const snap = mockFleet(o.seed, o.now);
@@ -461,6 +469,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
     requests: [...snap.requests, ...chain.requests, ...cast.requests],
     gates: [...gates.values()],
     projects: mockProjects(o.now),
+    brands: mockBrands(o.now),
     schedules: schedules.state(),
     studio: studio.state(),
   });

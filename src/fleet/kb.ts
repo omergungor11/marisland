@@ -7,7 +7,15 @@
 import { ADMIN, type AdminTab } from '../content/fleet.ts';
 import type { FleetMode } from './client.ts';
 import { createKbMock } from './kb-mock.ts';
-import type { FleetProject, KbDoc, KbFile, KbFileKind, KbHit, KbSource } from './protocol.ts';
+import type {
+  FleetBrand,
+  FleetProject,
+  KbDoc,
+  KbFile,
+  KbFileKind,
+  KbHit,
+  KbSource,
+} from './protocol.ts';
 
 export interface KbTreeResponse {
   sources: KbSource[];
@@ -17,6 +25,11 @@ export interface ProjectInput {
   name: string;
   dir: string;
   note?: string;
+}
+/** TASK-737. `projects` = all projects of the brand; they leave the one they were in. */
+export interface BrandInput {
+  name?: string;
+  projects?: string[];
 }
 export interface KbApi {
   /** Rejects when the bridge cannot be reached. */
@@ -28,6 +41,8 @@ export interface KbApi {
   addProject(input: ProjectInput): Promise<{ project?: FleetProject; error?: string }>;
   /** Unregisters a project (its directory stays); `error` when the bridge refused or is gone. */
   removeProject(id: string): Promise<{ error?: string }>;
+  /** Creates a brand, or changes the sent fields of brand `id`; `brands` = all of them afterwards. */
+  saveBrand(input: BrandInput, id?: string): Promise<{ brands?: FleetBrand[]; error?: string }>;
 }
 
 /** `ws://host:port/ws` → `http://host:port` (`wss` → `https`). */
@@ -64,6 +79,23 @@ export function createKbApi(httpBase: string, f: typeof fetch = (...a) => fetch(
           error?: string;
         };
         if (r.ok && body.project) return { project: body.project };
+        return { error: body.error ?? `HTTP ${r.status}` };
+      } catch {
+        return { error: ADMIN.kb.offline };
+      }
+    },
+    async saveBrand(input, id) {
+      try {
+        const r = await f(`${httpBase}/api/brands${id ? `/${encodeURIComponent(id)}` : ''}`, {
+          method: id ? 'PATCH' : 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        const body = (await r.json().catch(() => ({}))) as {
+          brands?: FleetBrand[];
+          error?: string;
+        };
+        if (r.ok && body.brands) return { brands: body.brands };
         return { error: body.error ?? `HTTP ${r.status}` };
       } catch {
         return { error: ADMIN.kb.offline };

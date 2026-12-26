@@ -666,6 +666,15 @@ export const ADMIN = {
     removeAsk: 'Listeden kaldırılsın mı? Dizine ve dosyalara dokunulmaz.',
     removeGo: 'Listeden kaldır',
     empty: 'Kayıtlı proje yok',
+    /** TASK-737: the brand choice on a project's card. */
+    brand: {
+      label: 'Marka',
+      none: 'Marka yok',
+      add: '+ yeni marka…',
+      name: 'Marka adı',
+      nameMax: 60,
+      go: 'Ekle',
+    },
     /** Accent bar when a project has no `color` (by index). */
     palette: [
       '#4FC3C9',
@@ -795,6 +804,9 @@ export const ADMIN = {
     dir: 'dizin mutlak bir yol olmalı',
     taken: 'bu adla bir proje zaten var',
     missing: 'proje bulunamadı',
+    brandName: 'ad 1-60 karakter olmalı',
+    brandTaken: 'bu adla bir marka zaten var',
+    brandMissing: 'marka bulunamadı',
   },
   /** KB tabs. */
   kb: {
@@ -855,6 +867,11 @@ export const FLEET_MOCK_PROJECTS = {
       note: '101evler / HangiEv ilan senkronizasyonu',
       createdAgoD: 3,
     },
+  ],
+  /** TASK-737, invented. */
+  brands: [
+    { id: 'ornek-kahve', name: 'Örnek Kahve', projects: ['piton-studios'], createdAgoD: 9 },
+    { id: 'deneme-berber', name: 'Deneme Berber', projects: [], createdAgoD: 2 },
   ],
   sessions: {
     'mock-coding-0': 'marisland',
