@@ -1088,13 +1088,6 @@ export async function boot(): Promise<void> {
         },
       });
     }
-    if (openFleetUi) {
-      const mounted = openFleetUi();
-      // capture waits for it however long; a live page goes on and takes it when it comes
-      await (params.freeze
-        ? mounted
-        : Promise.race([mounted, new Promise((r) => setTimeout(r, LAZY_UI.panelWaitMs))]));
-    }
     if (reduced) events.emit('reducedMotionChanged', { reduced, motionScale: motionScale() });
     loader.setProgress(0.6);
 
@@ -1113,6 +1106,15 @@ export async function boot(): Promise<void> {
     appScope.defer(() => tour.dispose());
     tour.setIdleStart(params.tour === 'idle' && !params.freeze && !params.perf && !params.gallery);
     if (params.freeze && params.tour === 'now' && !params.gallery) tour.start();
+
+    // after the tour: its HUD button can be pressed during this wait
+    if (openFleetUi) {
+      const mounted = openFleetUi();
+      // capture waits for it however long; a live page goes on and takes it when it comes
+      await (params.freeze
+        ? mounted
+        : Promise.race([mounted, new Promise((r) => setTimeout(r, LAZY_UI.panelWaitMs))]));
+    }
 
     if (params.debug === 'wire') {
       scene.traverse((o) => {
