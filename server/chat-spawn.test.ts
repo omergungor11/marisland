@@ -111,7 +111,9 @@ describe('flags of a chat turn (TASK-739)', () => {
   it('files that hold secrets are denied in every directory it opens', () => {
     const { deny } = settings(plan('kahve')).permissions;
     for (const f of SECRET_FILES) expect(deny).toContain(`Read(/${at('work/kahve-site')}/**/${f})`);
-    expect(SECRET_FILES).toEqual(expect.arrayContaining(['.env', '.env.*', '*.pem', '*.key']));
+    expect(SECRET_FILES).toEqual(
+      expect.arrayContaining(['.env', '.env.*', '*.pem', '*.key', '.npmrc', '.netrc']),
+    );
   });
 
   it('a brand agent: its own directory and projects, nothing of another brand', () => {
