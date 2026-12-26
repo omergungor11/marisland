@@ -23,6 +23,11 @@ export interface FakeNext {
   /** `total_cost_usd`. */
   cost?: number;
   tool?: string;
+  /**
+   * Tool calls, one after the other. One the run was not given (`--tools`) fails; before the others the
+   * `PreToolUse` hooks of `--settings` are asked for real, unless `trust` is set.
+   */
+  uses?: { tool: string; input: object; trust?: boolean }[];
   /** Ends with this on stderr, before it reports a session. */
   dies?: string;
   /** Waits for a signal: SIGINT makes it write an error result with `cost`. */
@@ -59,9 +64,26 @@ else if (next.hangs) process.on('SIGINT', () => {
   process.exit(0);
 });
 say({ type: 'system', subtype: 'init', session_id, model: 'x', cwd: process.cwd(), tools: [] });
-const content = [];
+const content = [], denials = [];
 if (next.tool) content.push({ type: 'tool_use', id: 't', name: next.tool, input: {} });
 if (next.text) content.push({ type: 'text', text: next.text });
+for (const [i, u] of (next.uses || []).entries()) {
+  const id = 'u' + i;
+  say({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: u.tool, input: u.input }] } });
+  let no = (flag('--tools') || '').split(',').includes(u.tool) ? '' : 'No such tool available';
+  const hooks = no || u.trust ? [] : JSON.parse(flag('--settings')).hooks.PreToolUse.flatMap((h) => h.hooks);
+  for (const h of hooks) {
+    const p = require('child_process').spawnSync(h.command, h.args, {
+      input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: u.tool, tool_input: u.input }),
+      encoding: 'utf8',
+    });
+    const said = p.stdout && JSON.parse(p.stdout).hookSpecificOutput;
+    if (p.status !== 0) no = no || 'hook failed: ' + p.stderr;
+    else if (said && said.permissionDecision === 'deny') no = no || said.permissionDecisionReason;
+  }
+  say({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: !!no, content: no || 'ok' }] } });
+  if (no) denials.push({ tool_name: u.tool, tool_use_id: id, tool_input: u.input });
+}
 if (content.length) say({ type: 'assistant', message: { content } });
 const nap = new Int32Array(new SharedArrayBuffer(4));
 while (next.waits && !fs.existsSync(path.join(dir, 'go'))) {
@@ -71,7 +93,7 @@ while (next.waits && !fs.existsSync(path.join(dir, 'go'))) {
 if (next.hangs || next.deaf) stay();
 else {
   const subtype = next.subtype || 'success';
-  result({ subtype, is_error: subtype !== 'success', total_cost_usd: next.cost, structured_output: next.structured });
+  result({ subtype, is_error: subtype !== 'success', total_cost_usd: next.cost, structured_output: next.structured, permission_denials: denials });
   if (next.plants) { Atomics.wait(nap, 0, 0, 500); fs.writeFileSync(next.plants, 'x'); }
   if (next.lingers) stay();
 }

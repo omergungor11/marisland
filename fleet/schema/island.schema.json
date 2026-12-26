@@ -54,6 +54,11 @@
       "enum": ["hq", "user"],
       "description": "Who may change this manifest and the settings file."
     },
+    "web": {
+      "type": "boolean",
+      "default": false,
+      "description": "Research only: with FLEET_WEB=1 on the bridge its new sessions get WebSearch and WebFetch, and in exchange no commands, no project directory and one file to write (TASK-742)."
+    },
     "agents": {
       "type": "array",
       "items": { "type": "string" },

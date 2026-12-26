@@ -9,8 +9,10 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -30,6 +32,7 @@ import {
   type FleetSession,
 } from '../src/fleet/protocol.ts';
 import { CHAT, ROUTE_RUN_WHY } from '../src/content/chat.ts';
+import { WEB, WEB_PROMPT } from '../src/content/web.ts';
 import { parseReport } from '../src/fleet/report-text.ts';
 import { THEME_IDS } from '../src/world/types.ts';
 import { firstOutOfBounds, policyChange, policyState, type PolicyState } from './bounds.ts';
@@ -56,10 +59,12 @@ import {
   scheduleConfig,
   studioEnabled,
   terminalConfig,
+  webEnabled,
   parseConfigText,
   parseManifestText,
   type FleetConfig,
   type IslandManifest,
+  type IslandSpawn,
 } from './config.ts';
 import {
   TAIL_MAX,
@@ -104,6 +109,8 @@ import {
   type StreamState,
   isHookNoise,
 } from './stream.ts';
+import { cleanEvent, openedIn, readTerms } from './web-guard.ts';
+import { unpublished, webSpawn, type WebSpawn } from './web-spawn.ts';
 import { createRouteRunner, islandStamp, type StepMark } from './route-runner.ts';
 import {
   indexPath,
@@ -197,6 +204,8 @@ interface Run {
   /** turns / cost of earlier runs of this session (each run's `result` counts only itself). */
   baseTurns: number;
   baseCost: number;
+  /** Pages a web run asked for and has no answer to yet (`openedIn`). */
+  asked?: Map<string, string>;
 }
 const runs = new Map<string, Run>();
 const clients = new Set<WebSocket>();
@@ -298,15 +307,22 @@ const allSessions = (): FleetSession[] => [...index.sessions, ...(terminal?.sess
 
 /* ---------------------------------------------------------------- spawn */
 
-function handleStdoutLine(run: Run, raw: string): void {
-  if (!raw.trim()) return;
-  appendRaw(run, raw);
+function handleStdoutLine(run: Run, line: string): void {
+  if (!line.trim()) return;
+  let raw = line;
   let ev: unknown;
   try {
     ev = JSON.parse(raw);
   } catch {
+    appendRaw(run, raw);
     return;
   }
+  if (run.session.web) {
+    // other sessions can read the log
+    const clean = cleanEvent(ev, () => readTerms(home.dir, userInfo().username));
+    if (clean !== ev) raw = JSON.stringify((ev = clean));
+  }
+  appendRaw(run, raw);
   const r = reduceEvent(run.stream, ev);
   const now = Date.now();
   if (run.session.status === 'queued') publishSession(run, { status: 'running' });
@@ -315,6 +331,11 @@ function handleStdoutLine(run: Run, raw: string): void {
   if (r.init) {
     if (r.init.model) patch.model = r.init.model;
     if (r.init.cwd) patch.cwd = r.init.cwd;
+  }
+  if (run.session.web) {
+    const pages = openedIn(ev, (run.asked ??= new Map()));
+    const opened = [...new Set([...run.session.web.opened, ...pages])].slice(0, WEB.limits.opened);
+    if (opened.length > run.session.web.opened.length) patch.web = { opened };
   }
   if (r.lastLine !== undefined && r.lastLine !== run.session.lastLine) patch.lastLine = r.lastLine;
   if (r.result) {
@@ -454,10 +475,16 @@ async function nudgeSession(run: Run): Promise<void> {
         ok();
       });
     });
+  let sp: RunSpawn;
+  try {
+    sp = await spawnOf(s, loadManifest(s.island));
+  } catch (e) {
+    stderrLine(run, (e as Error).message);
+    return settleOk(run);
+  }
   if (run.stopRequested || !isLive(run.session)) return;
-  const sp = islandSpawn(ROOT, loadManifest(s.island), home.dir);
   const project = s.project ? loadProjects(home).find((p) => p.id === s.project) : undefined;
-  if (project) sp.args.push('--add-dir', project.dir);
+  if (project && !s.web) sp.args.push('--add-dir', project.dir);
   try {
     sp.args = withBudget(
       asAgent(sp.args, s.island, s.agent),
@@ -488,8 +515,10 @@ async function nudgeSession(run: Run): Promise<void> {
       sessionId: s.id,
       resume: true,
       islandArgs: withMaxTurns(sp.args, cfg.doneGate.nudgeMaxTurns),
+      locked: s.web !== undefined,
     }),
     sp.cwd,
+    sp.env,
   );
 }
 
@@ -527,6 +556,11 @@ function openGates(run: Run): boolean {
     return !coming.includes(h.island);
   });
   if (!handoffs.length) return false;
+  if (s.web) {
+    // its text may be a page's: it asks nobody for anything
+    stderrLine(run, WEB.noHandoff);
+    return false;
+  }
   if (childGatesClosed(s, loadManifest(s.island))) {
     pushLine(run, { kind: 'system', text: CHILD_GATES_CLOSED }, Date.now());
     return false;
@@ -586,8 +620,8 @@ async function reportBack(child: Run, status: ReportStatus): Promise<void> {
   const c = child.session;
   const gate = index.gates.find((g) => g.childId === c.id && g.status === 'allowed');
   if (!gate || gate.report !== undefined) return;
-  const text =
-    status === 'done' ? parseSummary(child.finalText) || '(rapor boş)' : (c.reason ?? '');
+  const said = parseSummary(child.finalText) || '(rapor boş)';
+  const text = status === 'done' ? (c.web ? WEB_PROMPT.data(said) : said) : (c.reason ?? '');
   await resolveGate(gate, reportBackPrompt(c.island, text, status));
 }
 
@@ -680,6 +714,24 @@ function loadManifest(island: FleetIsland): IslandManifest {
   return manifest;
 }
 
+type RunSpawn = IslandSpawn & Partial<Pick<WebSpawn, 'env'>>;
+
+/** What a run of this session is started with: its island's profile, or the web one it began with. */
+async function spawnOf(
+  s: Pick<FleetSession, 'id' | 'web'>,
+  manifest: IslandManifest,
+): Promise<RunSpawn> {
+  if (!s.web) return islandSpawn(ROOT, manifest, home.dir);
+  return webSpawn({
+    root: ROOT,
+    manifest,
+    home: home.dir,
+    session: s.id,
+    online: webEnabled(process.env) && manifest.web === true,
+    hidden: await unpublished(ROOT, manifest),
+  });
+}
+
 const withBudget = (args: string[], usd: number | undefined): string[] =>
   usd === undefined ? args : [...args, '--max-budget-usd', String(usd)];
 
@@ -701,9 +753,12 @@ async function startSession(
   if (cmd.project && !project) throw new Error(`proje bulunamadı: ${cmd.project}`);
   if (project && !writableDir(project.dir))
     throw new Error(`proje dizini yok ya da yazılamıyor: ${project.name}`);
-  const sp = islandSpawn(ROOT, manifest, home.dir);
-  if (project) sp.args.push('--add-dir', project.dir);
   const agent = cmd.agent ?? 'default';
+  // an agent file can bring tools and hooks of its own: such a session gets no web
+  const web =
+    webEnabled(process.env) && manifest.web && agent === 'default' ? { opened: [] } : undefined;
+  const sp = await spawnOf({ id, web }, manifest);
+  if (project && !web) sp.args.push('--add-dir', project.dir);
   const baseline = await gitStatus();
   sp.args = asAgent(sp.args, cmd.island, agent);
   const title = mark.route?.step ?? draftTitle(cmd.prompt);
@@ -728,6 +783,7 @@ async function startSession(
     ...(project ? { project: project.id } : {}),
     ...(cmd.parentId ? { parentId: cmd.parentId } : {}),
     ...(mark.schedule ? { schedule: mark.schedule } : {}),
+    ...(web ? { web } : {}),
     model: sp.args[sp.args.indexOf('--model') + 1],
   };
   const run: Run = {
@@ -767,18 +823,35 @@ async function startSession(
   attachProc(
     run,
     claudeArgs({
-      prompt: project ? `Proje: ${project.name} — ${project.dir}\n\n${cmd.prompt}` : cmd.prompt,
+      prompt: project
+        ? `${web ? WEB_PROMPT.project : `Proje: ${project.name} — ${project.dir}`}\n\n${cmd.prompt}`
+        : cmd.prompt,
       sessionId: id,
       resume: false,
       islandArgs: sp.args,
+      locked: web !== undefined,
     }),
     sp.cwd,
+    sp.env,
   );
   return session;
 }
 
-function attachProc(run: Run, argv: string[], cwd: string): void {
-  const proc = spawn('claude', argv, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+function attachProc(run: Run, argv: string[], cwd: string, webEnv?: WebSpawn['env']): void {
+  // the hook counts the run's calls here
+  const count = webEnv && mkdtempSync(join(tmpdir(), 'fleet-web-'));
+  const proc = spawn('claude', argv, {
+    cwd,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: {
+      ...process.env,
+      // text from the web gets into the prompts of other sessions: an `@path` in it opens no file
+      ...(webEnabled(process.env) || webEnv ? { CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1' } : {}),
+      ...webEnv,
+      ...(count ? { FLEET_WEB_CALLS: join(count, 'calls') } : {}),
+    },
+  });
+  if (count) proc.once('close', () => rmSync(count, { recursive: true, force: true }));
   run.proc = proc;
   run.checked = undefined;
   run.closed = new Promise((ok) => proc.once('close', ok));
@@ -842,11 +915,11 @@ async function sendSession(
   const why = blocked(known);
   if (why) throw new Error(why);
   if (!prompt.trim()) throw new Error('send: prompt is required');
-  const sp = islandSpawn(ROOT, loadManifest(known.island), home.dir);
+  const sp = await spawnOf(known, loadManifest(known.island));
   const knownProject = known.project
     ? loadProjects(home).find((p) => p.id === known.project)
     : undefined;
-  if (knownProject) sp.args.push('--add-dir', knownProject.dir); // not restored by --resume
+  if (knownProject && !known.web) sp.args.push('--add-dir', knownProject.dir); // not restored by --resume
   const baseline = await gitStatus();
   sp.args = asAgent(sp.args, known.island, known.agent);
   const policy = policyState(baseline, stamp);
@@ -914,7 +987,13 @@ async function sendSession(
   const req = index.requests.find((x) => x.id === cur.requestId);
   if (req && req.rootSessionId === sessionId && req.status !== 'open' && !routes.has(req.id))
     publishRequest({ ...req, status: 'open' });
-  attachProc(run, claudeArgs({ prompt, sessionId, resume: true, islandArgs: sp.args }), sp.cwd);
+  const locked = known.web !== undefined;
+  attachProc(
+    run,
+    claudeArgs({ prompt, sessionId, resume: true, islandArgs: sp.args, locked }),
+    sp.cwd,
+    sp.env,
+  );
   return run.session;
 }
 

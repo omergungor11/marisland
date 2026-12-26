@@ -159,6 +159,7 @@ export const JOBS = {
   stepsHead: (n: number): string => `Adımlar · ${n}`,
   stepFiles: 'Değişen dosyalar',
   stepNext: 'Sonraki adım önerisi',
+  stepOpened: 'Açılan adresler',
   moreFiles: (n: number): string => `${n} dosya daha`,
   openSession: 'Session’ı aç',
   lastTool: (tool: string): string => `Son araç: ${tool}`,
