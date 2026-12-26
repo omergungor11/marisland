@@ -37,6 +37,8 @@ ${SESSION_CSS}
 ${INBOX_CSS}
 ${DESK_CSS}
 ${CURTAIN_CSS}
+.mar-notice{position:fixed;left:50%;top:16px;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);z-index:60;
+  background:${UI.ink};color:${UI.surface};font:700 14px/1.4 'Nunito',sans-serif;padding:10px 16px;border-radius:16px;text-align:center;pointer-events:none;}
 `;
   document.head.appendChild(style);
 }
