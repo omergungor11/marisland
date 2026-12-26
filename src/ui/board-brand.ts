@@ -30,6 +30,8 @@ export interface BrandView {
   render(): void;
   /** `<brand>[,<what>]`; what = `learned`, `preview`, `edit`, `jobs` (captures). */
   show(arg: string): void;
+  /** After `show`, once the view is on screen: captures that start at a part of it. */
+  reveal(): void;
   dispose(): void;
 }
 
@@ -64,6 +66,8 @@ export function createBrandView(
   const prevEl = q<HTMLElement>('.mar-brand-prev');
 
   let brand = '';
+  /** The part a capture asked for. */
+  let wanted: string | undefined;
   /** The connection that was asked for the brand; a new one has to be asked again. */
   let asked: BridgeInfo | undefined;
   let draft: Draft | null = null;
@@ -355,6 +359,7 @@ export function createBrandView(
     render,
     show(arg) {
       const [id = '', what] = arg.split(',');
+      wanted = what;
       open(id);
       render();
       if (store.mode !== 'mock' || !known()) return;
@@ -363,15 +368,17 @@ export function createBrandView(
         settle();
       }
       const k = known();
-      // the list is below the sections
-      if (what === 'jobs') {
-        render();
-        el.querySelector('.mar-brand-jobs')?.scrollIntoView({ block: 'start' });
-      }
       if (what === 'edit' && k?.sections) openForm({ base: k.stamp, sections: k.sections });
       if (what === 'preview' && k?.proposal)
         askPreview({ base: k.stamp, sections: k.proposal.sections, proposal: k.proposal.id });
       render();
+    },
+    reveal() {
+      if (wanted !== 'jobs') return;
+      // the list is below the sections
+      const list = el.querySelector<HTMLElement>('.mar-brand-jobs');
+      if (list)
+        el.scrollTop += list.getBoundingClientRect().top - el.getBoundingClientRect().top - 4;
     },
     dispose() {
       el.removeEventListener('click', onClick);

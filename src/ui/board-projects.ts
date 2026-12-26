@@ -530,6 +530,7 @@ export function createProjectsTab(o: BoardContext, openChat: (id: string) => voi
     showBrand(arg) {
       knowledge.show(arg);
       renderProjects();
+      knowledge.reveal();
     },
     dispose() {
       knowledge.dispose();
