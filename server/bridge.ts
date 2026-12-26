@@ -22,6 +22,7 @@ import {
   FLEET_WS_PATH,
   draftTitle,
   isLive,
+  PROMPT_KEEP,
   type FleetCommand,
   type FleetEvent,
   type FleetIsland,
@@ -728,6 +729,13 @@ async function startSession(
     ...(project ? { project: project.id } : {}),
     ...(cmd.parentId ? { parentId: cmd.parentId } : {}),
     ...(mark.schedule ? { schedule: mark.schedule } : {}),
+    ...(!mark.route &&
+    !mark.gate &&
+    !mark.schedule &&
+    !cmd.parentId &&
+    cmd.prompt.length <= PROMPT_KEEP
+      ? { prompt: cmd.prompt }
+      : {}),
     model: sp.args[sp.args.indexOf('--model') + 1],
   };
   const run: Run = {
@@ -944,16 +952,46 @@ function endRun(run: Run, code: number | null, detail?: string): void {
   }
 }
 
-function stopSession(id: string): boolean {
+/** `down`: the bridge is shutting down, which ends processes and nothing that waits for the user. */
+function stopSession(id: string, down = false): boolean {
   const run = runs.get(id);
   const known = index.sessions.find((s) => s.id === id);
   if (known && routes.stopStep(known)) return true;
+  if (known?.status === 'waiting' && !down) return stopWaiting(known, run);
   if (!run || !run.proc || !isLive(run.session)) return false;
   run.stopRequested = true;
   // SIGINT: Claude still writes a result, with the cost a route has to count
   run.proc.kill(routes.has(run.session.requestId) ? 'SIGINT' : 'SIGTERM');
   const timer = setTimeout(() => run.proc?.kill('SIGKILL'), KILL_GRACE_MS);
   run.proc.once('close', () => clearTimeout(timer));
+  return true;
+}
+
+/**
+ * TASK-745: a session that waits for a hand-off has no process to signal, and after a restart no run
+ * either. Its open gates close as refused, without `resolveGate`: that would resume it.
+ */
+function stopWaiting(session: FleetSession, run: Run | undefined): boolean {
+  const now = Date.now();
+  if (run) run.stopRequested = true;
+  for (const g of index.gates)
+    if (g.fromSessionId === session.id && g.status === 'pending') {
+      Object.assign(g, { status: 'denied', answeredAt: now });
+      publishGate(g);
+    }
+  const end = { status: 'stopped' as const, endedAt: now, reason: 'stopped by user' };
+  if (run) publishSession(run, end);
+  else {
+    const next = upsertSession(index, { ...session, ...end, updatedAt: now });
+    writeIndex();
+    broadcast({ type: 'session', session: next });
+  }
+  const req = index.requests.find((x) => x.id === session.requestId);
+  if (req && req.rootSessionId === session.id && !routes.has(req.id))
+    publishRequest({ ...req, status: 'stopped' });
+  // one that lingers after its result
+  if (run?.proc && run.proc.exitCode === null && run.proc.signalCode === null)
+    run.proc.kill('SIGKILL');
   return true;
 }
 
@@ -1421,7 +1459,7 @@ const shutdown = (): void => {
   scheduler?.stop();
   terminal?.stop();
   brandDesk.stop();
-  for (const id of runs.keys()) stopSession(id);
+  for (const id of runs.keys()) stopSession(id, true);
   setTimeout(() => process.exit(0), 300);
 };
 process.on('SIGINT', shutdown);

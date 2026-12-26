@@ -36,6 +36,19 @@ describe('store', () => {
       expect(parseIndex(bad)).toEqual(emptyIndex());
   });
 
+  it('keeps a prompt that is text and drops any other, not the session (TASK-745)', () => {
+    const text = JSON.stringify({
+      sessions: [
+        { ...sess('a', 'done'), prompt: 'Örnek Kahve' },
+        { ...sess('b', 'done'), prompt: { html: 'x' } },
+      ],
+    });
+    const [a, b] = parseIndex(text).sessions;
+    expect(a.prompt).toBe('Örnek Kahve');
+    expect(b.id).toBe('b');
+    expect(b).not.toHaveProperty('prompt');
+  });
+
   it('recover turns live sessions into error: bridge restarted', () => {
     const idx = {
       sessions: [sess('a', 'running'), sess('b', 'done'), sess('c', 'queued')],
