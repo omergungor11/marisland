@@ -37,6 +37,8 @@ export const WEB = {
     fetches: 'Bu koşunun sayfa açma hakkı doldu. Eldekilerle bitir.',
     broken: 'Denetim yapılamadı, çağrı reddedildi.',
   },
+  /** The session does not start: which files are not public is not known. */
+  git: 'web’e açık koşu başlamadı: git yanıt vermedi, hangi dosyaların yayımlandığı bilinmiyor',
   /** In the log, in place of a search or an address that was refused for what it says. */
   hidden: '(dışarı çıkmadı)',
   /** In the log, when the report of such a run asks for a hand-off. */

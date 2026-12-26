@@ -46,9 +46,7 @@ export function unpublished(root: string, m: Pick<IslandManifest, 'theme'>): Pro
       [...args, '--ignored=matching', '--', isle(m), DOCS],
       { cwd: root, maxBuffer: 1 << 26 },
       (e, out) =>
-        e
-          ? no(new Error('git status failed'))
-          : ok(porcelainPaths(out).map((p) => p.replace(/\/$/, ''))),
+        e ? no(new Error(WEB.git)) : ok(porcelainPaths(out).map((p) => p.replace(/\/$/, ''))),
     ),
   );
 }
