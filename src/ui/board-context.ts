@@ -20,6 +20,9 @@ export interface BoardContext {
   openSession(id: string): void;
   /** Open this hand-off's card in the inbox, where it is answered (TASK-744). */
   openGate(gateId: string): void;
+  /** TASK-746: the dock strip is on screen beside the board, so its terminal can be offered. */
+  hasTerminal(): boolean;
+  openTerminal(sessionId: string): void;
   /** The wide mode is on screen (async loads render only then). */
   active(): boolean;
 }

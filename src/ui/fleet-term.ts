@@ -5,8 +5,8 @@ import { SESSION_VIEW as V, TERMINAL_VIEW as X, WORK_STATE as W } from '../conte
 import { STUDIO } from '../content/studio.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
-import { boxKey, boxState, createDrafts } from '../fleet/composer.ts';
-import { filesWritten, shortPath, tailFrom, type LogBlock } from '../fleet/log.ts';
+import { boxKey, boxState, createDrafts, type Drafts } from '../fleet/composer.ts';
+import { askTail, filesWritten, shortPath, type LogBlock } from '../fleet/log.ts';
 import type { FleetSession } from '../fleet/protocol.ts';
 import { sessionDuration, terminalMark } from '../fleet/rows.ts';
 import { relTime } from '../fleet/sessions.ts';
@@ -53,6 +53,8 @@ export interface FleetTerm {
 }
 
 export interface FleetTermOptions {
+  /** Shared with the strip's terminal: one draft per session, wherever it is typed. */
+  drafts?: Drafts;
   accents: Readonly<Record<ThemeId, string>>;
   islandName(theme: ThemeId): string;
   /** Island icon markup (chain buttons). */
@@ -114,7 +116,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
   let mode: 'closed' | 'session' | 'draft' = 'closed';
   let sessionId = '';
   let draftIsland: ThemeId | null = null;
-  const drafts = createDrafts();
+  const drafts = o.drafts ?? createDrafts();
   /** Agent chosen for the new session of an island (TASK-734). */
   const agents = new Map<ThemeId, string>();
   let filesOpen = false;
@@ -271,13 +273,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
   let at = 0;
   const current = (): FleetSession | null =>
     mode === 'session' ? (store.sessions.get(sessionId) ?? null) : null;
-  /** Ask for the lines this client lacks (the mock answers at once, the bridge with `lines`). */
-  const tail = (): void => {
-    const s = store.sessions.get(sessionId);
-    if (!s || isTerminal(s)) return;
-    const from = tailFrom(store.linesOf(sessionId), s.lastSeq);
-    if (from !== null) store.send({ type: 'tail', sessionId, from });
-  };
+  const tail = (): void => askTail(store, sessionId);
 
   const render = (now: number): void => {
     at = now;
@@ -355,6 +351,8 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     drafts.set(key(), prompt.value);
     fit();
     renderBox(current(), at);
+    // the same draft may be on screen in the strip's terminal
+    o.onChange();
   };
   const onAgent = (): void => {
     if (draftIsland) agents.set(draftIsland, agentEl.value);

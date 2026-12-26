@@ -49,6 +49,8 @@ export interface ShotPreset {
   fleetList?: 'fleet' | 'inbox' | ThemeId;
   /** Inspector: the first live session of `fleetList` (default: the fleet) (M41), or this one (M42). */
   fleetOpen?: 'running' | `mock-${string}`;
+  /** TASK-746: the dock strip shows its terminal with this session. */
+  fleetTerm?: `mock-${string}`;
   /**
    * Mock request chain variant (M42): the Design gate allowed, its child running (default: both gates pending);
    * `leaving` = allowed 1 s ago (ship casting off), `returned` = the child ended so that the ship has just turned for home (ship returning with the scroll).
@@ -2701,6 +2703,60 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     admin: 'sessionlar',
     sets: ['dev'],
   },
+  // ---- TASK-746: the terminal in the dock strip: live (the long session), waiting at a gate,
+  // finished, a read-only terminal session, beside the wide board; the switch and the head on a
+  // narrowed strip; "Terminalde aç" in a job's menu and steps
+  ...(
+    [
+      ['F-term-dock', 'Terminal strip · live, 1280', 'mock-devops-0', 1280, 720],
+      ['F-term-dock-wait', 'Terminal strip · waiting at a gate', 'mock-marketing-chain', 1280, 720],
+      ['F-term-dock-done', 'Terminal strip · finished, 1920', 'mock-coding-cast0', 1920, 1080],
+      ['F-term-dock-ro', 'Terminal strip · a terminal session', 'mock-term-0', 1280, 720],
+      ['F-term-dock-board', 'Terminal strip · beside İşler, 1920', 'mock-devops-0', 1920, 1080],
+      ['F-term-dock-narrow', 'Terminal strip · narrowed, 960×540', 'mock-devops-0', 960, 540],
+      ['F-term-switch', 'Strip switch · timeline, narrowed', undefined, 960, 540],
+    ] as const
+  ).map(([id, title, fleetTerm, width, height]): ShotPreset => ({
+    id,
+    title,
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    ...(height >= 720 ? { quality: 'medium' as const } : {}),
+    width,
+    height,
+    hud: true,
+    fleet: 'mock',
+    ...(fleetTerm ? { fleetTerm } : {}),
+    ...(id === 'F-term-dock-board'
+      ? { panel: 'admin' as const, admin: 'sessionlar' }
+      : height === 540
+        ? { fleetList: 'coding' as const }
+        : {}),
+    sets: ['dev'],
+  })),
+  ...(
+    [
+      ['F-term-menu', 'İşler · a menu with the terminal', 'sessionlar:@menu,req-coding-cast0'],
+      ['F-term-job', 'İşler · a step with the terminal', 'sessionlar:@is,done'],
+    ] as const
+  ).map(([id, title, admin]): ShotPreset => ({
+    id,
+    title,
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    quality: 'medium',
+    width: 1280,
+    height: 720,
+    hud: true,
+    fleet: 'mock',
+    panel: 'admin',
+    admin,
+    sets: ['dev'],
+  })),
   // ---- TASK-744: İşler. The board (three columns), one job with its steps, the narrow card (one list),
   // the phone sheet, and a search that matches nothing
   ...(

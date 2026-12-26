@@ -3,6 +3,7 @@ import { ADMIN, FLEET_PANEL as P } from '../content/fleet.ts';
 import { INBOX } from '../content/inbox.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
+import type { Drafts } from '../fleet/composer.ts';
 import type { KbApi } from '../fleet/kb.ts';
 import { isLive } from '../fleet/protocol.ts';
 import { waitingItems, waitingSummary, type InboxItem } from '../fleet/inbox.ts';
@@ -53,6 +54,8 @@ export interface Inspector {
   open(view: InspectorView, byKey?: boolean): void;
   /** `<tab>[:<arg>]` of the wide mode (`admin=`), opened. */
   showBoard(spec: string): void;
+  /** The inbox at this hand-off's card. */
+  openGate(gateId: string): void;
   close(): void;
   setQuery(q: string): void;
   /** First live session of the list ('' none); renders the list first. */
@@ -66,6 +69,11 @@ export interface Inspector {
 export interface InspectorOptions {
   store: FleetStore;
   kb: KbApi | null;
+  /** Prompt drafts, shared with the strip's terminal (TASK-746). */
+  drafts: Drafts;
+  /** The strip is on screen: a session can be opened in its terminal. */
+  hasDock(): boolean;
+  onTerminal(sessionId: string): void;
   accents: Readonly<Record<ThemeId, string>>;
   iconFor(theme: ThemeId): string;
   islandName(theme: ThemeId): string;
@@ -155,6 +163,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
   });
   const term = createFleetTerm(store, {
     ...shared,
+    drafts: o.drafts,
     focus: !o.capture,
     tzMin: o.tzMin,
     onSession: (id) => go({ kind: 'session', id }, 'push'),
@@ -177,6 +186,8 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       inbox.openGate(id);
       go({ kind: 'inbox' }, 'push');
     },
+    hasTerminal: o.hasDock,
+    openTerminal: o.onTerminal,
     active: () => view?.kind === 'board',
   });
   el.append(inbox.el, list.el, term.el, board.el);
@@ -351,6 +362,10 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     showBoard(spec) {
       board.show(spec);
       go({ kind: 'board' }, 'reset');
+    },
+    openGate(id) {
+      inbox.openGate(id);
+      go({ kind: 'inbox' }, 'reset');
     },
     close() {
       if (!view) return;

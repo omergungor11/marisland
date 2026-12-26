@@ -5,6 +5,7 @@ import {
   logBlocks,
   runSummary,
   runView,
+  unreadCount,
   type LogBlock,
   type ToolCall,
   type ToolsBlock,
@@ -13,6 +14,7 @@ import type { FleetLine } from '../fleet/protocol.ts';
 import { resultBar, syncKeyed } from '../fleet/rows.ts';
 import { clockTime } from '../fleet/sessions.ts';
 import { put, setHtml } from './dom.ts';
+import { createFollow } from './follow.ts';
 import { escHtml as esc, renderMd } from './md.ts';
 
 const L = V.log;
@@ -103,34 +105,23 @@ export function createSessionLog(onChange: () => void): SessionLog {
   /** Block key → the user's fold choice. */
   const folds = new Map<number, boolean>();
   let pages = 1;
-  let follow = true;
+  const at = createFollow(body, V.stickPx);
   /** Last line that was on screen while the log followed. */
   let read = -1;
 
-  const atEnd = (): boolean => body.scrollHeight - body.scrollTop - body.clientHeight <= V.stickPx;
   const lastSeq = (): number => blocks.at(-1)?.last ?? -1;
   const syncPill = (): void => {
-    const show = !follow && body.clientHeight > 0;
+    const show = !at.on && body.clientHeight > 0;
     pill.hidden = !show;
     if (!show) return;
-    let n = 0;
-    for (let i = blocks.length - 1; i >= 0 && blocks[i].last > read; i--) {
-      const b = blocks[i];
-      n += b.kind === 'tools' ? b.calls.filter((c) => c.seq > read).length : 1;
-    }
+    const n = unreadCount(blocks, read);
     put(pill, `↓ ${n ? L.unread(n) : L.toEnd}`);
     pill.classList.toggle('mar-lg-new', n > 0);
   };
-  /** Where the log put itself at the end. */
-  let placed = 0;
-  const pin = (): void => {
-    body.scrollTop = body.scrollHeight;
-    placed = body.scrollTop;
-  };
   const toEnd = (): void => {
-    follow = true;
+    at.on = true;
     read = lastSeq();
-    pin();
+    at.pin();
     syncPill();
   };
   /** The block whose place on screen must not change: `key`, else the first one in view. */
@@ -157,7 +148,7 @@ export function createSessionLog(onChange: () => void): SessionLog {
   let live = false;
   let tzMin = 0;
   const draw = (key?: number): void => {
-    const hold = follow && key === undefined ? null : anchorOf(key);
+    const hold = at.on && key === undefined ? null : anchorOf(key);
     const from = Math.max(0, blocks.length - pages * V.pageBlocks);
     const page = blocks.slice(from);
     order = syncKeyed(
@@ -186,31 +177,29 @@ export function createSessionLog(onChange: () => void): SessionLog {
     cut.hidden = first === 0 || from > 0;
     put(cut, L.cut(first));
     if (hold) hold();
-    else pin();
-    if (follow) read = lastSeq();
+    else at.pin();
+    if (at.on) read = lastSeq();
     syncPill();
   };
 
   const onScroll = (): void => {
-    // hidden, or our own move seen late (the box may have changed its height since)
-    if (!body.clientHeight || (follow && body.scrollTop === placed)) return;
-    follow = atEnd();
-    if (follow) read = lastSeq();
+    if (!at.scrolled()) return;
+    if (at.on) read = lastSeq();
     syncPill();
   };
   const onClick = (e: MouseEvent): void => {
     const b = (e.target as Element).closest('button');
     if (b === older) {
       pages++;
-      follow = false;
+      at.on = false;
       return draw();
     }
     if (!b?.classList.contains('mar-lg-fold')) return;
     const key = Number(b.closest('li')?.dataset.key);
     folds.set(key, b.getAttribute('aria-expanded') !== 'true');
-    follow = false;
+    at.on = false;
     draw(key);
-    follow = atEnd();
+    at.on = at.atEnd();
     syncPill();
   };
   const onPill = (): void => {
@@ -225,7 +214,7 @@ export function createSessionLog(onChange: () => void): SessionLog {
   };
   // the head or the prompt box grew, the view came back on screen: the end stays in sight
   const sizes = new ResizeObserver(() => {
-    if (follow) pin();
+    if (at.on) at.pin();
     syncPill();
   });
   sizes.observe(body);
@@ -243,7 +232,7 @@ export function createSessionLog(onChange: () => void): SessionLog {
       order = [];
       folds.clear();
       pages = 1;
-      follow = true;
+      at.on = true;
       read = -1;
       list.replaceChildren();
       older.hidden = cut.hidden = pill.hidden = true;

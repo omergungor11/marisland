@@ -1,6 +1,7 @@
 import { LOADER_CSS } from './loader.ts';
 import { CURTAIN_CSS } from './curtain.ts';
 import { DESK_CSS } from './desk-styles.ts';
+import { DOCK_TERM_CSS } from './dock-term-styles.ts';
 import { INBOX_CSS } from './inbox-styles.ts';
 import { REPORT_CSS } from './report-styles.ts';
 import { CHAT_CSS } from './chat-styles.ts';
@@ -38,6 +39,7 @@ ${ADMIN_CSS}
 ${SESSION_CSS}
 ${INBOX_CSS}
 ${DESK_CSS}
+${DOCK_TERM_CSS}
 ${CURTAIN_CSS}
 .mar-notice{position:fixed;left:50%;top:16px;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);z-index:60;
   background:${UI.ink};color:${UI.surface};font:700 14px/1.4 'Nunito',sans-serif;padding:10px 16px;border-radius:16px;text-align:center;pointer-events:none;}

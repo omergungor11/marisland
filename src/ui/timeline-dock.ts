@@ -1,4 +1,5 @@
 import { DESK } from '../content/desk.ts';
+import { DOCK_TERM } from '../content/dock-term.ts';
 import { FLEET_PANEL as P } from '../content/fleet.ts';
 import { TERMINAL_VIEW, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
@@ -14,6 +15,7 @@ import {
 } from '../fleet/rows.ts';
 import { relTime } from '../fleet/sessions.ts';
 import { isTerminal, stateGlyph, whoOf, workState } from '../fleet/state.ts';
+import type { DockFace } from '../fleet/term.ts';
 import {
   autoSpan,
   barNeighbour,
@@ -52,6 +54,8 @@ export interface TimelineDock {
   setFocusIsland(t: ThemeId | null): void;
   /** The session open in the inspector ('' none). */
   setSelected(id: string): void;
+  /** TASK-746: which of the two the strip shows. */
+  setFace(face: DockFace): void;
   dispose(): void;
 }
 
@@ -70,6 +74,9 @@ export interface TimelineDockOptions {
   onNew(t: ThemeId): void;
   /** The range changed: render now. */
   onRange(): void;
+  /** TASK-746: the terminal's parts of the strip, and the switch. */
+  term: { head: HTMLElement; menu: HTMLElement; el: HTMLElement };
+  onFace(face: DockFace): void;
 }
 
 interface BarNode {
@@ -132,6 +139,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
   el.setAttribute('aria-label', C.dock);
   el.innerHTML = `
     <header class="mar-tl-head">
+      <div class="mar-tl-face" role="group" aria-label="${DOCK_TERM.switchLabel}"><button type="button" data-face="timeline" aria-pressed="true">${DOCK_TERM.timeline}</button><button type="button" data-face="terminal" aria-pressed="false">${DOCK_TERM.terminal}</button></div>
       <button class="mar-tl-fleet" type="button" title="${C.openFleet}"><b>${C.fleet}</b><span></span></button>
       <button class="mar-tl-wait" type="button" hidden></button>
       <span class="mar-tl-off" hidden>${C.offline}</span>
@@ -156,6 +164,10 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
   const grid = q<HTMLElement>('.mar-tl-grid');
   const emptyEl = q<HTMLElement>('.mar-tl-empty');
   const tip = q<HTMLElement>('.mar-tl-tip');
+  const faceEl = q<HTMLElement>('.mar-tl-face');
+  q<HTMLElement>('.mar-tl-head').append(o.term.head);
+  el.append(o.term.el, o.term.menu);
+  o.term.head.hidden = o.term.el.hidden = true;
 
   const laneNodes = THEME_IDS.map((t): LaneNode => {
     const l = document.createElement('div');
@@ -316,7 +328,8 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
   const onClick = (e: MouseEvent): void => {
     const t = (e.target as Element).closest<HTMLElement>('button');
     if (!t) return;
-    const { sid, isle, span: sp } = t.dataset;
+    const { sid, isle, span: sp, face } = t.dataset;
+    if (face) return o.onFace(face as DockFace);
     if (sid) {
       setRove(sid);
       hideTip();
@@ -383,6 +396,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
       el.style.top = px(b.t);
       el.style.width = px(b.r - b.l);
       el.style.height = px(b.b - b.t);
+      el.classList.toggle('mar-tl-tight', b.r - b.l < DOCK_TERM.tightW);
       width = b.r - b.l - 2 * DESK.layout.padX - DESK.layout.laneHead;
     },
     render(at) {
@@ -487,6 +501,16 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
       if (t === here) return;
       here = t;
       laneNodes.forEach((n, i) => n.el.classList.toggle('mar-tl-here', THEME_IDS[i] === t));
+    },
+    setFace(face) {
+      const term = face === 'terminal';
+      el.classList.toggle('mar-tl-term', term);
+      el.setAttribute('aria-label', term ? DOCK_TERM.terminal : C.dock);
+      o.term.head.hidden = o.term.el.hidden = !term;
+      if (term) hideTip();
+      else o.term.menu.hidden = true;
+      for (const b of faceEl.children as unknown as HTMLElement[])
+        b.setAttribute('aria-pressed', String(b.dataset.face === face));
     },
     setSelected(id) {
       if (id === selected) return;
