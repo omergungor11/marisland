@@ -10,6 +10,7 @@ import {
   requestWithTitle,
   tailSource,
   userRecord,
+  withAgent,
 } from './resume.ts';
 import { reduceJsonl } from './stream.ts';
 
@@ -118,4 +119,11 @@ describe('runs (TASK-634)', () => {
     const old = { ...s, endedAt: 40, turns: 4, costUsd: 1 };
     expect(openRun(old, 90)).toEqual([{ from: 10, to: 40, turns: 4, costUsd: 1 }, { from: 90 }]);
   });
+});
+
+it('withAgent (TASK-734) names the agent once and swaps the model', () => {
+  const base = ['--model', 'opus', '--settings', '{}'];
+  const out = withAgent(base, { name: 'hq-x', model: 'sonnet' });
+  expect(out).toEqual(['--model', 'sonnet', '--settings', '{}', '--agent', 'hq-x']);
+  expect(base[1]).toBe('opus');
 });

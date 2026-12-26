@@ -1,8 +1,8 @@
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { lintFleet, lintProjects } from './fleet-lint.ts';
+import { lintFleet, lintIsland, lintProjects } from './fleet-lint.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const tmp = mkdtempSync(join(tmpdir(), 'fleet-lint-'));
@@ -28,7 +28,45 @@ describe('fleet-lint', () => {
     expect(out).toMatch(/qa: memory\/bad\.md frontmatter lacks "description"/);
     expect(out).toMatch(/qa: \.claude\/agents\/other\.md must be named qa-\*\.md/);
     expect(out).toMatch(/qa: settings\.json deny lacks "Bash\(git push\*\)"/);
+    expect(out).toMatch(/qa: settings\.json lacks "disableSkillShellExecution": true/);
     expect(out).not.toMatch(/coding:/);
+  });
+
+  it('TASK-734: no island may lose the rules that keep a session off its own definitions', () => {
+    cpSync(resolve(ROOT, 'fleet/islands'), join(tmp, 'fleet/islands'), { recursive: true });
+    for (const isle of ['coding', 'hq']) {
+      const file = join(tmp, 'fleet/islands', isle, '.claude/settings.json');
+      const text = readFileSync(file, 'utf8');
+      for (const line of [
+        '      "Edit(/.claude/**)",\n',
+        '      "Edit(**/.claude/agents/**)",\n',
+        '      "Edit(**/.claude/skills/**)",\n',
+        '      "Edit(**/.claude/commands/**)",\n',
+        '  "disableSkillShellExecution": true,\n',
+      ]) {
+        expect(text).toContain(line);
+        writeFileSync(file, text.replace(line, ''));
+        expect(lintIsland(tmp, isle)).toHaveLength(1);
+      }
+      writeFileSync(file, text);
+      expect(lintIsland(tmp, isle)).toEqual([]);
+    }
+  });
+
+  it('TASK-734: definitions the studio would not write are problems', () => {
+    cpSync(resolve(ROOT, 'fleet/islands'), join(tmp, 'fleet/islands'), { recursive: true });
+    const claude = join(tmp, 'fleet/islands/design/.claude');
+    writeFileSync(
+      join(claude, 'agents/design-x.md'),
+      '---\nname: design-x\ndescription: d\nhooks: {}\n---\nx',
+    );
+    mkdirSync(join(claude, 'skills/a/scripts'), { recursive: true });
+    writeFileSync(join(claude, 'skills/a/SKILL.md'), 'x');
+    writeFileSync(join(claude, 'settings.local.json'), '{}');
+    const out = lintIsland(tmp, 'design').join('\n');
+    expect(out).toMatch(/design-x\.md: .*hooks/);
+    expect(out).toMatch(/skills\/a: /);
+    expect(out).toMatch(/settings\.local\.json does not belong/);
   });
 });
 

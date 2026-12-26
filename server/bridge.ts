@@ -4,12 +4,14 @@
  * HTTP + WebSocket on FLEET_PORT. Node only (no three, no DOM); the wall clock is fine here.
  */
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   appendFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
+  readlinkSync,
   renameSync,
   writeFileSync,
 } from 'node:fs';
@@ -30,7 +32,7 @@ import {
   type FleetSession,
 } from '../src/fleet/protocol.ts';
 import { THEME_IDS } from '../src/world/types.ts';
-import { firstOutOfBounds } from './bounds.ts';
+import { firstOutOfBounds, policyChange, policyState, type PolicyState } from './bounds.ts';
 import { NUDGE_NOTICE, NUDGE_PROMPT, settleStep, withMaxTurns } from './done-gate.ts';
 import {
   CHILD_GATES_CLOSED,
@@ -51,6 +53,7 @@ import {
   parseConfig,
   withEnvPort,
   scheduleConfig,
+  studioEnabled,
   terminalConfig,
   parseConfigText,
   parseManifestText,
@@ -66,10 +69,12 @@ import {
   requestWithTitle,
   tailSource,
   userRecord,
+  withAgent,
   onlyCurrent,
 } from './resume.ts';
 import { allowedRequest } from './origin.ts';
 import { createScheduler, offState } from './scheduler.ts';
+import { createStudio, type StudioClient } from './studio.ts';
 import { createTerminalWatcher } from './terminal.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
 import { addProject, loadProjects, removeProject, writableDir } from './projects.ts';
@@ -154,6 +159,8 @@ interface Run {
   /** Repo-relative write prefixes and the `git status` taken at start (bounds check). */
   writable: string[];
   baseline: string;
+  /** Agents, skills and settings as they were at start (TASK-734). */
+  policy: PolicyState;
   lastPublish: number;
   /** turns / cost of earlier runs of this session (each run's `result` counts only itself). */
   baseTurns: number;
@@ -285,11 +292,34 @@ function handleStdoutLine(run: Run, raw: string): void {
 
 function gitStatus(): Promise<string> {
   return new Promise((ok) =>
-    execFile('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: ROOT }, (_e, out) =>
-      ok(out ?? ''),
+    execFile(
+      'git',
+      ['-c', 'core.quotePath=false', 'status', '--porcelain', '--untracked-files=all'],
+      { cwd: ROOT },
+      (_e, out) => ok(out ?? ''),
     ),
   );
 }
+
+/** Content of a repo file as a short text that changes with it. */
+function stamp(path: string): string {
+  const file = resolve(ROOT, path);
+  try {
+    if (lstatSync(file).isSymbolicLink()) return `link ${readlinkSync(file)}`;
+    return createHash('sha256').update(readFileSync(file)).digest('hex');
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code ?? 'unreadable';
+  }
+}
+/** The agent, skill or settings file that changed while `run` was running. */
+const policyBroken = (run: Run, before: PolicyState, after: string): string | undefined =>
+  policyChange(
+    before,
+    after,
+    stamp,
+    run.session.island === 'hq' ||
+      [...runs.values()].some((r) => r.session.island === 'hq' && isLive(r.session)),
+  );
 
 /** Successful result: the bounds check decides between `done` and `error` (FLEET.md "Kontrol"). */
 async function settleOk(run: Run): Promise<void> {
@@ -308,7 +338,9 @@ async function settleOk(run: Run): Promise<void> {
   const after = await gitStatus();
   // concurrent sessions legitimately write in their own dirs: their prefixes are allowed too
   const allowed = [...runs.values()].filter((r) => isLive(r.session)).flatMap((r) => r.writable);
-  const bad = firstOutOfBounds(run.baseline, after, [...run.writable, ...allowed]);
+  const bad =
+    policyBroken(run, run.policy, after) ??
+    firstOutOfBounds(run.baseline, after, [...run.writable, ...allowed]);
   if (run.stopRequested || !isLive(run.session)) return;
   const gated = !bad && openGates(run);
   const patch: Partial<FleetSession> = bad
@@ -319,6 +351,27 @@ async function settleOk(run: Run): Promise<void> {
   patch.summary = summaryLine(run.finalText ?? '');
   publishSession(run, patch);
   if (!gated) finishRequest(run, bad ? 'error' : 'done');
+}
+
+/**
+ * Once the process is gone, however it ended: `settleOk` sees only a good result, and not what was
+ * written after it. A definition that changed is named.
+ */
+async function checkPolicy(run: Run): Promise<void> {
+  const { policy } = run;
+  const bad = policyBroken(run, policy, await gitStatus());
+  const reason = `out-of-bounds write: ${bad}`;
+  if (!bad || run.policy !== policy || run.session.reason === reason) return;
+  stderrLine(run, reason);
+  if (isLive(run.session)) return;
+  const wasDone = run.session.status === 'done';
+  publishSession(run, { reason, ...(wasDone ? { status: 'error' as const } : {}) });
+  if (wasDone) finishRequest(run, 'error');
+}
+
+/** The session's agent (TASK-734), looked up and checked again for every run. */
+function asAgent(args: string[], island: FleetIsland, agent: string): string[] {
+  return agent === 'default' ? args : withAgent(args, studio.agent(island, agent));
 }
 
 /**
@@ -345,6 +398,13 @@ async function nudgeSession(run: Run): Promise<void> {
   const sp = islandSpawn(ROOT, loadManifest(s.island));
   const project = s.project ? loadProjects(ROOT).find((p) => p.id === s.project) : undefined;
   if (project) sp.args.push('--add-dir', project.dir);
+  try {
+    sp.args = asAgent(sp.args, s.island, s.agent);
+  } catch (e) {
+    // its agent is gone or changed meanwhile: no second turn, the first report counts
+    stderrLine(run, (e as Error).message);
+    return settleOk(run);
+  }
   Object.assign(run, {
     stream: newStreamState(),
     buf: '',
@@ -558,13 +618,15 @@ async function startSession(
     throw new Error(`proje dizini yok ya da yazılamıyor: ${project.name}`);
   const sp = islandSpawn(ROOT, manifest);
   if (project) sp.args.push('--add-dir', project.dir);
+  const agent = cmd.agent ?? 'default';
   const baseline = await gitStatus();
+  sp.args = asAgent(sp.args, cmd.island, agent);
   const title = draftTitle(cmd.prompt);
   const requestId = cmd.requestId ?? randomUUID();
   const session: FleetSession = {
     id,
     island: cmd.island,
-    agent: cmd.agent ?? 'default',
+    agent,
     title,
     status: 'queued',
     startedAt: now,
@@ -576,7 +638,7 @@ async function startSession(
     ...(project ? { project: project.id } : {}),
     ...(cmd.parentId ? { parentId: cmd.parentId } : {}),
     ...(mark ? { schedule: mark.schedule } : {}),
-    model: manifest.model,
+    model: sp.args[sp.args.indexOf('--model') + 1],
   };
   const run: Run = {
     session,
@@ -592,6 +654,7 @@ async function startSession(
     finalText: '',
     writable: sp.writable,
     baseline,
+    policy: policyState(baseline, stamp),
     lastPublish: 0,
     baseTurns: 0,
     baseCost: 0,
@@ -688,6 +751,8 @@ async function sendSession(
     : undefined;
   if (knownProject) sp.args.push('--add-dir', knownProject.dir); // not restored by --resume
   const baseline = await gitStatus();
+  sp.args = asAgent(sp.args, known.island, known.agent);
+  const policy = policyState(baseline, stamp);
   const cur = index.sessions.find((x) => x.id === sessionId);
   const raced = cur ? blocked(cur) : 'send: unknown session';
   if (!cur || raced) throw new Error(raced); // raced during the await
@@ -712,6 +777,7 @@ async function sendSession(
       finalText: '',
       writable: sp.writable,
       baseline,
+      policy,
       lastPublish: 0,
       baseTurns: 0,
       baseCost: 0,
@@ -729,6 +795,7 @@ async function sendSession(
     finalText: '',
     writable: sp.writable,
     baseline,
+    policy,
     lastPublish: 0,
     baseTurns: run.session.turns,
     baseCost: run.session.costUsd ?? 0,
@@ -753,6 +820,7 @@ function endRun(run: Run, code: number | null, detail?: string): void {
   // a run without a `result` ends with its process
   const closed = closeRun(run.session.runs, Date.now());
   if (closed !== run.session.runs) publishSession(run, { runs: closed });
+  void checkPolicy(run);
   if (!isLive(run.session)) {
     // result already settled it
     if (!run.stopRequested) return;
@@ -801,6 +869,22 @@ const scheduler = schedCfg.enabled
     })
   : undefined;
 
+/* ---------------------------------------------------------------- agent and skill studio (TASK-734) */
+
+const studio = createStudio({
+  root: ROOT,
+  enabled: studioEnabled(cfg, process.env),
+  now: () => Date.now(),
+  // the process, not the status: one whose result is in can still be running
+  running: () =>
+    [...runs.values()].filter(
+      ({ proc: p }) => p?.pid !== undefined && p.exitCode === null && p.signalCode === null,
+    ).length,
+  inUse: (island, agent) =>
+    index.sessions.some((s) => s.island === island && s.agent === agent && isLive(s)),
+  publish: (state) => broadcast({ type: 'studio', studio: state }),
+});
+
 /* ---------------------------------------------------------------- commands + http */
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -812,20 +896,21 @@ function parseStart(v: unknown): Extract<FleetCommand, { type: 'start' }> | stri
   if (typeof v.island !== 'string' || !(THEME_IDS as readonly string[]).includes(v.island))
     return `start: island must be one of ${THEME_IDS.join(', ')}`;
   if (typeof v.prompt !== 'string' || !v.prompt.trim()) return 'start: prompt is required';
+  if (v.agent !== undefined && typeof v.agent !== 'string') return 'start: agent must be a name';
   if ([v.parentId, v.requestId].some((id) => typeof id === 'string' && viewOnly(id)))
     return `start: ${VIEW_ONLY}`;
   return {
     type: 'start',
     island: v.island as FleetIsland,
     prompt: v.prompt,
-    ...(typeof v.agent === 'string' && v.agent ? { agent: v.agent } : {}),
+    ...(v.agent ? { agent: v.agent as string } : {}),
     ...(typeof v.parentId === 'string' ? { parentId: v.parentId } : {}),
     ...(typeof v.requestId === 'string' ? { requestId: v.requestId } : {}),
     ...(typeof v.project === 'string' && v.project ? { project: v.project } : {}),
   };
 }
 
-function handleCommand(ws: WebSocket, raw: string): void {
+function handleCommand(ws: WebSocket, raw: string, client: StudioClient): void {
   const reply = (ev: FleetEvent): void => ws.send(JSON.stringify(ev));
   let v: unknown;
   try {
@@ -887,6 +972,13 @@ function handleCommand(ws: WebSocket, raw: string): void {
         scheduler.command(v);
       } catch (e) {
         reply({ type: 'error', message: (e as Error).message, command: 'schedule' });
+      }
+      return;
+    case 'studio':
+      try {
+        studio.command(v, client);
+      } catch (e) {
+        reply({ type: 'error', message: (e as Error).message, command: 'studio' });
       }
       return;
     default:
@@ -1015,12 +1107,19 @@ const wss = new WebSocketServer({
   path: FLEET_WS_PATH,
   verifyClient: ({ req }: { req: IncomingMessage }) => allowedRequest(req.headers),
 });
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
   clients.add(ws);
-  ws.on('close', () => clients.delete(ws));
+  const client: StudioClient = {
+    page: req.headers.origin !== undefined,
+    reply: (ev) => ws.send(JSON.stringify(ev)),
+  };
+  ws.on('close', () => {
+    clients.delete(ws);
+    studio.leave(client);
+  });
   // a message over the limit ends its own connection, not the bridge
   ws.on('error', () => clients.delete(ws));
-  ws.on('message', (d) => handleCommand(ws, d.toString()));
+  ws.on('message', (d) => handleCommand(ws, d.toString(), client));
   const snap: FleetEvent = {
     type: 'snapshot',
     bridge: {
@@ -1036,6 +1135,7 @@ wss.on('connection', (ws) => {
     gates: index.gates.map(publicGate),
     projects: loadProjects(ROOT),
     schedules: scheduler?.state() ?? offState(schedCfg),
+    studio: studio.state(),
   };
   ws.send(JSON.stringify(snap));
 });

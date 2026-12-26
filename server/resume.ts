@@ -26,6 +26,18 @@ export function claudeArgs(o: {
   ];
 }
 
+/**
+ * TASK-734: the island's args for a session that runs as an agent file. `--agent` is repeated on every
+ * run like the rest; `--model` says the same as the file, so it does not matter which of the two wins.
+ */
+export function withAgent(args: string[], agent: { name: string; model: string }): string[] {
+  const out = [...args];
+  const i = out.indexOf('--model');
+  if (i >= 0) out[i + 1] = agent.model;
+  else out.push('--model', agent.model);
+  return [...out, '--agent', agent.name];
+}
+
 /** Max lines in one `lines` answer / HTTP tail; a client that needs more asks again from `last + 1`. */
 export const TAIL_MAX = 2000;
 

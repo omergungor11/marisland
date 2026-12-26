@@ -30,3 +30,37 @@ export function firstOutOfBounds(
     if (!ok.some((a) => p.startsWith(a) || `${p}/` === a)) return p;
   return undefined;
 }
+
+/**
+ * TASK-734: what decides a session's rights and prompts lives in `.claude` directories (settings,
+ * agents, skills, commands; also those of the added directories). No session may change one, its own
+ * island's included, and an edit to a file that was already dirty counts. The one exception: HQ
+ * manages the other islands' `settings.json`.
+ */
+export type PolicyState = ReadonlyMap<string, string>;
+
+const isPolicy = (path: string): boolean => path.split('/').includes('.claude');
+const HQ_MAY = /^fleet\/islands\/(?!hq\/)[^/]+\/\.claude\/settings\.json$/;
+
+/** Dirty policy files of a `git status`, each with `stamp` of its content. */
+export const policyState = (porcelain: string, stamp: (path: string) => string): PolicyState =>
+  new Map(
+    porcelainPaths(porcelain)
+      .filter(isPolicy)
+      .map((p) => [p, stamp(p)]),
+  );
+
+/** First policy file whose content is not what it was at `before` (`hq`: an HQ session runs too). */
+export function policyChange(
+  before: PolicyState,
+  porcelain: string,
+  stamp: (path: string) => string,
+  hq: boolean,
+): string | undefined {
+  const now = policyState(porcelain, stamp);
+  for (const [p, s] of now) if (before.get(p) !== s && !(hq && HQ_MAY.test(p))) return p;
+  // no longer dirty: committed as it was, or put back / deleted
+  for (const [p, s] of before)
+    if (!now.has(p) && stamp(p) !== s && !(hq && HQ_MAY.test(p))) return p;
+  return undefined;
+}

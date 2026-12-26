@@ -17,6 +17,8 @@ import {
   type FleetRequest,
   type FleetSession,
   type ScheduleState,
+  type StudioPreview,
+  type StudioState,
 } from './protocol.ts';
 
 export interface Refusal {
@@ -46,6 +48,12 @@ export interface FleetStore {
   readonly bridge?: BridgeInfo;
   /** Scheduled tasks (TASK-733); unset: an older bridge. */
   readonly schedules?: ScheduleState;
+  /** Agents and skills of the islands (TASK-734); unset: an older bridge. */
+  readonly studio?: StudioState;
+  /** The bridge's last preview for this client, until it is written. */
+  readonly studioPreview?: StudioPreview;
+  /** Id of the last preview that was written. */
+  readonly studioDone?: string;
   linesOf(sessionId: string): readonly FleetLine[];
   /** Called after every applied event and on connection changes; returns the unsubscribe. */
   subscribe(cb: () => void): () => void;
@@ -66,6 +74,9 @@ export interface FleetState {
   ready: boolean;
   bridge?: BridgeInfo;
   schedules?: ScheduleState;
+  studio?: StudioState;
+  studioPreview?: StudioPreview;
+  studioDone?: string;
 }
 
 export const emptyFleetState = (): FleetState => ({
@@ -115,10 +126,23 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
       for (const p of ev.projects ?? []) st.projects.set(p.id, p);
       st.bridge = ev.bridge;
       st.schedules = ev.schedules;
+      st.studio = ev.studio;
+      // previews belong to the connection that asked for them
+      st.studioPreview = undefined;
       st.ready = true;
       break;
     case 'schedules':
       st.schedules = ev.schedules;
+      break;
+    case 'studio':
+      st.studio = ev.studio;
+      break;
+    case 'studio-preview':
+      st.studioPreview = ev.preview;
+      break;
+    case 'studio-done':
+      st.studioPreview = undefined;
+      st.studioDone = ev.id;
       break;
     case 'session':
       st.sessions.set(ev.session.id, ev.session);
@@ -259,6 +283,15 @@ export function createFleetClient(o: FleetClientOptions): FleetStore {
     },
     get schedules() {
       return st.schedules;
+    },
+    get studio() {
+      return st.studio;
+    },
+    get studioPreview() {
+      return st.studioPreview;
+    },
+    get studioDone() {
+      return st.studioDone;
     },
     sessions: st.sessions,
     requests: st.requests,

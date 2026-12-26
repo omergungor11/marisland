@@ -26,6 +26,7 @@ import {
   type SessionStatus,
 } from './protocol.ts';
 import { createScheduleMock, SCHEDULE_MOCK_SESSIONS } from './schedule-mock.ts';
+import { createStudioMock } from './studio-mock.ts';
 
 const TOOLS = new Set(['Read', 'Edit', 'Write', 'Bash', 'Grep', 'Glob']);
 
@@ -447,6 +448,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
   const reported = new Set<string>();
   let at = o.now;
   const schedules = createScheduleMock(o.now);
+  const studio = createStudioMock();
   emit({
     type: 'snapshot',
     bridge: {
@@ -460,6 +462,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
     gates: [...gates.values()],
     projects: mockProjects(o.now),
     schedules: schedules.state(),
+    studio: studio.state(),
   });
   const timers = new Set<ReturnType<typeof setTimeout>>();
   /** `fn` after `ms`; the mock clock moves to the scheduled time when it fires. */
@@ -719,6 +722,9 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
           else emit({ type: 'schedules', schedules: schedules.state() });
           return true;
         }
+        case 'studio':
+          studio.command(cmd, emit);
+          return true;
       }
     },
     stop() {
