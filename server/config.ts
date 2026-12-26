@@ -338,7 +338,14 @@ export function islandSpawn(root: string, m: IslandManifest, privateDir: string)
       autoMemoryDirectory: `${cwd}/memory`,
       disableSkillShellExecution: true,
       // `//` = from the filesystem root; `Read` is also tried on Grep and Glob, `Edit` covers Write
-      permissions: { deny: [`Read(/${privateDir}/**)`, `Edit(/${privateDir}/**)`] },
+      // the schedules are in `runs`: one written there would start by itself after a restart
+      permissions: {
+        deny: [
+          `Read(/${privateDir}/**)`,
+          `Edit(/${privateDir}/**)`,
+          `Edit(/${root}/fleet/runs/**)`,
+        ],
+      },
     }),
   ];
   const writable = [

@@ -110,7 +110,13 @@ describe('island manifest', () => {
     expect(JSON.parse(sp.args[sp.args.indexOf('--settings') + 1])).toEqual({
       autoMemoryDirectory: '/r/fleet/islands/coding/memory',
       disableSkillShellExecution: true,
-      permissions: { deny: ['Read(//r/fleet-private/**)', 'Edit(//r/fleet-private/**)'] },
+      permissions: {
+        deny: [
+          'Read(//r/fleet-private/**)',
+          'Edit(//r/fleet-private/**)',
+          'Edit(//r/fleet/runs/**)',
+        ],
+      },
     });
     expect(sp.args[sp.args.indexOf('--allowedTools') + 1]).toContain('Bash(git diff*)');
     expect(sp.writable).toEqual(['fleet/islands/coding/', 'src/', 'server/']);
@@ -206,5 +212,23 @@ describe('bounds check', () => {
     expect(run(qa('settings.json'), false)).toBe(qa('settings.json'));
     for (const p of [qa('agents/qa-x.md'), 'fleet/islands/hq/.claude/settings.json'])
       expect(run(p, true)).toBe(p);
+  });
+
+  it('TASK-748: a manifest or an MCP list that changes during a session is seen; HQ writes the others’', () => {
+    for (const p of ['fleet/islands/coding/island.json', 'fleet/islands/coding/.mcp.json']) {
+      let text = '1';
+      const stamp = (f: string): string => (f === p ? text : 'ENOENT');
+      const before = policyState('', stamp);
+      text = '2';
+      expect(policyChange(before, ` M ${p}\n`, stamp, false), p).toBe(p);
+      const byHq = p.endsWith('island.json') ? undefined : p;
+      expect(policyChange(before, ` M ${p}\n`, stamp, true), p).toBe(byHq);
+    }
+    const own = 'fleet/islands/hq/island.json';
+    let n = 0;
+    const stamp = (f: string): string => (f === own ? String(n) : '');
+    const before = policyState('', stamp);
+    n = 1;
+    expect(policyChange(before, '', stamp, true)).toBe(own);
   });
 });
