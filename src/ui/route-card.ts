@@ -33,6 +33,8 @@ export interface RouteCard {
   draw(m: CardModel, sending: boolean): void;
   /** A refusal of the bridge, or why a press did not count ('' clears). */
   say(text: string): void;
+  /** The conversation was scrolled by code: a card that moved has to be read again. */
+  watch(): void;
 }
 
 export function createRouteCard(o: RouteCardOptions): RouteCard {
@@ -43,6 +45,8 @@ export function createRouteCard(o: RouteCardOptions): RouteCard {
   const [kind, title, body, acts, note, held] = el.children as unknown as HTMLElement[];
   const guard = createApproveGuard();
   let drawn: CardModel | null = null;
+  /** "The card changed" outlives the redraw it causes, and only that one. */
+  let keep = false;
 
   const watch = (): void => {
     if (!drawn?.buttons.some((b) => b === 'approve' || b === 'go')) return watchCard(guard, null);
@@ -105,6 +109,7 @@ export function createRouteCard(o: RouteCardOptions): RouteCard {
     const now = o.current();
     if (!now || now.sig !== drawn.sig) {
       put(held, R.changed);
+      keep = true;
       return o.redraw();
     }
     // where the card is now, not where the last draw left it
@@ -123,7 +128,10 @@ export function createRouteCard(o: RouteCardOptions): RouteCard {
     draw(m, sending) {
       const had = el.contains(document.activeElement);
       // what was said about a press belongs to the card it was pressed on
-      if (drawn && drawn.sig !== m.sig && held.textContent !== R.changed) put(held, '');
+      if (drawn && drawn.sig !== m.sig) {
+        if (!keep) put(held, '');
+        keep = false;
+      }
       drawn = m;
       el.dataset.run = m.runState;
       el.setAttribute('aria-label', `${m.head}: ${m.title}`);
@@ -137,5 +145,6 @@ export function createRouteCard(o: RouteCardOptions): RouteCard {
       watch();
     },
     say: (text) => put(held, text),
+    watch,
   };
 }

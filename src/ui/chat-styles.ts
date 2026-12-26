@@ -107,5 +107,8 @@ li[data-s="error"] .mar-route-state{color:${bad};}
 .mar-admin-narrow .mar-chat[data-pane="talk"] .mar-chat-side,.mar-admin-narrow .mar-chat[data-pane="list"] .mar-chat-main{display:none;}
 .mar-admin-narrow .mar-chat-main{padding-left:0;}
 .mar-admin-narrow .mar-chat-back{display:inline-flex;flex:none;}
+/* six tabs on a phone: tighter, and the bar scrolls before it wraps the card */
+.mar-admin-narrow .mar-admin-tabs{overflow-x:auto;scrollbar-width:none;}
+.mar-admin-narrow .mar-admin-tabs button{padding:7px 7px;font-size:12px;}
 @media (max-height:600px){.mar-chat-keys{display:none;}.mar-chat-compose textarea{height:44px;}}
 `;

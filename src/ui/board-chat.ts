@@ -64,7 +64,7 @@ interface TurnNode {
 type Pending = { n: number; bridge?: BridgeInfo } & (
   | { kind: 'new' | 'send'; id: string; text: string; turns: number }
   | { kind: 'stop' | 'remove'; id: string }
-  | { kind: 'card'; turn: string; was: string }
+  | { kind: 'card'; chat: string; turn: string; was: string }
 );
 
 export function createChatTab(
@@ -143,8 +143,11 @@ export function createChatTab(
   let note = '';
   let confirmDel = false;
   let forceOff = false;
-  /** Last turn's state, to announce its end. */
+  /** Last turn's state, to announce its end; each card's run state, to announce a change. */
   let lastState = '';
+  const runStates = new Map<string, string>();
+  /** The conversation had no height at the last look: it was not on screen. */
+  let wasHidden = true;
   const rows = new Map<string, HTMLLIElement>();
   let rowOrder: string[] = [];
   const nodes = new Map<string, TurnNode>();
@@ -175,6 +178,19 @@ export function createChatTab(
     drafts.set(drafted, field.value);
     field.value = drafts.get(key) ?? '';
     drafted = key;
+  };
+
+  /** A message that did not arrive goes back where it was typed, unless something else is there. */
+  const giveBack = (p: Pending): void => {
+    if (p.kind !== 'send' && p.kind !== 'new') return;
+    const back = p.kind === 'new' ? NEW : p.id;
+    if (p.kind === 'new' && cur === p.id) cur = drafted = NEW;
+    if (drafted === back) field.value ||= p.text;
+    else drafts.set(back, drafts.get(back) || p.text);
+  };
+  const runMark = (chat: string, turn: string): string => {
+    const run = runOf(store.chat?.routes, chat, turn);
+    return run ? `${run.status}:${run.updatedAt}` : '';
   };
 
   // ---- commands ----------------------------------------------------------------------------------
@@ -239,21 +255,17 @@ export function createChatTab(
     const p = pending;
     if (!p) return;
     // the connection that was asked is gone: its answer will not come
-    if (p.bridge !== store.bridge) pending = null;
-    else if (refusals() > p.n) {
+    if (p.bridge !== store.bridge) {
+      pending = null;
+      if ('turns' in p && (chatOf(p.id)?.turns ?? 0) <= p.turns) giveBack(p);
+    } else if (refusals() > p.n) {
       pending = null;
       const why = store.refusals.get('chat')?.message ?? '';
       if (p.kind === 'card') return nodes.get(p.turn)?.card?.say(why);
       note = why;
-      if (p.kind === 'send' || p.kind === 'new') {
-        const back = p.kind === 'new' ? NEW : p.id;
-        if (p.kind === 'new' && cur === p.id) cur = drafted = NEW;
-        if (drafted === back) field.value ||= p.text;
-        else drafts.set(back, drafts.get(back) || p.text);
-      }
+      giveBack(p);
     } else if (p.kind === 'card') {
-      const run = store.chat?.routes?.find((x) => x.turn === p.turn);
-      if (run && run.status !== p.was) pending = null;
+      if (runMark(p.chat, p.turn) !== p.was) pending = null;
     } else {
       const c = chatOf(p.id);
       const done =
@@ -306,7 +318,7 @@ export function createChatTab(
       act === 'approve'
         ? { type: 'chat', op: 'approve', id: chat, turn, key }
         : { type: 'chat', op: act === 'go' ? 'route-go' : 'route-stop', run };
-    if (!send(cmd, { ...mark(), kind: 'card', turn, was: m.runState }))
+    if (!send(cmd, { ...mark(), kind: 'card', chat, turn, was: runMark(chat, turn) }))
       nodes.get(turn)?.card?.say(V.notSent);
     render();
   };
@@ -379,6 +391,9 @@ export function createChatTab(
       if (m) {
         if (!n.card) n.slot.append((n.card = makeCard(t.id)).el);
         n.card.draw(m, pending?.kind === 'card' && pending.turn === t.id);
+        const was = runStates.get(t.id);
+        if (was !== undefined && was !== m.status && m.status) put(live, `${m.title}: ${m.status}`);
+        runStates.set(t.id, m.status);
       }
       put(n.foot, t.costUsd === undefined ? '' : V.cost(usd(t.costUsd)));
     });
@@ -466,6 +481,7 @@ export function createChatTab(
       drawnFor = key;
       place = true;
       lastState = '';
+      runStates.clear();
       for (const n of nodes.values()) n.el.remove();
       nodes.clear();
       turnOrder = [];
@@ -492,15 +508,33 @@ export function createChatTab(
     field.readOnly = readOnly;
     const ph = V.placeholder(who(c ? c.brand : brandPick || undefined));
     if (field.placeholder !== ph) field.placeholder = ph;
+    // a reason that no longer holds goes
+    if (
+      (note === CHAT.why.busy && !running) ||
+      (note === R.sending && !pending) ||
+      (a === 'ok' && (Object.values(availText) as string[]).includes(note))
+    )
+      note = '';
     put(noteEl, note);
   };
   const scrollTo = (to: number | 'end'): void => {
     const before = scroller.scrollTop;
     scroller.scrollTop = to === 'end' ? scroller.scrollHeight : to;
-    if (Math.abs(scroller.scrollTop - before) > 1) jumps++;
+    if (Math.abs(scroller.scrollTop - before) <= 1) return;
+    jumps++;
+    for (const n of nodes.values()) n.card?.watch();
   };
 
   function render(): void {
+    const had = document.activeElement as HTMLElement | null;
+    const inside = !!had && el.contains(had);
+    draw();
+    // the focused button went away with what it was for: the title, never another button
+    if (inside && (!had.isConnected || had.closest('[hidden]'))) {
+      if (!el.contains(document.activeElement) || document.activeElement === had) focus(title);
+    }
+  }
+  function draw(): void {
     ask();
     settle();
     const a = avail();
@@ -514,6 +548,7 @@ export function createChatTab(
       pane = 'list';
       cur = '';
       drafted = NEW;
+      field.value ||= drafts.get(NEW) ?? '';
     }
     // chosen once, then pinned: a newer conversation must not take the screen from the user
     if (!cur) {
@@ -606,8 +641,13 @@ export function createChatTab(
   scroller.addEventListener('scroll', onScroll);
   // shown again, or resized (the field, a banner): a conversation left at its end stays there
   const sizes = new ResizeObserver(() => {
-    if (scroller.clientHeight > 0 && drawnFor && drawnFor !== NEW)
-      scrollTo(left.get(drawnFor) ?? 'end');
+    const hidden = scroller.clientHeight === 0;
+    // back on screen: whatever card is there has to be read again
+    if (!hidden && wasHidden) jumps++;
+    wasHidden = hidden;
+    if (hidden || !drawnFor || drawnFor === NEW) return;
+    scrollTo(left.get(drawnFor) ?? 'end');
+    for (const n of nodes.values()) n.card?.watch();
   });
   sizes.observe(scroller);
 

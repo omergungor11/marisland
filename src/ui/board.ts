@@ -166,6 +166,8 @@ export function createBoard(o: BoardContext): Board {
     jobs.open(id);
     if (tab === 'sessionlar') render();
     else setTab('sessionlar');
+    // the card's button is off screen now
+    if (!o.capture) jobs.el.querySelector<HTMLElement>('.mar-job-title')?.focus();
   }
 
   const onTabs = (e: MouseEvent): void => {
