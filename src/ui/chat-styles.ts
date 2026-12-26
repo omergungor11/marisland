@@ -18,7 +18,7 @@ export const CHAT_CSS = `
 .mar-chat-how{flex:1;display:flex;align-items:center;justify-content:center;padding:16px;text-align:center;font:700 13px/1.45 ${nun};color:${ink(0.3)};}
 .mar-chat-how p{max-width:360px;}
 .mar-chat-side{flex:0 0 200px;min-height:0;display:flex;flex-direction:column;gap:6px;padding:8px 8px 0 2px;border-right:1.5px solid #3B3A5A12;}
-.mar-chat-new{flex:none;background:${UI.ink};color:#FFFFFF;}
+.mar-chat .mar-chat-new{flex:none;background:${UI.ink};color:#FFFFFF;}
 .mar-chat .mar-chat-new:hover{background:${UI.ink};filter:brightness(1.15);}
 .mar-chat-side ul{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:4px;padding:1px 1px 10px;scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;}
 .mar-chat-side li button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;border:0;border-radius:11px;padding:7px 9px;background:#3B3A5A0A;text-align:left;cursor:pointer;color:${UI.ink};}

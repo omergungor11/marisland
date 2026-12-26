@@ -189,7 +189,7 @@ export const JOB_CSS = `
 .mar-jmeta{font:700 11px/1.3 ${nun};color:${ink(0.3)};font-variant-numeric:tabular-nums;}
 .mar-jcard-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 9px 9px 11px;font:700 11.5px/1.3 ${nun};}
 .mar-jcard-acts:empty{display:none;}
-.mar-jact{flex:none;border:0;border-radius:999px;padding:7px 14px;background:${UI.ink};color:#FFFFFF;font:800 12px/1 ${nun};cursor:pointer;white-space:nowrap;}
+.mar-jobs .mar-jact{flex:none;border:0;border-radius:999px;padding:7px 14px;background:${UI.ink};color:#FFFFFF;font:800 12px/1 ${nun};cursor:pointer;white-space:nowrap;}
 @media (hover:hover){.mar-jcard-open:hover{background:#3B3A5A0A;}.mar-jact:hover{filter:brightness(1.15);}}
 /* one job */
 .mar-job{height:100%;overflow-y:auto;overscroll-behavior:contain;padding:8px 12px 16px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;overflow-wrap:break-word;scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;}
