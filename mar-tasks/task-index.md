@@ -685,5 +685,5 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 | TASK-730 | Terminal bridge, server side; bridge answers local pages only (D-207) | devops | M | COMPLETED | TASK-720 |
 | TASK-731 | Terminal bots, Research resident bot | life | M | COMPLETED (D-212) | TASK-730 |
 | TASK-732 | Reports | engine + devops | M | COMPLETED (D-215) | TASK-730 |
-| TASK-733 | Scheduled tasks | devops + engine | M | IN_PROGRESS | TASK-722 |
-| TASK-734 | Agent and skill studio | engine + devops | L | PENDING | TASK-722 |
+| TASK-733 | Scheduled tasks | devops + engine | M | COMPLETED (D-216) | TASK-722 |
+| TASK-734 | Agent and skill studio | engine + devops | L | IN_PROGRESS | TASK-722 |

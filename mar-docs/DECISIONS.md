@@ -2,6 +2,22 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-216: Scheduled tasks fail towards "did not run" (TASK-733) — 2026-12-26
+
+**Decision.** The bridge starts a session by itself only if every condition holds: feature on (off by default, `fleet.config.json → schedule` or `FLEET_SCHEDULE`),
+nothing paused, the task's own switch on, at most 5 minutes late, not started that day, its last run ended, project there, daily cap free (3 for the whole fleet).
+Everything else is a logged skip; nothing is queued or caught up. The start is on disk (fsync) before the session exists, so a crash cannot lead to a second one.
+A file that is damaged, lost or not writable stops the scheduler until the bridge is restarted.
+
+The cap is counted from the persisted log in the bridge; the browser only displays it. The decision is pure (`server/schedule.ts`), files and timer are in
+`server/scheduler.ts`. Prompts and log live in the runs directory (git-ignored): this repository is public. Every save switches a task off again, because what the
+user agreed to has changed. Three failed runs in a row switch it off too.
+
+**Place.** Session'lar → "Zamanlanmış", not a sixth tab: five just fit at 390 px.
+
+**Open.** Two bridges on one runs directory are not locked against each other. Real sleep and wake, focus and keyboard are not tried on a device (TASK-724).
+The cap counts sessions, not `claude` processes (title job, done gate). A local program without an `Origin` header can send commands, as before.
+
 ## D-215: Reports come from recorded data; no prose by a model (TASK-732) — 2026-12-25
 
 **Decision.** Raporlar opens on "Özet": a day (local calendar day) or a week (rolling 7 × 24 h) of the fleet or one island. `src/fleet/report.ts` is pure and
