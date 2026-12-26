@@ -2,6 +2,20 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-224: What a chat agent may read, and where chats live (TASK-739) — 2026-12-26
+
+**Decision.** A chat turn is a `claude -p` run with only Read, Glob and Grep, off unless `FLEET_CHAT=1`. A brand agent gets its own directory and its projects; the
+general one gets the cards of all brands and their directories. The first guard is what is not passed at all; deny rules are the second. A project directory that
+contains the private home, `~/.claude` or another brand's project is left out and named in the panel, because a deny inside a working directory is only best effort:
+the Marisland repo can therefore not be read by its brand's agent. Files that usually hold secrets (`.env`, keys) are denied by name.
+
+**Storage.** `fleet-private/chats/<id>.json`, outside `brands/`, so no agent can read a conversation. No raw stream is kept and nothing lands in `fleet/runs/`. Deleting a
+chat leaves Claude's own transcript in `~/.claude` until it expires.
+
+**Limits, first values.** Sonnet, $0.50, 25 steps and 5 minutes per message, 2 answers at once. An answer that is not in the agreed form is shown as plain text, never as
+a route. **Open:** no real run yet, so how the CLI treats an empty `--setting-sources` and a structured answer beside `--tools` is unproven; links inside a project
+directory are covered by the CLI's checks only.
+
 ## D-223: What is private lives in `fleet-private/`, and islands are kept out of it (TASK-737) — 2026-12-26
 
 **Decision.** Registered projects and brands (later chats and brand knowledge) are files in `fleet-private/`, ignored by git. Only the bridge writes there, by

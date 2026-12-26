@@ -611,7 +611,7 @@ function runTitleJob(run: Run): Promise<void> {
       }
       done();
     };
-    p.stdout.on('data', (d: Buffer) => (out += d.toString()));
+    p.stdout.setEncoding('utf8').on('data', (d: string) => (out += d));
     p.on('error', (e) => fail(e.message));
     p.on('close', (code) => {
       const title = parseTitle(out);
@@ -721,10 +721,11 @@ function attachProc(run: Run, argv: string[], cwd: string): void {
   run.proc = proc;
 
   const guard = <T extends unknown[]>(fn: (...a: T) => void) => onlyCurrent(run, proc, fn);
-  proc.stdout.on(
+  // decoded as streams: a Turkish letter can lie across two chunks
+  proc.stdout.setEncoding('utf8').on(
     'data',
-    guard((d: Buffer) => {
-      run.buf += d.toString();
+    guard((d: string) => {
+      run.buf += d;
       let nl: number;
       while ((nl = run.buf.indexOf('\n')) >= 0) {
         const raw = run.buf.slice(0, nl);
@@ -733,10 +734,10 @@ function attachProc(run: Run, argv: string[], cwd: string): void {
       }
     }),
   );
-  proc.stderr.on(
+  proc.stderr.setEncoding('utf8').on(
     'data',
-    guard((d: Buffer) => {
-      for (const text of d.toString().split('\n')) {
+    guard((d: string) => {
+      for (const text of d.split('\n')) {
         if (!text.trim()) continue;
         const at = Date.now();
         appendRaw(run, JSON.stringify({ type: 'bridge_stderr', at, text }));
@@ -1070,8 +1071,8 @@ function json(res: ServerResponse, status: number, body: unknown): void {
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((ok, fail) => {
     let s = '';
-    req.on('data', (d: Buffer) => {
-      s += d.toString();
+    req.setEncoding('utf8').on('data', (d: string) => {
+      s += d;
       if (s.length > MAX_BODY) {
         fail(new Error('body too large'));
         req.destroy();

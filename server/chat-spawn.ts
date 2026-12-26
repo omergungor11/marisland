@@ -53,6 +53,9 @@ export interface ChatSpawn {
   closed: ChatClosed[];
 }
 
+/** Files of a project that hold secrets. A project may well have them; the chat never needs them. */
+export const SECRET_FILES = ['.env', '.env.*', '*.pem', '*.key', '*.p12', 'id_rsa*', 'id_ed25519*'];
+
 const overlap = (a: string, b: string): boolean => within(a, b) || within(b, a);
 
 /** Throws with the message the panel shows when the brand is not there or its directory is not safe. */
@@ -159,7 +162,10 @@ export function chatSpawn(o: ChatSpawnInput): ChatSpawn {
       permissions: {
         blockReadsOutsideWorkingDirectories: true,
         // `//` = from the filesystem root; a rule also applies to what a link resolves to
-        deny: deny.flatMap((p) => [`Read(/${p})`, `Read(/${p}/**)`]),
+        deny: [
+          ...deny.flatMap((p) => [`Read(/${p})`, `Read(/${p}/**)`]),
+          ...open.flatMap((d) => SECRET_FILES.map((f) => `Read(/${d.dir}/**/${f})`)),
+        ],
       },
     }),
     ...open.flatMap((d) => ['--add-dir', d.dir]),
