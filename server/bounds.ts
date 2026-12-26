@@ -1,4 +1,5 @@
 /** Post-run bounds check (FLEET.md "Kontrol (HQ)" 2). Pure: `git status --porcelain` text in, verdict out. */
+import { THEME_IDS } from '../src/world/types.ts';
 
 /** Paths from `git status --porcelain` (v1). Renames yield both sides; quoted paths are unquoted. */
 export function porcelainPaths(out: string): string[] {
@@ -42,12 +43,16 @@ export type PolicyState = ReadonlyMap<string, string>;
 const isPolicy = (path: string): boolean => path.split('/').includes('.claude');
 const HQ_MAY = /^fleet\/islands\/(?!hq\/)[^/]+\/\.claude\/settings\.json$/;
 
-/** Dirty policy files of a `git status`, each with `stamp` of its content. */
+/** Usually ignored by the user's global git config, so `git status` is silent about them. */
+const IGNORED_POLICY = THEME_IDS.map((t) => `fleet/islands/${t}/.claude/settings.local.json`);
+
+/**
+ * Dirty policy files of a `git status` plus the ones git does not report, each with `stamp` of its
+ * content (a missing file has one too).
+ */
 export const policyState = (porcelain: string, stamp: (path: string) => string): PolicyState =>
   new Map(
-    porcelainPaths(porcelain)
-      .filter(isPolicy)
-      .map((p) => [p, stamp(p)]),
+    [...porcelainPaths(porcelain).filter(isPolicy), ...IGNORED_POLICY].map((p) => [p, stamp(p)]),
   );
 
 /** First policy file whose content is not what it was at `before` (`hq`: an HQ session runs too). */

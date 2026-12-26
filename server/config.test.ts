@@ -152,7 +152,6 @@ describe('bounds check', () => {
     expect(at('')).toBeUndefined(); // committed meanwhile
     for (const p of [
       'fleet/islands/coding/.claude/settings.json',
-      'fleet/islands/coding/.claude/settings.local.json',
       'src/.claude/skills/x/SKILL.md',
       'fleet/.claude/agents/x.md',
     ])
@@ -164,10 +163,27 @@ describe('bounds check', () => {
     expect(policyChange(before, '', stamp, false)).toBe(own);
   });
 
+  it('TASK-734: a settings.local.json that git ignores is seen, new or changed', () => {
+    const local = 'fleet/islands/coding/.claude/settings.local.json';
+    let text = 'ENOENT';
+    const stamp = (p: string): string => (p === local ? text : 'ENOENT');
+    const before = policyState('', stamp);
+    expect(policyChange(before, '', stamp, false)).toBeUndefined();
+    text = 'planted';
+    expect(policyChange(before, '', stamp, false)).toBe(local);
+    expect(policyChange(before, '', stamp, true)).toBe(local);
+    expect(policyChange(policyState('', stamp), '', stamp, false)).toBeUndefined();
+  });
+
   it('TASK-734: only HQ, and only another island’s settings.json', () => {
     const qa = (f: string): string => `fleet/islands/qa/.claude/${f}`;
     const run = (p: string, hq: boolean): string | undefined =>
-      policyChange(new Map(), ` M ${p}\n`, () => 'x', hq);
+      policyChange(
+        policyState('', () => 'x'),
+        ` M ${p}\n`,
+        () => 'x',
+        hq,
+      );
     expect(run(qa('settings.json'), true)).toBeUndefined();
     expect(run(qa('settings.json'), false)).toBe(qa('settings.json'));
     for (const p of [qa('agents/qa-x.md'), 'fleet/islands/hq/.claude/settings.json'])
