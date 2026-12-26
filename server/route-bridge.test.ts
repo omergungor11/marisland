@@ -516,6 +516,8 @@ describe('a route over the bridge (TASK-741)', () => {
     await until(() => run().status === 'done');
     const history = join(repo, 'fleet-private/brands/ornek-kahve/history.json');
     const jobs = (): unknown[] => (JSON.parse(readFileSync(history, 'utf8')) as { jobs: [] }).jobs;
+    // the page hears that the route is done just before the history is written
+    await until(() => jobs().some((j) => (j as { run: string }).run === run().id));
     expect(jobs()).toContainEqual(
       expect.objectContaining({ run: run().id, status: 'done', summary: 'Kış için üç fikir' }),
     );
