@@ -40,6 +40,7 @@ const note = (file: string, at: number, title = 'Not', text = ''): ResearchNote 
 const ctx = (more: Partial<RouteContext> = {}): RouteContext => ({
   islands: THEME_IDS.filter((t) => t !== 'hq').map((theme) => ({ theme, name: theme, role: 'x' })),
   brands: ['ornek-kahve', 'deneme-berber'],
+  projects: () => [],
   known: () => false,
   notes: [],
   said: [],
@@ -77,6 +78,35 @@ describe('which islands (TASK-740)', () => {
     expect(ok({ title: 'İş', steps: [step('coding')], skip: { why: 'small' } }, c).steps).toEqual([
       step('coding'),
     ]);
+  });
+});
+
+describe('which project (TASK-740)', () => {
+  const c = ctx({
+    projects: (b) =>
+      b === 'ornek-kahve' ? ['kahve-sitesi'] : b === undefined ? ['ada'] : ['randevu', 'dukkan'],
+  });
+  const at = (more: object): object => ({ title: 'İş', steps: [step()], ...more });
+  it('takes the only one of a brand, never guesses between several, never crosses brands', () => {
+    expect(ok(at({ brand: 'ornek-kahve' }), c).project).toBe('kahve-sitesi');
+    expect(ok(at({ brand: 'deneme-berber' }), c).project).toBeUndefined();
+    expect(ok(at({ brand: 'deneme-berber', project: 'dukkan' }), c).project).toBe('dukkan');
+    expect(ok(at({}), c).project).toBeUndefined();
+    expect(ok(at({ project: 'ada' }), c).project).toBe('ada');
+    for (const [brand, project] of [
+      ['ornek-kahve', 'dukkan'],
+      ['ornek-kahve', 'ada'],
+      ['ornek-kahve', ''],
+      [undefined, 'kahve-sitesi'],
+    ])
+      expect(why(at({ ...(brand ? { brand } : {}), project }), c)).toBe(ROUTE_WHY.project);
+    expect(why(at({ project: ['ada'] }), c)).toBe(ROUTE_WHY.shape);
+  });
+  it('is part of what the key covers', () => {
+    const [a, b] = ['randevu', 'dukkan'].map((project) =>
+      ok(at({ brand: 'deneme-berber', project }), c),
+    );
+    expect(a.key).not.toBe(b.key);
   });
 });
 
@@ -368,6 +398,7 @@ describe('estimate and key (TASK-740)', () => {
       { steps: [one, one] },
       { research: { state: 'added' } },
       { estimate: { ...route.estimate, costUsd: 2 } },
+      { capUsd: 99 },
       { maxTurns: 99 } as never,
     ];
     const keys = other.map((o) => routeKey({ ...route, ...o }));
@@ -378,7 +409,7 @@ describe('estimate and key (TASK-740)', () => {
   });
 
   it('the agent is told the numbers the check uses', () => {
-    const text = CHAT_PROMPT.route({ islands: ctx().islands, limits: L, notes: [] });
+    const text = CHAT_PROMPT.route({ islands: ctx().islands, limits: L, notes: [], projects: [] });
     for (const n of [L.routeSteps, L.routeTitle, L.task, L.gives, L.smallSteps, L.noteDays])
       expect(text).toMatch(new RegExp(`en çok ${n} |${n} günden`));
     for (const k of Object.keys(CHAT.skip)) expect(text).toContain(`- ${k}: `);

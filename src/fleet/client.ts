@@ -118,7 +118,11 @@ function applyChat(st: FleetState, ev: ChatEvent): void {
     st.chat.chats.sort((a, b) => b.updatedAt - a.updatedAt);
   };
   if (ev.type === 'chats') st.chat = ev.chat;
-  else if (ev.type === 'chat-turns') st.chatTurns.set(ev.id, ev.turns);
+  else if (ev.type === 'route') {
+    if (!st.chat) return;
+    const rest = (st.chat.routes ?? []).filter((r) => r.id !== ev.run.id);
+    st.chat = { ...st.chat, routes: [ev.run, ...rest].sort((a, b) => b.at - a.at) };
+  } else if (ev.type === 'chat-turns') st.chatTurns.set(ev.id, ev.turns);
   else if (ev.type === 'chat-gone') {
     put(ev.id);
     st.chatTurns.delete(ev.id);
@@ -196,6 +200,7 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
     case 'chat':
     case 'chat-turns':
     case 'chat-gone':
+    case 'route':
       applyChat(st, ev);
       break;
     case 'session':

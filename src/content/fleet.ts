@@ -844,7 +844,7 @@ export const FLEET_MOCK_PROJECTS = {
   /** TASK-737, invented. */
   brands: [
     { id: 'ornek-kahve', name: 'Örnek Kahve', projects: ['kahve-sitesi'], createdAgoD: 9 },
-    { id: 'deneme-berber', name: 'Deneme Berber', projects: [], createdAgoD: 2 },
+    { id: 'deneme-berber', name: 'Deneme Berber', projects: ['berber-randevu'], createdAgoD: 2 },
   ],
   sessions: {
     'mock-coding-0': 'marisland',

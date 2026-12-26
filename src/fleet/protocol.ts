@@ -491,17 +491,21 @@ export interface RouteEstimate {
 
 /**
  * A route the user can approve: what the bridge made of the agent's proposal (`server/route-rules.ts`,
- * TASK-740). The proposal itself never gets here. Nothing runs a route yet.
+ * TASK-740). The proposal itself never gets here.
  */
 export interface ChatRoute {
   title: string;
   /** The brand it is for: the conversation's, or the one the general agent named. */
   brand?: FleetBrand['id'];
+  /** The project every step works in; unset: none, the islands stay in their own directories. */
+  project?: FleetProject['id'];
   /** 1 to `CHAT.limits.routeSteps`, never the same island twice in a row. */
   steps: RouteStep[];
   research: RouteResearch;
   /** As of the answer. */
   estimate: RouteEstimate;
+  /** What the whole route may cost at most; it stops there, wherever it is. */
+  capUsd: number;
   /** Hash of everything above: an approval names it, and holds for exactly this content. */
   key: string;
 }
@@ -563,11 +567,41 @@ export interface FleetChat {
   closed?: ChatClosed[];
 }
 
+/**
+ * `paused`: something came up that the approval does not cover, the user decides whether it goes on.
+ * `interrupted`: the bridge went down meanwhile. Neither goes on by itself.
+ */
+export type RouteRunStatus = 'running' | 'paused' | 'interrupted' | 'done' | 'stopped' | 'error';
+
+/** An approved route and how far it is (TASK-741). Its sessions are one job in İşler. */
+export interface RouteRun {
+  /** Also the `requestId` of its sessions. */
+  id: string;
+  chat: FleetChat['id'];
+  turn: ChatTurn['id'];
+  /** Exactly as approved. */
+  route: ChatRoute;
+  status: RouteRunStatus;
+  /** One per step of the route, in order. */
+  steps: {
+    state: 'planned' | 'running' | 'done' | 'error' | 'stopped';
+    sessionId?: FleetSession['id'];
+  }[];
+  at: number;
+  updatedAt: number;
+  endedAt?: number;
+  costUsd: number;
+  /** `paused`, `stopped`, `error`: why, in words. */
+  why?: string;
+}
+
 export interface ChatState {
   /** `FLEET_CHAT=1`; off: `chats` is empty and every command is refused. */
   enabled: boolean;
   /** Newest first. Empty for a connection that is not a page. */
   chats: FleetChat[];
+  /** Approved routes, newest first (TASK-741); unset: none, or not a page. */
+  routes?: RouteRun[];
 }
 
 /** Only from a page. `new` and `send` spend quota; one turn at a time per conversation. */
@@ -580,6 +614,11 @@ export type ChatCommand = { type: 'chat' } & (
   | { op: 'stop'; id: string }
   /** Refused while a turn runs. */
   | { op: 'remove'; id: string }
+  /** The one approval of the route in that turn: starts it, once, and only with the key on its card. */
+  | { op: 'approve'; id: string; turn: string; key: string }
+  /** `run`: a `RouteRun.id`. `route-go` continues a paused or interrupted one. */
+  | { op: 'route-stop'; run: string }
+  | { op: 'route-go'; run: string }
 );
 
 /** To pages only. `chats`, `chat-turns`: answers to one connection. */
@@ -588,7 +627,9 @@ export type ChatEvent =
   | { type: 'chat-turns'; id: string; turns: ChatTurn[] }
   /** The conversation is new or changed; `turn`: the turn that did. */
   | { type: 'chat'; chat: FleetChat; turn?: ChatTurn }
-  | { type: 'chat-gone'; id: string };
+  | { type: 'chat-gone'; id: string }
+  /** An approved route is new or changed. */
+  | { type: 'route'; run: RouteRun };
 
 export type FleetEvent =
   | {

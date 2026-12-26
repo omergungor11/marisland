@@ -61,6 +61,7 @@ const samples = (now: number): Conversation[] => [
         route: {
           title: 'Örnek Kahve kış kampanyası',
           brand: 'ornek-kahve',
+          project: 'kahve-sitesi',
           steps: [
             {
               island: 'research',
@@ -80,6 +81,7 @@ const samples = (now: number): Conversation[] => [
           ],
           research: { state: 'added' },
           estimate: { samples: 4, ms: 27 * MIN, costUsd: 1.85 },
+          capUsd: 6,
           key: mockKey(1),
         },
         costUsd: 0.09,
@@ -175,6 +177,7 @@ const samples = (now: number): Conversation[] => [
         route: {
           title: 'Örnek Kahve sadakat kartı',
           brand: 'ornek-kahve',
+          project: 'kahve-sitesi',
           steps: [
             {
               island: 'coding',
@@ -198,6 +201,7 @@ const samples = (now: number): Conversation[] => [
           },
           // fewer sessions than an estimate needs
           estimate: { samples: 2 },
+          capUsd: 4,
           key: mockKey(2),
         },
         costUsd: 0.08,
@@ -308,6 +312,9 @@ export function createChatMock(now: number, frozen: boolean): ChatMock {
           });
           return ask(c.id, c.prompt);
         }
+        // TASK-743 gives them an answer
+        if (c.op === 'approve' || c.op === 'route-stop' || c.op === 'route-go')
+          throw new Error(W.input);
         const x = chats.get(c.id);
         if (!x) throw new Error(W.unknown);
         if (c.op === 'open') return emit({ type: 'chat-turns', id: c.id, turns: x.turns });

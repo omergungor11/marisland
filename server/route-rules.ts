@@ -146,6 +146,8 @@ export interface RouteContext {
   /** The conversation's brand; unset: the general agent, which may name one of `brands`. */
   brand?: string;
   brands: readonly string[];
+  /** Registered projects of a brand; without one: those that belong to no brand. */
+  projects(brand?: string): readonly string[];
   /** The brand's knowledge file (`BRAND.md`) says something in at least one section. */
   known(brand: string): boolean;
   /** Only those this conversation may hear of. */
@@ -164,7 +166,8 @@ export function checkProposal(v: unknown, c: RouteContext): RouteResult {
   const L = c.limits;
   const W = ROUTE_WHY;
   const no = (why: string): RouteResult => ({ why });
-  if (!isObj(v, ['title', 'brand', 'steps', 'skip']) || !Array.isArray(v.steps)) return no(W.shape);
+  if (!isObj(v, ['title', 'brand', 'project', 'steps', 'skip']) || !Array.isArray(v.steps))
+    return no(W.shape);
   if (typeof v.title !== 'string') return no(W.shape);
   const title = v.title.trim();
   if (!title || title.length > L.routeTitle || title.includes('\n'))
@@ -200,6 +203,11 @@ export function checkProposal(v: unknown, c: RouteContext): RouteResult {
   const brand = c.brand ?? v.brand;
   if (brand !== undefined && (!c.brands.includes(brand) || (v.brand ?? brand) !== brand))
     return no(W.brand);
+  if (v.project !== undefined && typeof v.project !== 'string') return no(W.shape);
+  const usable = c.projects(brand);
+  // the only one of a brand is meant without being named; with several the card says that none is
+  const project = v.project ?? (brand !== undefined && usable.length === 1 ? usable[0] : undefined);
+  if (project !== undefined && !usable.includes(project)) return no(W.project);
 
   const research = researchOf(v.skip, steps, brand, c);
   if (!research) return no(W.shape);
@@ -216,9 +224,11 @@ export function checkProposal(v: unknown, c: RouteContext): RouteResult {
   const route = {
     title,
     ...(brand !== undefined ? { brand } : {}),
+    ...(project !== undefined ? { project } : {}),
     steps,
     research,
     estimate: routeEstimate(steps, c.sessions, c.now, L.samples),
+    capUsd: steps.length * L.stepUsd,
   };
   return { route: { ...route, key: routeKey(route) } };
 }

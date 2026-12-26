@@ -311,10 +311,11 @@ beforeAll(() => {
     claude: fake.path,
     claudeDir: join(tmp, '.claude'),
     brands: () => [
-      { id: K, name: 'Örnek Kahve', projects: [], createdAt: 1 },
+      { id: K, name: 'Örnek Kahve', projects: ['site'], createdAt: 1 },
       { id: B, name: 'Deneme Berber', projects: [], createdAt: 1 },
     ],
-    projects: () => [],
+    projects: () =>
+      ['site', 'arac'].map((id) => ({ id, name: id, dir: join(tmp, id), createdAt: 1 })),
     cards: () => '',
     islands: () => islands,
     notes: () => researchNotes(root),
@@ -357,7 +358,9 @@ describe('thirty requests (TASK-740)', () => {
     expect(route.steps.map((s) => s.island)).toEqual(want.steps);
     expect(route.research).toEqual(want.research);
     expect(route.brand).toBe(want.brand);
+    expect(route.project).toBe(want.brand === K ? 'site' : undefined);
     expect(isRoute(route)).toBe(true);
+    expect(route.capUsd).toBe(route.steps.length * L.stepUsd);
     // three sessions of 1, 2 and 6 minutes and dollars for these two islands, none for the others
     const n = want.steps.length;
     expect(route.estimate).toEqual(
@@ -396,6 +399,9 @@ describe('thirty requests (TASK-740)', () => {
     }
     expect(kahve).not.toMatch(/berber/i);
     expect(general).toContain(OTHER);
-    expect(general).toContain(`${B} (Deneme Berber)`);
+    expect(kahve).toContain('Projeler: site\n');
+    expect(general).toContain('Markasız projeler: arac\n');
+    expect(general).toContain(`${K} (Örnek Kahve; projeleri: site)`);
+    expect(general).toContain(`${B} (Deneme Berber; projeleri: yok)`);
   });
 });

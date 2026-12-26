@@ -30,6 +30,7 @@ export const ANSWER_SCHEMA = {
       properties: {
         title: str,
         brand: str,
+        project: str,
         steps: {
           type: 'array',
           items: {

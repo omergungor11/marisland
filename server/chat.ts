@@ -227,12 +227,22 @@ export function createChat(o: ChatOptions): Chat {
           .filter((n) => isYoung(n.at, o.now(), L.noteDays))
           .slice(0, L.notes)
           .map((n) => ({ ...n, day: new Date(n.at).toISOString().slice(0, 10) })),
-        ...(brand ? {} : { brands: o.brands() }),
+        projects: projectsOf(brand?.id),
+        ...(brand ? {} : { brands: o.brands().map((b) => ({ ...b, projects: projectsOf(b.id) })) }),
       }),
     ]
       .filter(Boolean)
       .join('\n\n');
   }
+  /** Registered projects of a brand, or the ones without a brand. */
+  const projectsOf = (brand?: string): string[] => {
+    const all = o.brands();
+    const has = (id: string): boolean =>
+      brand === undefined
+        ? !all.some((b) => b.projects.includes(id))
+        : all.some((b) => b.id === brand && b.projects.includes(id));
+    return o.projects().flatMap((p) => (has(p.id) ? [p.id] : []));
+  };
   const notesOf = (c: Stored): ResearchNote[] => notesFor(o.notes(), o.brands(), c.brand);
   /** TASK-740: what the turn gets for a proposal, a route or the reason why there is none. */
   function routeOf(c: Stored, proposal: unknown): Pick<ChatTurn, 'route' | 'routeRefused'> {
@@ -248,6 +258,7 @@ export function createChat(o: ChatOptions): Chat {
     islands: o.islands(),
     brand: c.brand,
     brands: o.brands().map((b) => b.id),
+    projects: projectsOf,
     known: (brand) =>
       Object.values(readBrandFile(o.home, brand).sections ?? {}).some((s) => s.trim() !== ''),
     notes: notesOf(c),
