@@ -6,15 +6,11 @@ import type { WorldTextures } from '../world-textures.ts';
 import type { Quality } from '../../core/params.ts';
 import { TERRAIN_LOD } from '../../content/terrain.ts';
 import { SHARED } from '../uniforms.ts';
-import {
-  addTerrainSurface,
-  buildChunkGeometry,
-  geometryBytes,
-  mergeChunkGeometries,
-} from './terrain-mesh.ts';
+import { addTerrainSurface, buildChunkGeometry, mergeChunkGeometries } from './terrain-mesh.ts';
 import { createTerrainMaterial } from './terrain-material.ts';
 import { setBlobGround } from '../props/contact-blobs.ts';
 import { makeDepthMaterial } from '../materials/factory.ts';
+import { freeAfterUpload, geometryBytes } from '../free-after-upload.ts';
 
 /**
  * Terrain (ARCHITECTURE §3; M14b D-030, TASK-371). Per 64 u chunk, smooth indexed meshes at the
@@ -213,7 +209,8 @@ export function buildTerrain(
   };
   const refreshMerge = (g: IslandMerge): void => {
     const parts = g.chunks.filter((c) => c.active).map((c) => c.levels[L.mergeLevel]!.geometry);
-    setGeometry(g.mesh, parts.length ? mergeChunkGeometries(parts) : new THREE.BufferGeometry());
+    const merged = parts.length ? freeAfterUpload(mergeChunkGeometries(parts)) : null;
+    setGeometry(g.mesh, merged ?? new THREE.BufferGeometry());
     g.tris = g.chunks.reduce((t, c) => t + (c.active ? c.tris[L.mergeLevel] : 0), 0);
   };
 
@@ -233,6 +230,8 @@ export function buildTerrain(
 
   const buildLevel = (c: TerrainChunk, level: number): void => {
     const { geometry, stats } = buildChunkGeometry(world, c.cx, c.cz, level, c.skirtEdges);
+    // an edit rebuilds a level from the world data; only the merge reads one, the level it joins
+    if (level !== L.mergeLevel) freeAfterUpload(geometry);
     const m = c.levels[level];
     if (m) setGeometry(m, geometry);
     else c.levels[level] = newMesh(geometry, `terrain-${c.cx}-${c.cz}-l${level}`);

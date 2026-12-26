@@ -10,6 +10,7 @@ import { buildAirshipGeometry, buildFleetGeometry } from '../geo/sky-craft.ts';
 import type { CultureState } from './culture-clock.ts';
 import { createKiteTrain } from './kite-train.ts';
 import { makeLitMaterial } from './materials/factory.ts';
+import { freeAfterUpload } from './free-after-upload.ts';
 
 /**
  * Sky craft (TASK-335, D-038; culture pass TASK-441): the Hype Fleet of hot-air balloons and the
@@ -314,6 +315,8 @@ export function createSkyCraft(
     norA.setUsage(THREE.DynamicDrawUsage);
     const basePos = Float32Array.from(posA.array);
     const baseNor = Float32Array.from(norA.array);
+    const fixed = Object.keys(geo.attributes).filter((n) => n !== 'position' && n !== 'normal');
+    freeAfterUpload(geo, fixed);
     const mesh = new THREE.InstancedMesh(geo, mat, 1);
     mesh.name = 'sky-balloon';
     mesh.castShadow = false;
@@ -390,7 +393,7 @@ export function createSkyCraft(
   // ---- Orchestrator: instanced as before
   let shipUpdate: ((t: number) => void) | null = null;
   if (airships.length) {
-    const geo = scope.add(buildAirshipGeometry());
+    const geo = scope.add(freeAfterUpload(buildAirshipGeometry()));
     const mesh = new THREE.InstancedMesh(geo, mat, airships.length);
     mesh.name = 'sky-airship';
     mesh.castShadow = false;

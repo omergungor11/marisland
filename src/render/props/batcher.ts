@@ -38,6 +38,7 @@ import {
 import { ALWAYS_APPEAR, APPEAR_OUT_SECONDS, HIDDEN_APPEAR, encodeAppearOut } from './appear.ts';
 import { createFarMerge, type FarMerge } from './far-merge.ts';
 import { bakeCreases } from './creases.ts';
+import { freeAfterUpload, hasCpuCopy, releaseArray } from '../free-after-upload.ts';
 import { NEAR_MERGE } from '../../content/budgets.ts';
 import {
   armTier,
@@ -299,15 +300,28 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
   const root = new THREE.Group();
   root.name = 'props';
   const geoCache = new Map<string, THREE.BufferGeometry>();
+  const nearMaxVerts = d.nearMergeMaxVerts ?? NEAR_MERGE.maxVerts;
+  /**
+   * TASK-709: may a geometry's CPU copy go once it is on the GPU? Its readers are the merges: the far one
+   * takes every LOD1, the near one LOD0 groups of at most `nearMaxVerts` vertices that are no trees
+   * (`nearCandidate`; one instance alone must fit). Tree colours (`treeStats`) are cached and built
+   * again if need be. A world geometry (`geometryOverride`) may serve both LODs.
+   */
+  const gpuOnly = (def: PropDef, lod: Lod, g: THREE.BufferGeometry): boolean =>
+    lod === 0 &&
+    def.id !== 'treeBlob' && // recoloured per class, also after edits
+    ((def.flags & PropFlag.clusterable) !== 0 || vertexCount(g) > nearMaxVerts);
   const geometryFor = (def: PropDef, variant: number, lod: Lod): THREE.BufferGeometry => {
     const key = `${def.geo}:${variant}:${lod}`;
     let g = geoCache.get(key);
     if (!g) {
-      g = d.geometryOverride?.(def.id, lod, variant) ?? buildProp(def.geo, d.seed, variant, lod);
+      const own = d.geometryOverride?.(def.id, lod, variant);
+      g = own ?? buildProp(def.geo, d.seed, variant, lod);
       // bevel edge light (TASK-594): near geometry only, never ground cover (LOD1 is drawn beyond
       // the edge-light ramp, the far merge keeps its compact emissive)
       if (d.creases && lod === 0 && (def.flags & PropFlag.groundCover) === 0) g = bakeCreases(g);
       g = compactAttributes(g, d.compactColor ?? false);
+      if (!own && gpuOnly(def, lod, g)) freeAfterUpload(g);
       d.scope.add(g);
       geoCache.set(key, g);
     }
@@ -374,7 +388,13 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
   const treeStats = (def: PropDef, variant: number): CanopyStats => {
     const key = `${def.geo}:${variant}`;
     let st = statsCache.get(key);
-    if (!st) statsCache.set(key, (st = geoStats(geometryFor(def, variant, 0))));
+    if (!st) {
+      let g = geometryFor(def, variant, 0);
+      // drawn before an edit asked for its colour: build it once more
+      if (!hasCpuCopy(g.getAttribute('position')))
+        g = compactAttributes(buildProp(def.geo, d.seed, variant, 0), d.compactColor ?? false);
+      statsCache.set(key, (st = geoStats(g)));
+    }
     return st;
   };
   const createBlobColors = (blobDef: PropDef) => {
@@ -721,12 +741,16 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
   const gcRadius = d.groundCoverRadius ?? 60;
   /** Camera of the last `update(cam)`; null before the first one. */
   let lastCam: THREE.Vector3 | null = null;
-  /** The dither band of a group's material (null: no distance fade). */
-  const bandOf = (g: Group): [number, number] | null => {
+  const _band: [number, number] = [0, 0];
+  /** The dither band of a group's material (null: no distance fade); valid until the next call. */
+  const bandOf = (g: Group): readonly [number, number] | null => {
     const f = (
       g.mesh.material as { fade?: { uFadeNear: { value: number }; uFadeFar: { value: number } } }
     ).fade;
-    return f ? [f.uFadeNear.value, f.uFadeFar.value] : null;
+    if (!f) return null;
+    _band[0] = f.uFadeNear.value;
+    _band[1] = f.uFadeFar.value;
+    return _band;
   };
   /**
    * TASK-678: camera distance of a group's nearest / farthest live instance origin (the point the
@@ -739,21 +763,21 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
     const w = g.mesh.matrixWorld.elements;
     let lo = Infinity;
     let hi = 0;
+    // squares, not Math.hypot: that call boxes every number, 60 KB a frame here (TASK-709)
     for (let i = 0, o = 0; i < g.mesh.count; i++, o += 16) {
       if (e[o] === 0 && e[o + 1] === 0 && e[o + 2] === 0) continue;
       const x = e[o + 12];
       const y = e[o + 13];
       const z = e[o + 14];
-      const dd = Math.hypot(
-        w[0] * x + w[4] * y + w[8] * z + w[12] - cam.x,
-        w[1] * x + w[5] * y + w[9] * z + w[13] - cam.y,
-        w[2] * x + w[6] * y + w[10] * z + w[14] - cam.z,
-      );
-      if (dd < lo) lo = dd;
-      if (dd > hi) hi = dd;
+      const dx = w[0] * x + w[4] * y + w[8] * z + w[12] - cam.x;
+      const dy = w[1] * x + w[5] * y + w[9] * z + w[13] - cam.y;
+      const dz = w[2] * x + w[6] * y + w[10] * z + w[14] - cam.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < lo) lo = d2;
+      if (d2 > hi) hi = d2;
     }
-    out[0] = lo;
-    out[1] = hi;
+    out[0] = Math.sqrt(lo);
+    out[1] = Math.sqrt(hi);
   };
   const range: [number, number] = [0, 0];
   const _c = new THREE.Vector3();
@@ -972,6 +996,10 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
     root.remove(old);
     root.add(mesh);
     old.dispose();
+    // the prop's own attributes live on in the new geometry (and in other groups): disposing them
+    // here would delete their buffers, and their CPU copy may be gone (TASK-709)
+    for (const name of Object.keys(oldGeo.attributes))
+      if (geo.getAttribute(name) === oldGeo.getAttribute(name)) oldGeo.deleteAttribute(name);
     oldGeo.dispose();
     g.mesh = mesh;
     g.appear = aAppear;
@@ -1190,8 +1218,10 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
         const b = g.blobs;
         if (!b || !blobDraws(g, lod)) continue;
         src = b;
-        for (const v of [b.id, b.count, b.instanceMatrix.version, g.appear.version])
-          sig = (Math.imul(sig, 31) + v) | 0;
+        sig = (Math.imul(sig, 31) + b.id) | 0;
+        sig = (Math.imul(sig, 31) + b.count) | 0;
+        sig = (Math.imul(sig, 31) + b.instanceMatrix.version) | 0;
+        sig = (Math.imul(sig, 31) + g.appear.version) | 0;
         total += b.count;
       }
       sig = (Math.imul(sig, 31) + total) | 0;
@@ -1286,7 +1316,6 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
       })
     : null;
   if (near) for (let i = 0; i < store.count; i++) near.markDirty(store.islandId[i]);
-  const nearMaxVerts = d.nearMergeMaxVerts ?? NEAR_MERGE.maxVerts;
   /**
    * A LOD0 group the near merge may take: per island, not ground cover / cluster proxy / tree,
    * casting like the merged mesh, at most `nearMaxVerts` pre-transformed vertices, and windy
@@ -1296,9 +1325,7 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
     if (g.lod !== 0 || g.groundCover || g.bucket === ALL_ISLANDS) return false;
     if ((g.members.length && g.members[0] < 0) || g.casts !== d.castShadows) return false;
     if ((g.def.flags & PropFlag.clusterable) !== 0) return false;
-    const geo = g.mesh.geometry;
-    const nv = geo.index ? geo.index.count : geo.getAttribute('position').count;
-    if (g.members.length * nv > nearMaxVerts) return false;
+    if (g.members.length * vertexCount(g.mesh.geometry) > nearMaxVerts) return false;
     if ((g.def.flags & PropFlag.windy) !== 0)
       for (const i of g.members) if (store.scale[i] !== 1) return false;
     return true;
@@ -1346,10 +1373,22 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
   };
   /** Attribute versions of the LOD1 groups after the batcher's own writes. */
   const seen = new Map<Group, { mesh: THREE.InstancedMesh; m: number; a: number }>();
+  const note = (list: readonly Group[]): void => {
+    for (const g of list) {
+      const m = g.mesh.instanceMatrix.version;
+      const a = g.appear.version;
+      const s = seen.get(g);
+      if (!s) seen.set(g, { mesh: g.mesh, m, a });
+      else {
+        s.mesh = g.mesh;
+        s.m = m;
+        s.a = a;
+      }
+    }
+  };
   const snapshot = (): void => {
-    for (const list of [far ? farGroups() : [], nearGroups()])
-      for (const g of list)
-        seen.set(g, { mesh: g.mesh, m: g.mesh.instanceMatrix.version, a: g.appear.version });
+    if (far) note(farGroups());
+    note(nearGroups());
   };
   /** True when someone else (click reactions) wrote a group of `list` since `snapshot`. */
   const touchedOutside = (list: readonly Group[]): boolean => {
@@ -1499,7 +1538,8 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
             c + r > Math.min(band[0], band[1])
           )
             instanceRange(g, cam, range);
-          const [nearest, farthest] = range;
+          const nearest = range[0];
+          const farthest = range[1];
           // `inReach` keeps the sphere test: it gates the group's contact blobs (merged, not
           // faded), which TASK-678 leaves as they were
           g.inReach = !band || bandReaches(c - r, c + r, band);
@@ -1625,6 +1665,10 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
   return batcher;
 }
 
+/** Vertices drawn per instance. */
+const vertexCount = (g: THREE.BufferGeometry): number =>
+  (g.index ?? g.getAttribute('position')).count;
+
 /** Canopy stats of a built prop geometry (clusters.ts `canopyStats`). */
 export function geoStats(g: THREE.BufferGeometry): CanopyStats {
   const ao = g.getAttribute('ao');
@@ -1652,6 +1696,7 @@ export function compactAttributes(g: THREE.BufferGeometry, color = false): THREE
     for (let k = 0; k < src.length; k++)
       dst[k] = Math.round(Math.max(-1, Math.min(1, src[k])) * 32767);
     g.setAttribute('normal', new THREE.BufferAttribute(dst, n.itemSize, true));
+    releaseArray(src);
   }
   for (const name of color ? ['emissive', 'ao', 'wind', 'color'] : ['emissive', 'ao', 'wind']) {
     const a = g.getAttribute(name);
@@ -1663,6 +1708,7 @@ export function compactAttributes(g: THREE.BufferGeometry, color = false): THREE
     const dst = new Uint16Array(src.length);
     for (let k = 0; k < src.length; k++) dst[k] = Math.round(src[k] * 65535);
     g.setAttribute(name, new THREE.BufferAttribute(dst, a.itemSize, true));
+    releaseArray(src);
   }
   return g;
 }

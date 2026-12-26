@@ -169,9 +169,13 @@ async function fly(
         timer = setTimeout(() => reject(new Error('flight timed out')), FLIGHT_TIMEOUT_MS);
       }),
     ]).finally(() => clearTimeout(timer));
-    const heapMB = await page.evaluate<number>(
-      'Math.round(performance.memory.usedJSHeapSize / 1048576)',
-    );
+    const heap = (): Promise<number> =>
+      page.evaluate<number>('Math.round(performance.memory.usedJSHeapSize / 1048576)');
+    const heapMB = await heap();
+    const cdp = await context.newCDPSession(page);
+    // twice: what the first one finalizes is freed by the second
+    for (let i = 0; i < 2; i++) await cdp.send('HeapProfiler.collectGarbage');
+    const liveMB = await heap();
     const frameMs = r.frameMs ?? [];
     const flownMs = frameMs.reduce((a, b) => a + b, 0);
     return {
@@ -185,6 +189,7 @@ async function fly(
           ? null
           : Math.round((r.gpuTotalMs / flownMs) * 100) / 100,
       heapMB,
+      liveMB,
       readyMs: Math.round(boot.readyMs),
       distMin: r.distMin ?? NaN,
       distMax: r.distMax ?? NaN,
