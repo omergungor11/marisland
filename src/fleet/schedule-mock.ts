@@ -44,7 +44,7 @@ function sample(now: number): { items: Item[]; log: ScheduleLogEntry[] } {
     {
       id: mid(2),
       island: 'research',
-      project: 'piton-studios',
+      project: 'kahve-sitesi',
       prompt: 'Rakip ajansların yeni blog yazılarını tara, öne çıkan beş konuyu özetle.',
       time: '09:00',
       days: [1, 2, 3, 4, 5],

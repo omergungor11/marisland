@@ -2561,7 +2561,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     hud: true,
     fleet: 'mock',
     panel: 'admin',
-    admin: 'projeler:piton-studios',
+    admin: 'projeler:kahve-sitesi',
     sets: ['dev'],
   },
   // ---- TASK-585: the wide mode with a document at 1056×588 (the
@@ -2830,13 +2830,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
         390,
         844,
       ],
-      [
-        'F-studio-start',
-        'Project start · agent choice',
-        'projeler:piton-studios,coding',
-        1280,
-        720,
-      ],
+      ['F-studio-start', 'Project start · agent choice', 'projeler:kahve-sitesi,coding', 1280, 720],
     ] as const
   ).map(([id, title, admin, width, height]): ShotPreset => ({
     id,

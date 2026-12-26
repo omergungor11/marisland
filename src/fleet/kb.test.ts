@@ -127,7 +127,7 @@ describe('kb helpers (TASK-585)', () => {
   });
 
   it('shortens home dirs and derives the http base', () => {
-    expect(shortDir('/Users/omer/Work/x')).toBe('~/Work/x');
+    expect(shortDir('/Users/ornek/Work/x')).toBe('~/Work/x');
     expect(shortDir('/home/omer')).toBe('~');
     expect(shortDir('/opt/x')).toBe('/opt/x');
     expect(httpBaseOf('ws://localhost:5174/ws')).toBe('http://localhost:5174');
@@ -165,7 +165,7 @@ describe('store projects (TASK-585)', () => {
     const evs: FleetEvent[] = [];
     createFleetMock({ seed: 1001, now: NOW, frozen: true }, (e) => evs.push(e)).stop();
     for (const e of evs) applyFleetEvent(st, e);
-    expect([...st.projects.keys()]).toEqual(['marisland', 'piton-studios', 'realestate-pipeline']);
+    expect([...st.projects.keys()]).toEqual(['marisland', 'kahve-sitesi', 'berber-randevu']);
     const on = [...st.sessions.values()].filter((s) => s.project === 'marisland');
     expect(on.length).toBeGreaterThanOrEqual(3);
     applyFleetEvent(st, {
@@ -213,8 +213,8 @@ describe('store projects (TASK-585)', () => {
     expect(await api.saveBrand({}, 'x')).toEqual({ error: 'yok' });
 
     const mock = createKbMock(1001, NOW);
-    const r = await mock.saveBrand({ projects: ['marisland', 'piton-studios'] }, 'deneme-berber');
-    expect(r.brands?.map((b) => b.projects)).toEqual([[], ['marisland', 'piton-studios']]);
+    const r = await mock.saveBrand({ projects: ['marisland', 'kahve-sitesi'] }, 'deneme-berber');
+    expect(r.brands?.map((b) => b.projects)).toEqual([[], ['marisland', 'kahve-sitesi']]);
     expect((await mock.saveBrand({ name: 'Örnek Kahve' })).error).toBeTruthy();
     expect((await mock.saveBrand({ name: ' ' })).error).toBeTruthy();
     expect((await mock.saveBrand({}, 'yok')).error).toBeTruthy();

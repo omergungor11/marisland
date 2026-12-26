@@ -153,7 +153,7 @@ export interface FleetGate {
  * (`server/private.ts`, TASK-737); the bridge and the window read it, sessions do not.
  */
 export interface FleetProject {
-  /** Slug, unique (`marisland`, `piton-studios`). */
+  /** Slug, unique (`marisland`, `kahve-sitesi`). */
   id: string;
   name: string;
   /** Absolute directory; the bridge refuses one that does not exist. */

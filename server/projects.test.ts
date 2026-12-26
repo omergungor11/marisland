@@ -26,9 +26,9 @@ describe('projects', () => {
 
   it('adds with slug id, suffixes clashes, writes pretty JSON', () => {
     const { home, dir } = fixture();
-    const a = addProject(home, { name: 'Piton Studios', dir, note: 'x', color: '#AABBCC' });
-    expect(a.id).toBe('piton-studios');
-    expect(addProject(home, { name: 'Piton Studios', dir }).id).toBe('piton-studios-2');
+    const a = addProject(home, { name: 'Kahve Sitesi', dir, note: 'x', color: '#AABBCC' });
+    expect(a.id).toBe('kahve-sitesi');
+    expect(addProject(home, { name: 'Kahve Sitesi', dir }).id).toBe('kahve-sitesi-2');
     const text = readFileSync(join(home.dir, 'projects.json'), 'utf8');
     expect(text.endsWith('}\n')).toBe(true);
     expect(text).toContain('\n  "projects": [');
