@@ -2,6 +2,17 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-221: Phase 7 = brand chat, a router with one approval, research first, jobs instead of sessions (user 2026-12-26)
+
+**Decision (user).** Plan `mar-plans/PHASE7.md`. (1) One agent per brand that knows that brand, plus a general one that knows them all. (2) The router proposes a
+route over the islands; the user approves it **once** and the steps run in order. This narrows D-149 ("a gate at every hand-off"): the approval covers exactly the
+route shown, any hand-off outside it still opens a gate. (3) Research runs first unless a named reason skips it. (4) The Session'lar tab becomes İşler: jobs, a
+live board, actions from the list, results first; layout A keeps the map and puts the terminal in the dock strip. (5) Extras: route on the map, recipes, morning
+summary.
+
+**Consequences.** Research gets web access and no other island does; its text reaches later steps as data. Brands, chats and registered projects leave the public
+repo (`fleet/private/`, ignored). Chat agents only read. New switches are off by default. Runs that spend quota are asked for one by one.
+
 ## D-220: Seabed under opaque water is not shaded (TASK-735) — 2026-12-26
 
 **Finding.** Depth alone never makes the water opaque: its alpha stops at 0.97. It is exactly 1 past the mid ring of the banded shore distance (about 37 u) or on

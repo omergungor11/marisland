@@ -1,0 +1,1111 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Marisland Faz 7 planı</title>
+    <style>
+      @font-face {
+        font-family: Fredoka;
+        font-weight: 600;
+        src: url(../../node_modules/@fontsource/fredoka/files/fredoka-latin-600-normal.woff2);
+      }
+      @font-face {
+        font-family: Fredoka;
+        font-weight: 600;
+        src: url(../../node_modules/@fontsource/fredoka/files/fredoka-latin-ext-600-normal.woff2);
+        unicode-range: U+0100-02FF;
+      }
+      @font-face {
+        font-family: Nunito;
+        font-weight: 700;
+        src: url(../../node_modules/@fontsource/nunito/files/nunito-latin-700-normal.woff2);
+      }
+      @font-face {
+        font-family: Nunito;
+        font-weight: 700;
+        src: url(../../node_modules/@fontsource/nunito/files/nunito-latin-ext-700-normal.woff2);
+        unicode-range: U+0100-02FF;
+      }
+      :root {
+        --ink: #3b3a5a;
+        --mut: #6d6b88;
+        --paper: #fff8ec;
+        --line: #3b3a5a22;
+        --teal: #1f8f96;
+        --hq: #e8705a;
+        --coding: #4f8fe0;
+        --marketing: #df5468;
+        --qa: #2fa877;
+        --design: #9d6bd8;
+        --devops: #e08f25;
+        --research: #2fa9b0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #fff;
+        color: var(--ink);
+        font:
+          500 16px/1.55 Nunito,
+          system-ui,
+          sans-serif;
+      }
+      h1,
+      h2,
+      h3,
+      .f {
+        font-family: Fredoka, system-ui, sans-serif;
+        font-weight: 600;
+        line-height: 1.2;
+      }
+      h1 {
+        font-size: 34px;
+        margin: 0 0 6px;
+      }
+      h2 {
+        font-size: 25px;
+        margin: 0 0 8px;
+      }
+      h3 {
+        font-size: 18px;
+        margin: 0 0 4px;
+      }
+      p {
+        margin: 0 0 12px;
+        max-width: 72ch;
+      }
+      header,
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+      header {
+        padding-top: 32px;
+      }
+      nav {
+        position: sticky;
+        top: 0;
+        background: #fffffff2;
+        border-bottom: 1px solid var(--line);
+        z-index: 9;
+        margin-top: 16px;
+      }
+      nav div {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 0 18px;
+        display: flex;
+        overflow-x: auto;
+      }
+      nav button {
+        border: 0;
+        background: none;
+        padding: 14px 12px;
+        font:
+          700 15px Nunito,
+          system-ui;
+        color: var(--mut);
+        cursor: pointer;
+        border-bottom: 3px solid transparent;
+        white-space: nowrap;
+      }
+      nav button[aria-selected='true'] {
+        color: var(--ink);
+        border-color: var(--teal);
+      }
+      nav button:focus-visible {
+        outline: 3px solid var(--teal);
+        outline-offset: -3px;
+      }
+      section {
+        display: none;
+        padding: 28px 0 64px;
+      }
+      section.on {
+        display: block;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin: 8px 0 24px;
+        font-size: 15px;
+      }
+      th {
+        text-align: left;
+        color: var(--mut);
+        font-size: 13px;
+        padding: 8px 14px 8px 0;
+        border-bottom: 2px solid var(--line);
+      }
+      td {
+        padding: 10px 14px 10px 0;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      td.n,
+      th.n {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .bad {
+        color: #b3263a;
+        font-weight: 700;
+      }
+      .shots {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 28px 24px;
+      }
+      figure {
+        margin: 0;
+      }
+      figure img {
+        width: 100%;
+        height: 290px;
+        object-fit: cover;
+        border-radius: 8px;
+        display: block;
+      }
+      figcaption {
+        padding-top: 8px;
+        font-size: 15px;
+      }
+      figcaption b {
+        display: block;
+        font-size: 16px;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px 36px;
+      }
+      .opt {
+        margin: 0 0 48px;
+      }
+      .opt p {
+        margin-bottom: 12px;
+      }
+      .rec {
+        font: 700 13px Nunito;
+        background: #d9f1f1;
+        color: #0d5d62;
+        border-radius: 5px;
+        padding: 3px 8px;
+        margin-left: 8px;
+        vertical-align: middle;
+      }
+      /* taslaklar */
+      .mock {
+        container-type: inline-size;
+        aspect-ratio: 16/9;
+        position: relative;
+        border-radius: 10px;
+        overflow: hidden;
+        background: #2b62a8 url(phase6/w1.jpg) center/cover;
+        box-shadow: 0 0 0 1px var(--line);
+      }
+      .mock * {
+        line-height: 1.3;
+      }
+      .m {
+        position: absolute;
+        inset: 0;
+        font-size: 1.25cqw;
+      }
+      .card {
+        background: var(--paper);
+        border-radius: 1cqw;
+      }
+      .dot {
+        display: inline-block;
+        width: 0.8em;
+        height: 0.8em;
+        border-radius: 50%;
+        background: var(--c);
+        flex: none;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 0.6em;
+      }
+      .sp {
+        flex: 1;
+      }
+      .btn {
+        background: #2f9e54;
+        color: #fff;
+        border-radius: 99px;
+        padding: 0.3em 0.9em;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .btn.no {
+        background: #3b3a5a18;
+        color: var(--ink);
+      }
+      .mu {
+        color: var(--mut);
+      }
+      .am {
+        background: #ffe9b8;
+      }
+      @media (max-width: 760px) {
+        .shots,
+        .two {
+          grid-template-columns: 1fr;
+        }
+        figure img {
+          height: auto;
+        }
+        table {
+          display: block;
+          overflow-x: auto;
+        }
+      }
+
+      /* faz 7 */
+      .steps {
+        list-style: none;
+        padding: 0;
+        margin: 8px 0 28px;
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 0;
+      }
+      .steps li {
+        padding: 14px 16px 14px 0;
+        border-top: 3px solid var(--c);
+        margin-right: 10px;
+      }
+      .steps b {
+        display: block;
+        font-family: Fredoka;
+        font-size: 17px;
+        margin-bottom: 4px;
+      }
+      .steps span {
+        font-size: 14.5px;
+        color: var(--mut);
+      }
+      .mock {
+        margin: 12px 0 14px;
+      }
+      .pn {
+        position: absolute;
+        background: var(--paper);
+        border-radius: 1cqw;
+        padding: 1cqw;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        gap: 0.8cqw;
+      }
+      .tabs {
+        display: flex;
+        gap: 0.3cqw;
+        background: #3b3a5a14;
+        border-radius: 99px;
+        padding: 0.25cqw;
+        align-self: flex-start;
+        white-space: nowrap;
+      }
+      .tabs i {
+        font-style: normal;
+        padding: 0.35cqw 1cqw;
+        border-radius: 99px;
+        color: var(--mut);
+      }
+      .tabs i.on {
+        background: #fff;
+        color: var(--ink);
+      }
+      .cols {
+        display: grid;
+        gap: 0.7cqw;
+        flex: 1;
+        min-height: 0;
+      }
+      .col {
+        background: #3b3a5a0c;
+        border-radius: 0.8cqw;
+        padding: 0.7cqw;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6cqw;
+        overflow: hidden;
+      }
+      .col > b {
+        font-size: 1.1cqw;
+        color: var(--mut);
+      }
+      .job {
+        background: #fff;
+        border-radius: 0.7cqw;
+        padding: 0.7cqw;
+        box-shadow: 0 0 0 1px var(--line);
+        display: flex;
+        flex-direction: column;
+        gap: 0.35cqw;
+        font-size: 1.05cqw;
+      }
+      .job.w {
+        background: #ffe9b8;
+      }
+      .job b {
+        font-size: 1.15cqw;
+      }
+      .rt {
+        display: flex;
+        align-items: center;
+        gap: 0.35cqw;
+        flex-wrap: wrap;
+        font-size: 0.98cqw;
+      }
+      .st {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35cqw;
+        border-radius: 99px;
+        padding: 0.18cqw 0.6cqw;
+        background: color-mix(in srgb, var(--c) 18%, #fff);
+        white-space: nowrap;
+      }
+      .st.done::after {
+        content: '✓';
+        font-weight: 700;
+      }
+      .st.now {
+        outline: 0.14cqw solid var(--c);
+      }
+      .st.next {
+        background: none;
+        box-shadow: inset 0 0 0 0.1cqw var(--c);
+      }
+      .me,
+      .ag {
+        max-width: 82%;
+        border-radius: 0.9cqw;
+        padding: 0.7cqw 0.9cqw;
+        font-size: 1.12cqw;
+      }
+      .me {
+        align-self: flex-end;
+        background: #d9f1f1;
+      }
+      .ag {
+        background: #fff;
+        box-shadow: 0 0 0 1px var(--line);
+      }
+      .term {
+        background: #26253b;
+        color: #e9e6f5;
+        border-radius: 0.8cqw;
+        padding: 0.9cqw;
+        font:
+          1.02cqw/1.6 ui-monospace,
+          Menlo,
+          monospace;
+        flex: 1;
+        overflow: hidden;
+      }
+      .term u {
+        text-decoration: none;
+        color: #7fd6da;
+      }
+      .term s {
+        text-decoration: none;
+        color: #f3c969;
+      }
+      .inp {
+        background: #fff;
+        border-radius: 99px;
+        box-shadow: 0 0 0 1px var(--line);
+        padding: 0.5cqw 0.6cqw 0.5cqw 1.1cqw;
+        color: var(--mut);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 1.05cqw;
+      }
+      .ln {
+        display: grid;
+        grid-template-columns: 8.5cqw 1fr;
+        gap: 0.6cqw;
+        align-items: center;
+        font-size: 1cqw;
+      }
+      .ln div {
+        height: 1.5cqw;
+        border-radius: 0.4cqw;
+        background: #3b3a5a0c;
+        position: relative;
+      }
+      .ln div i {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-radius: 0.4cqw;
+        background: color-mix(in srgb, var(--c) 45%, #fff);
+      }
+      .h {
+        font-family: Fredoka;
+        font-weight: 600;
+        font-size: 1.4cqw;
+      }
+      .note {
+        font-size: 15px;
+        color: var(--mut);
+      }
+      @media (max-width: 760px) {
+        .steps {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Faz 7: seni tanıyan agent, işi dağıtan router</h1>
+      <p>
+        26 Aralık 2026, onaylandı: A yönü, üç ek özellik. Metin sürümü:
+        <code>mar-plans/PHASE7.md</code>. Taslaklardaki markalar uydurma.
+      </p>
+    </header>
+    <nav>
+      <div role="tablist">
+        <button role="tab" data-t="ozet" aria-selected="true">Özet</button
+        ><button role="tab" data-t="akis" aria-selected="false">Nasıl çalışır</button
+        ><button role="tab" data-t="ekran" aria-selected="false">Session'lar: 3 yön</button
+        ><button role="tab" data-t="bilgi" aria-selected="false">Marka bilgisi ve güvenlik</button
+        ><button role="tab" data-t="dalga" aria-selected="false">Dalgalar</button>
+      </div>
+    </nav>
+    <main>
+      <section id="s-ozet" class="on">
+        <h2>Bittiğinde ne olacak</h2>
+        <p>
+          Markana bir cümle yazacaksın. Agent markayı bildiği için baştan anlatmayacaksın; önce
+          araştırma yaptıracak, sonra işi doğru adalara dağıtan bir rota önerecek. Bir kez
+          onaylayacaksın, sonucu tek ekranda okuyacaksın.
+        </p>
+        <div class="mock">
+          <div class="m">
+            <div class="pn" style="right: 0.8%; top: 1.4%; width: 48%; height: 66%">
+              <div class="row">
+                <span class="h">Admin</span><span class="sp"></span
+                ><span class="btn am no">2 iş seni bekliyor</span>
+              </div>
+              <div class="tabs">
+                <i class="on">Sohbet</i><i class="">İşler</i><i class="">Projeler</i
+                ><i class="">Bilgi</i><i class="">Raporlar</i>
+              </div>
+              <div class="row">
+                <span class="btn no">Genel</span><span class="btn">Örnek Kahve</span
+                ><span class="btn no">Deneme Berber</span><span class="btn no">+ Marka</span>
+              </div>
+              <div class="me">Kahve için kış kampanyası yapalım, geçen seneki gibi olmasın.</div>
+              <div class="ag">
+                Geçen yıl indirim odaklıydı, sadakat kartı ise beklenenden iyi gitmişti. Bu yıl evde
+                içim paketini öne çıkarmayı öneriyorum. Önce rakiplere baktırayım.
+              </div>
+              <div class="job" style="max-width: 88%">
+                <b>Rota: Kış kampanyası</b>
+                <div class="rt">
+                  <span class="st next" style="--c: var(--research)">Research</span>→<span
+                    class="st next"
+                    style="--c: var(--design)"
+                    >Design</span
+                  >→<span class="st next" style="--c: var(--marketing)">Marketing</span>
+                </div>
+                <span
+                  >1. Rakip kampanyalar ve fiyatlar · 2. Üç afiş yönü · 3. Beş gönderi metni</span
+                ><span class="mu"
+                  >Sınır: 3 adım, en çok 45 tur. Yeni adım gerekirse yeniden sorar.</span
+                >
+                <div class="row">
+                  <span class="btn">Onayla ve başlat</span><span class="btn no">Düzenle</span>
+                </div>
+              </div>
+              <span class="sp"></span>
+              <div class="inp">Örnek Kahve'ye yaz… <span class="btn">Gönder</span></div>
+            </div>
+            <div class="pn" style="left: 0.8%; right: 0.8%; bottom: 1.4%; height: 28%">
+              <div class="row">
+                <div class="tabs"><i class="on">Zaman çizelgesi</i><i class="">Terminal</i></div>
+              </div>
+              <div class="ln">
+                <span class="row"><i class="dot" style="--c: var(--research)"></i>Research</span>
+                <div><i style="--c: var(--research); left: 38%; width: 22%"></i></div>
+              </div>
+              <div class="ln">
+                <span class="row"><i class="dot" style="--c: var(--design)"></i>Design</span>
+                <div><i style="--c: var(--design); left: 61%; width: 30%"></i></div>
+              </div>
+              <div class="ln">
+                <span class="row"><i class="dot" style="--c: var(--marketing)"></i>Marketing</span>
+                <div><i style="--c: var(--marketing); left: 70%; width: 14%"></i></div>
+              </div>
+              <div class="ln">
+                <span class="row"><i class="dot" style="--c: var(--coding)"></i>Coding</span>
+                <div><i style="--c: var(--coding); left: 20%; width: 30%"></i></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="note">
+          Sohbet ekranı taslağı: üstte marka seçimi ve hepsini bilen "Genel", altta rota kartı.
+        </p>
+        <h2>Plan öncesi baktım, bunlar çıktı</h2>
+        <table>
+          <tr>
+            <th>Bulgu</th>
+            <th>Ne yapacağız</th>
+          </tr>
+          <tr>
+            <td>
+              <b>Agent projeni tanımıyor.</b> Kayıtlı bir projede yalnız ad, dizin ve kısa bir not
+              var.
+            </td>
+            <td>Her markaya senin onayladığın bir bilgi sayfası</td>
+          </tr>
+          <tr>
+            <td>
+              <b>Research internete çıkamıyor.</b> Hiçbir adada web aracı yok, yalnız dosya okuyor.
+            </td>
+            <td>Yalnız Research'e, sınırlı web erişimi</td>
+          </tr>
+          <tr>
+            <td>
+              <b>Kayıtlı projeler herkese açık repoda duruyor.</b> Bugün içinde yalnız Marisland
+              var.
+            </td>
+            <td>Marka eklemeden önce özel, git dışı bir yere taşıma</td>
+          </tr>
+          <tr>
+            <td>
+              <b>Session'lar'da işler aşağıda kalıyor.</b> Ekranın yarısını istatistik tablosu
+              kaplıyor.
+            </td>
+            <td>İşler önde, sayılar Raporlar'da</td>
+          </tr>
+        </table>
+      </section>
+      <section id="s-akis">
+        <h2>Bir isteğin yolculuğu</h2>
+        <ol class="steps">
+          <li style="--c: var(--hq)">
+            <b>1. Sohbet</b
+            ><span
+              >Marka agent'ı bilgiyi okur, gerekirse tek soru sorar. Dosya değiştiremez, komut
+              çalıştıramaz.</span
+            >
+          </li>
+          <li style="--c: var(--research)">
+            <b>2. Rota</b
+            ><span
+              >Agent adımları önerir. Kod; adaları, sınırları ve araştırma kuralını denetler.</span
+            >
+          </li>
+          <li style="--c: #e0a100">
+            <b>3. Tek onay</b
+            ><span>Onay yalnız gördüğün rota için geçerli. Rota değişirse yeniden sorar.</span>
+          </li>
+          <li style="--c: var(--design)">
+            <b>4. Adalar</b><span>Adımlar sırayla koşar, her ada öncekinin özetini alır.</span>
+          </li>
+          <li style="--c: var(--qa)">
+            <b>5. Sonuç</b
+            ><span
+              >Özet, değişen dosyalar ve sonraki adım önerisi. İş markanın geçmişine yazılır.</span
+            >
+          </li>
+        </ol>
+        <h2>Önce araştırma ne zaman atlanır</h2>
+        <table>
+          <tr>
+            <th>Durum</th>
+            <th>Örnek</th>
+          </tr>
+          <tr>
+            <td>Küçük düzeltme</td>
+            <td>"Telefon numarasını değiştir"</td>
+          </tr>
+          <tr>
+            <td>Cevap marka bilgisinde</td>
+            <td>"Renklerimiz neydi?"</td>
+          </tr>
+          <tr>
+            <td>Aynı konuda 14 günden yeni not var</td>
+            <td>Geçen hafta yapılan fiyat taraması</td>
+          </tr>
+          <tr>
+            <td>Sen istemedin</td>
+            <td>"Araştırma yapma, direkt yaz"</td>
+          </tr>
+        </table>
+        <p>Bunların dışında ilk adım hep Research. Atlandıysa nedeni rota kartında yazar.</p>
+        <h2>Örnek rotalar</h2>
+        <table>
+          <tr>
+            <th>Sen yazarsın</th>
+            <th>Router önerir</th>
+          </tr>
+          <tr>
+            <td>Kış kampanyası hazırla</td>
+            <td>Research → Design → Marketing</td>
+          </tr>
+          <tr>
+            <td>Sitede randevu formu bozuk</td>
+            <td>Coding → QA (araştırma atlanır: hata düzeltme)</td>
+          </tr>
+          <tr>
+            <td>Hangi ödeme altyapısını seçelim?</td>
+            <td>Research</td>
+          </tr>
+          <tr>
+            <td>Yeni açılış sayfası</td>
+            <td>Research → Design → Coding → QA</td>
+          </tr>
+        </table>
+      </section>
+      <section id="s-ekran">
+        <h2>Session'lar sekmesi için üç yön</h2>
+        <p>
+          Üçünde de istediklerin var: iş bazlı görünüm, canlı pano, listeden işlem, sonuç önde,
+          terminal alanı. Fark, neyin nerede durduğu.
+        </p>
+        <div class="opt">
+          <h3>A. Pano ve terminal şeridi <span class="rec">Önerim</span></h3>
+          <div class="mock">
+            <div class="m">
+              <div class="pn" style="right: 0.8%; top: 1.4%; width: 52%; height: 62%">
+                <div class="row">
+                  <span class="h">Admin</span><span class="sp"></span
+                  ><span class="btn am no">2 iş seni bekliyor</span>
+                </div>
+                <div class="tabs">
+                  <i class="">Sohbet</i><i class="on">İşler</i><i class="">Projeler</i
+                  ><i class="">Bilgi</i><i class="">Raporlar</i>
+                </div>
+                <div class="cols" style="grid-template-columns: repeat(3, 1fr)">
+                  <div class="col">
+                    <b>Seni bekliyor · 2</b>
+                    <div class="job w">
+                      <b>Menü sayfası metni</b><span class="mu">Örnek Kahve</span>
+                      <div class="rt">
+                        <span class="st now" style="--c: var(--marketing)">Marketing</span>
+                      </div>
+                      <span>Fiyatlar KDV dahil mi?</span>
+                      <div class="row"><span class="btn">Cevapla</span></div>
+                    </div>
+                    <div class="job w">
+                      <b>Logo varyantları</b><span class="mu">Deneme Berber</span>
+                      <div class="rt">
+                        <span class="st done" style="--c: var(--research)">Research</span>→<span
+                          class="st next"
+                          style="--c: var(--design)"
+                          >Design</span
+                        >
+                      </div>
+                      <span>Rota onayını bekliyor</span>
+                      <div class="row"><span class="btn">Rotayı onayla</span></div>
+                    </div>
+                  </div>
+                  <div class="col">
+                    <b>Çalışıyor · 1</b>
+                    <div class="job">
+                      <b>Kış kampanyası</b><span class="mu">Örnek Kahve</span>
+                      <div class="rt">
+                        <span class="st done" style="--c: var(--research)">Research</span>→<span
+                          class="st now"
+                          style="--c: var(--design)"
+                          >Design</span
+                        >→<span class="st next" style="--c: var(--marketing)">Marketing</span>
+                      </div>
+                      <span class="mu">12 dk · 2/3 adım</span>
+                    </div>
+                  </div>
+                  <div class="col">
+                    <b>Bitti · 14, hata 1</b>
+                    <div class="job">
+                      <b>Randevu formu hatası</b><span class="mu">Deneme Berber</span>
+                      <div class="rt">
+                        <span class="st done" style="--c: var(--coding)">Coding</span>→<span
+                          class="st done"
+                          style="--c: var(--qa)"
+                          >QA</span
+                        >
+                      </div>
+                      <span>Form artık saat dilimini doğru kaydediyor. 2 dosya değişti.</span>
+                    </div>
+                    <div class="job">
+                      <b>Rakip fiyat taraması</b><span class="mu">Örnek Kahve</span>
+                      <div class="rt">
+                        <span class="st done" style="--c: var(--research)">Research</span>
+                      </div>
+                      <span>7 rakip, ortalama latte 145 TL.</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="pn" style="left: 0.8%; right: 0.8%; bottom: 1.4%; height: 32.5%">
+                <div class="row">
+                  <div class="tabs"><i class="">Zaman çizelgesi</i><i class="on">Terminal</i></div>
+                  <span class="mu">Kış kampanyası → Design</span><span class="sp"></span
+                  ><span class="btn no">Durdur</span>
+                </div>
+                <div class="term">
+                  <div><u>Design</u> · Kış kampanyası · 2. adım</div>
+                  <div><s>Read</s> marka/BRAND.md: krem, kahve, turuncu</div>
+                  <div><s>Write</s> kampanya/afis-taslak.md</div>
+                  <div>Üç afiş yönü yazıldı, metin uzunlukları kontrol ediliyor…</div>
+                </div>
+                <div class="inp">Bu session'a yaz… <span class="btn">Gönder</span></div>
+              </div>
+            </div>
+          </div>
+          <p>
+            <b>İyi yanı:</b> Harita görünür kalır. Terminal en geniş yeri, alttaki şeridi alır ve
+            zaman çizelgesiyle yer değiştirir. Bugünkü panelin üstüne kurulur.<br /><b
+              >Zayıf yanı:</b
+            >
+            Terminal açıkken zaman çizelgesi görünmez.
+          </p>
+        </div>
+        <div class="opt">
+          <h3>B. Tam ekran iş masası</h3>
+          <div class="mock">
+            <div class="m">
+              <div class="pn" style="left: 0.8%; right: 0.8%; top: 1.4%; bottom: 1.4%">
+                <div class="row">
+                  <span class="h">İş masası</span>
+                  <div class="tabs">
+                    <i class="">Sohbet</i><i class="on">İşler</i><i class="">Projeler</i
+                    ><i class="">Bilgi</i><i class="">Raporlar</i>
+                  </div>
+                  <span class="sp"></span><span class="btn no">Haritaya dön</span>
+                </div>
+                <div class="cols" style="grid-template-columns: 26% 1fr 34%">
+                  <div class="col">
+                    <b>Seni bekliyor · 2</b>
+                    <div class="job w">
+                      <b>Menü sayfası metni</b><span class="mu">Örnek Kahve</span>
+                      <div class="rt">
+                        <span class="st now" style="--c: var(--marketing)">Marketing</span>
+                      </div>
+                      <span>Fiyatlar KDV dahil mi?</span>
+                      <div class="row"><span class="btn">Cevapla</span></div>
+                    </div>
+                    <div class="job w">
+                      <b>Logo varyantları</b><span class="mu">Deneme Berber</span>
+                      <div class="rt">
+                        <span class="st done" style="--c: var(--research)">Research</span>→<span
+                          class="st next"
+                          style="--c: var(--design)"
+                          >Design</span
+                        >
+                      </div>
+                      <span>Rota onayını bekliyor</span>
+                      <div class="row"><span class="btn">Rotayı onayla</span></div>
+                    </div>
+                    <b>Çalışıyor · 1</b>
+                    <div class="job">
+                      <b>Kış kampanyası</b><span class="mu">Örnek Kahve</span>
+                      <div class="rt">
+                        <span class="st done" style="--c: var(--research)">Research</span>→<span
+                          class="st now"
+                          style="--c: var(--design)"
+                          >Design</span
+                        >→<span class="st next" style="--c: var(--marketing)">Marketing</span>
+                      </div>
+                      <span class="mu">12 dk · 2/3 adım</span>
+                    </div>
+                  </div>
+                  <div class="col" style="background: none; gap: 1cqw">
+                    <span class="h">Kış kampanyası</span><span class="mu">Örnek Kahve · 12 dk</span>
+                    <div class="job">
+                      <b><i class="dot" style="--c: var(--research)"></i> Research bitti</b
+                      ><span
+                        >Rakipler aralıkta sıcak içecek + tatlı paketine yükleniyor. Boşluk: evde
+                        içim paketi.</span
+                      >
+                    </div>
+                    <div class="job">
+                      <b><i class="dot" style="--c: var(--design)"></i> Design çalışıyor</b
+                      ><span>Üç afiş yönü yazılıyor.</span>
+                    </div>
+                    <div class="job" style="opacity: 0.65">
+                      <b><i class="dot" style="--c: var(--marketing)"></i> Marketing sırada</b
+                      ><span>Seçilen yöne göre 5 gönderi metni.</span>
+                    </div>
+                    <span class="mu"
+                      >Değişen dosyalar: kampanya/rakipler.md, kampanya/afis-taslak.md</span
+                    >
+                  </div>
+                  <div class="term">
+                    <div><u>Design</u> · Kış kampanyası · 2. adım</div>
+                    <div><s>Read</s> marka/BRAND.md: krem, kahve, turuncu</div>
+                    <div><s>Write</s> kampanya/afis-taslak.md</div>
+                    <div>Üç afiş yönü yazıldı, metin uzunlukları kontrol ediliyor…</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p>
+            <b>İyi yanı:</b> Liste, iş ve terminal aynı anda görünür. Yoğun çalışırken en
+            hızlısı.<br /><b>Zayıf yanı:</b> Adalar kapanır; Marisland o sırada sıradan bir panele
+            benzer.
+          </p>
+        </div>
+        <div class="opt">
+          <h3>C. Sohbet merkezde</h3>
+          <div class="mock">
+            <div class="m">
+              <div class="pn" style="right: 0.8%; top: 1.4%; width: 42%; height: 66%">
+                <div class="row">
+                  <i class="dot" style="--c: #8a5a3c"></i><span class="h">Örnek Kahve</span
+                  ><span class="sp"></span>
+                  <div class="tabs"><i class="on">Marka</i><i class="">Genel</i></div>
+                </div>
+                <div class="me">Kahve için kış kampanyası yapalım, geçen seneki gibi olmasın.</div>
+                <div class="ag">
+                  Geçen yıl indirim odaklıydı, sadakat kartı ise beklenenden iyi gitmişti. Bu yıl
+                  evde içim paketini öne çıkarmayı öneriyorum. Önce rakiplere baktırayım.
+                </div>
+                <div class="job" style="max-width: 88%">
+                  <b>Rota: Kış kampanyası</b>
+                  <div class="rt">
+                    <span class="st next" style="--c: var(--research)">Research</span>→<span
+                      class="st next"
+                      style="--c: var(--design)"
+                      >Design</span
+                    >→<span class="st next" style="--c: var(--marketing)">Marketing</span>
+                  </div>
+                  <span
+                    >1. Rakip kampanyalar ve fiyatlar · 2. Üç afiş yönü · 3. Beş gönderi metni</span
+                  ><span class="mu"
+                    >Sınır: 3 adım, en çok 45 tur. Yeni adım gerekirse yeniden sorar.</span
+                  >
+                  <div class="row">
+                    <span class="btn">Onayla ve başlat</span><span class="btn no">Düzenle</span>
+                  </div>
+                </div>
+                <span class="sp"></span>
+                <div class="inp">Örnek Kahve'ye yaz… <span class="btn">Gönder</span></div>
+              </div>
+              <div class="pn" style="left: 0.8%; right: 0.8%; bottom: 1.4%; height: 28%">
+                <div class="cols" style="grid-template-columns: repeat(4, 1fr)">
+                  <div class="col">
+                    <b>Seni bekliyor · 2</b>
+                    <div class="job w">
+                      <b>Menü sayfası metni</b><span class="mu">Örnek Kahve</span>
+                      <div class="rt">
+                        <span class="st now" style="--c: var(--marketing)">Marketing</span>
+                      </div>
+                      <span>Fiyatlar KDV dahil mi?</span>
+                      <div class="row"><span class="btn">Cevapla</span></div>
+                    </div>
+                  </div>
+                  <div class="col">
+                    <b>Çalışıyor · 1</b>
+                    <div class="job">
+                      <b>Kış kampanyası</b><span class="mu">Örnek Kahve</span>
+                      <div class="rt">
+                        <span class="st done" style="--c: var(--research)">Research</span>→<span
+                          class="st now"
+                          style="--c: var(--design)"
+                          >Design</span
+                        >→<span class="st next" style="--c: var(--marketing)">Marketing</span>
+                      </div>
+                      <span class="mu">12 dk · 2/3 adım</span>
+                    </div>
+                  </div>
+                  <div class="col">
+                    <b>Bitti · 14</b>
+                    <div class="job">
+                      <b>Randevu formu hatası</b><span class="mu">Deneme Berber</span>
+                      <div class="rt">
+                        <span class="st done" style="--c: var(--coding)">Coding</span>→<span
+                          class="st done"
+                          style="--c: var(--qa)"
+                          >QA</span
+                        >
+                      </div>
+                      <span>Form artık saat dilimini doğru kaydediyor. 2 dosya değişti.</span>
+                    </div>
+                  </div>
+                  <div class="col"><b>Hata · 1</b></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p>
+            <b>İyi yanı:</b> Tek yer: işler sohbetten doğar, altta pano olarak akar.<br /><b
+              >Zayıf yanı:</b
+            >
+            Zaman çizelgesinin yerini pano alır, terminal ancak bir işi açınca görünür. Çok iş
+            varken sıkışır.
+          </p>
+        </div>
+      </section>
+      <section id="s-bilgi">
+        <h2>Agent markayı nasıl tanıyacak</h2>
+        <table>
+          <tr>
+            <th>Bilgi</th>
+            <th>Nereden gelir</th>
+          </tr>
+          <tr>
+            <td>Kim, ne satar, kime</td>
+            <td>
+              "Markayı tanı" işi proje dosyalarını okur, taslak çıkarır. Sen düzeltip onaylarsın.
+            </td>
+          </tr>
+          <tr>
+            <td>Renkler, üslup, yapılmayacaklar</td>
+            <td>Aynı taslak ve senin eklediklerin</td>
+          </tr>
+          <tr>
+            <td>Alınan kararlar</td>
+            <td>Sohbette karar çıkınca kaydetmeyi önerir, sen onaylarsan yazılır</td>
+          </tr>
+          <tr>
+            <td>Geçmiş işler</td>
+            <td>Biten her iş kendiliğinden bir satır özet bırakır</td>
+          </tr>
+        </table>
+        <p>
+          Marka agent'ı yalnız kendi markasını görür. Genel agent bütün markaların kısa kartını
+          okur, gerekirse ayrıntıya iner; "bu hafta hangi markada ne kaldı?" sorusunu o cevaplar.
+        </p>
+        <h2>Güvenlik</h2>
+        <table>
+          <tr>
+            <th>Risk</th>
+            <th>Önlem</th>
+          </tr>
+          <tr>
+            <td>Repo herkese açık</td>
+            <td>
+              Marka bilgisi, sohbet ve projeler git dışında; bir test bunu her seferinde denetler
+            </td>
+          </tr>
+          <tr>
+            <td>Web sayfası agent'a gizlice talimat verebilir</td>
+            <td>
+              Web'e çıkan adım komut çalıştıramaz, marka dosyalarına yazamaz; bulduğu metin sonraki
+              adıma yalnız veri olarak gider
+            </td>
+          </tr>
+          <tr>
+            <td>Tek onay fazla yetki verebilir</td>
+            <td>Onay yeni izin vermez; push, deploy ve commit yine yapılamaz</td>
+          </tr>
+          <tr>
+            <td>Kota</td>
+            <td>Rota kartında tahmin ve sınır yazar; sınırda durur</td>
+          </tr>
+          <tr>
+            <td>Terminal alanı</td>
+            <td>
+              Kabuk değil: panel session'ına yazarsın, terminal session'larını yalnız izlersin
+            </td>
+          </tr>
+        </table>
+      </section>
+      <section id="s-dalga">
+        <h2>Beş dalga</h2>
+        <table>
+          <tr>
+            <th>Dalga</th>
+            <th>İş</th>
+            <th>Bitince elinde ne var</th>
+          </tr>
+          <tr>
+            <td><b>1</b></td>
+            <td>737 özel veri evi · 744 İşler ekranı</td>
+            <td>İşler ekranı bugünkü session'larınla çalışıyor</td>
+          </tr>
+          <tr>
+            <td><b>2</b></td>
+            <td>738 marka bilgisi · 739 sohbet altyapısı · 745 listeden işlem</td>
+            <td>Agent markanı tanıyor, cevap veriyor</td>
+          </tr>
+          <tr>
+            <td><b>3</b></td>
+            <td>740 router · 741 rota koşucusu · 743 sohbet ekranı</td>
+            <td>Sohbetten rota çıkıyor, tek onayla koşuyor</td>
+          </tr>
+          <tr>
+            <td><b>4</b></td>
+            <td>742 Research'e web · 746 terminal alanı · 747 öğrenme</td>
+            <td>Gerçek araştırma ve hafıza</td>
+          </tr>
+          <tr>
+            <td><b>5</b></td>
+            <td>748 güvenlik incelemesi ve panel kontrolü</td>
+            <td>Denenmiş, kapatılmış</td>
+          </tr>
+        </table>
+        <p>
+          Güvenlik ve bridge işleri opus'ta, ekran işleri sonnet'te. Aynı anda en çok 2 agent, ağır
+          test yalnız şarjda. Yapım testleri kota harcamaz; gerçek deneme 2. ve 3. dalganın sonunda,
+          izninle.
+        </p>
+        <h2>İstersen eklenecekler</h2>
+        <table>
+          <tr>
+            <th>Özellik</th>
+            <th>Ne işe yarar</th>
+            <th>Kota</th>
+          </tr>
+          <tr>
+            <td>749 Rota haritada</td>
+            <td>Kurye gemisi işi adadan adaya taşır, işin nerede olduğunu haritadan görürsün</td>
+            <td>Yok</td>
+          </tr>
+          <tr>
+            <td>750 Tarif</td>
+            <td>İyi giden bir rotayı kaydedip tek tıkla yeniden koşarsın</td>
+            <td>Koşunca</td>
+          </tr>
+          <tr>
+            <td>751 Sabah özeti</td>
+            <td>Genel agent her sabah ne bitti, ne kaldı, ne bekliyor diye yazar</td>
+            <td>Her sabah</td>
+          </tr>
+        </table>
+        <h2>Faz 6 ne olacak</h2>
+        <p>
+          Kalan grafik işleri (yamaçlar, gece okunurluğu, QA adası) araya girer, çünkü farklı
+          dosyalara dokunuyorlar. Panel kontrolü (724) Faz 7'nin sonuna kayar; değişecek bir ekranı
+          iki kez kontrol etmeyiz.
+        </p>
+      </section>
+    </main>
+    <script>
+      const show = (t) => {
+        document
+          .querySelectorAll('[data-t]')
+          .forEach((b) => b.setAttribute('aria-selected', b.dataset.t === t));
+        document
+          .querySelectorAll('section')
+          .forEach((s) => s.classList.toggle('on', s.id === 's-' + t));
+      };
+      document.querySelectorAll('[data-t]').forEach((b) =>
+        b.addEventListener('click', () => {
+          show(b.dataset.t);
+          location.hash = b.dataset.t;
+          scrollTo(0, 0);
+        }),
+      );
+      if (document.getElementById('s-' + location.hash.slice(1))) show(location.hash.slice(1));
+    </script>
+  </body>
+</html>
