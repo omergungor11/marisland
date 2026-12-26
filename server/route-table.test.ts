@@ -15,6 +15,7 @@ import type {
   FleetSession,
   RouteResearch,
 } from '../src/fleet/protocol.ts';
+import { parseBrand, renderBrand } from './brand-knowledge.ts';
 import { createChat, type Chat, type ChatClient } from './chat.ts';
 import { parseConfig, parseManifestText } from './config.ts';
 import { fakeClaude } from './fixtures/fake-claude.ts';
@@ -288,8 +289,10 @@ beforeAll(() => {
   writeFileSync(join(knowledge, OLD), '# Kış menüsü\n');
   writeFileSync(join(knowledge, OTHER), '# Randevu\n\nDeneme Berber için bakıldı.\n');
   const home = createPrivateHome(join(tmp, 'private'));
-  home.write(`brands/${K}/BRAND.md`, '# Örnek Kahve\n');
-  home.write(`brands/${B}/BRAND.md`, '\n');
+  const empty = parseBrand('').ok!;
+  home.write(`brands/${K}/BRAND.md`, renderBrand({ ...empty, who: '- Mahalle kahvecisi' }).ok!);
+  // there, but every section is still unknown
+  home.write(`brands/${B}/BRAND.md`, renderBrand(empty).ok!);
   fake = fakeClaude(join(tmp, 'bin'));
   // the islands as they are in the repo
   const islands = routeIslands(

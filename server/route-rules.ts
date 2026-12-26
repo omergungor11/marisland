@@ -146,7 +146,7 @@ export interface RouteContext {
   /** The conversation's brand; unset: the general agent, which may name one of `brands`. */
   brand?: string;
   brands: readonly string[];
-  /** The brand has a knowledge file with something in it. */
+  /** The brand's knowledge file (`BRAND.md`) says something in at least one section. */
   known(brand: string): boolean;
   /** Only those this conversation may hear of. */
   notes: readonly ResearchNote[];

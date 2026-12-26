@@ -23,6 +23,7 @@ import {
   type FleetProject,
   type FleetSession,
 } from '../src/fleet/protocol.ts';
+import { readBrandFile } from './brand-knowledge.ts';
 import { readAnswer } from './chat-answer.ts';
 import { chatSpawn, type ChatDisk, type ChatSpawn } from './chat-spawn.ts';
 import { realPath, type PrivateHome } from './private.ts';
@@ -247,13 +248,8 @@ export function createChat(o: ChatOptions): Chat {
     islands: o.islands(),
     brand: c.brand,
     brands: o.brands().map((b) => b.id),
-    known(brand) {
-      try {
-        return readFileSync(join(o.home.dir, 'brands', brand, 'BRAND.md'), 'utf8').trim() !== '';
-      } catch {
-        return false;
-      }
-    },
+    known: (brand) =>
+      Object.values(readBrandFile(o.home, brand).sections ?? {}).some((s) => s.trim() !== ''),
     notes: notesOf(c),
     said: c.turns.map((t) => t.prompt),
     sessions: o.sessions(),
