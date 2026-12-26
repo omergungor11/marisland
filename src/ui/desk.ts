@@ -254,7 +254,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
         saveMark();
       }
     }
-    if (mark.face !== 'terminal' || !layout.dock || !store.ready) return;
+    if (mark.face !== 'terminal' || !layout.dock || !store.ready) return term.hide();
     if (follow && !term.busy()) {
       term.show(follow);
       follow = '';

@@ -42,6 +42,8 @@ export interface DockTerm {
   /** The user is typing or choosing here: another view must not change the session under them. */
   busy(): boolean;
   render(now: number): void;
+  /** Off screen: a bridge may come and go meanwhile, so the next render asks for the gap. */
+  hide(): void;
   /** Keyboard into the output (never onto a button). */
   focus(): void;
   dispose(): void;
@@ -409,6 +411,9 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
     show,
     busy: () => !menu.hidden || document.activeElement === field,
     render,
+    hide() {
+      online = false;
+    },
     focus: () => log.body.focus({ preventScroll: true }),
     dispose() {
       arm('');
