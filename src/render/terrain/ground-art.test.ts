@@ -5,7 +5,7 @@ import { THEME_IDS, heightAt } from '../../world/types.ts';
 import { CARPET, COMPASS_MOSAIC, MARINA_QUAY, PRISM_POOLS } from '../../content/ground-art.ts';
 import { CONTACT_SHADE } from '../../content/ground.ts';
 import { MARINA_SITE } from '../../content/themes/hq-horseshoe-site.ts';
-import { groundArtUniforms, marinaUniforms } from './ground-art.ts';
+import { groundArtUniforms, marinaUniforms, prismBox } from './ground-art.ts';
 
 /** Ground art uniforms (TASK-468): compass rays = the HQ gates' bearings, prism pools = the arches. */
 describe('ground art uniforms', () => {
@@ -50,6 +50,18 @@ describe('ground art uniforms', () => {
     const on = (u.uPrism.value as THREE.Vector4[]).filter((p) => p.w > 0.5);
     expect(on.length).toBe(Math.min(arches.length, PRISM_POOLS.maxArches));
     on.forEach((p, k) => expect([p.x, p.y]).toEqual([arches[k].x, arches[k].z]));
+  });
+
+  it('boxes everything the prism pools can light (TASK-735)', () => {
+    const P = PRISM_POOLS;
+    const box = prismBox([new THREE.Vector4(10, 20, 3, 1), new THREE.Vector4(-4, 26, 3, 1)]);
+    // day: the offset centre plus the longest half axis; night: the round pool
+    const reach = Math.max(P.maxOffset + P.length * (1 + P.stretch), P.nightRadius);
+    expect(box.x).toBeLessThanOrEqual(-4 - reach);
+    expect(box.y).toBeLessThanOrEqual(20 - reach);
+    expect(box.z).toBeGreaterThanOrEqual(10 + reach);
+    expect(box.w).toBeGreaterThanOrEqual(26 + reach);
+    expect(prismBox([]).toArray()).toEqual([0, 0, 0, 0]);
   });
 
   it('lays the Marketing carpet over the Ad Boulevard (TASK-481): centre, heading, size, height', () => {

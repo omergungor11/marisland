@@ -35,6 +35,7 @@ import {
   GROUND_ART_PARS_GLSL,
   groundArtUniforms,
 } from './ground-art.ts';
+import { SEABED_SKIP_GLSL, SEABED_SKIP_PARS_GLSL } from './seabed-skip.ts';
 import { LAVA_COLOR_GLSL, LAVA_EMISSIVE_GLSL, LAVA_PARS_GLSL, lavaUniforms } from '../lava.ts';
 import { LAKE_COLOR_GLSL, LAKE_EMISSIVE_GLSL, LAKE_PARS_GLSL, lakeUniforms } from '../lake.ts';
 
@@ -95,6 +96,7 @@ export function createTerrainMaterial(
   }
   const uniforms: Record<string, THREE.IUniform> = {
     uTime: SHARED.uTime,
+    uSwell: SHARED.uSwell,
     uHorizon: SHARED.uHorizon,
     uDebugMask: SHARED.uDebugMask,
     uCloudShadow: SHARED.uCloudShadow,
@@ -184,6 +186,7 @@ uniform sampler2D uTerrainSdf;
 uniform sampler2D uTerrainZone;
 uniform sampler2D uTerrainHeight;
 uniform vec4 uTerrainGrid;
+${SEABED_SKIP_PARS_GLSL}
 ${groundGlsl()}
 uniform vec4 uBrush;
 uniform vec3 uBrushCol;
@@ -222,14 +225,20 @@ vec3 marVoroEdge(vec2 p, float t) {
    each edge draws its own width (weak edges drop out) and swells toward the junctions, so the web
    breaks up instead of drawing an even mesh. */
 float marCausticOct(vec2 p, float t, float cpx) {
+  float ff = smoothstep(${f(F.caustic.fade[0])}, ${f(F.caustic.fade[1])}, cpx);
+  if (ff >= 1.0) return ${f(F.caustic.farLift)};
   vec3 e = marVoroEdge(p, t);
   float we = ${f(F.caustic.width)} * mix(${f(F.caustic.edge.width[0])}, ${f(F.caustic.edge.width[1])}, e.y)
            * mix(${f(F.caustic.edge.taper[0])}, ${f(F.caustic.edge.taper[1])}, smoothstep(0.45, 0.7, e.z));
   float w = max(we, ${f(F.caustic.edge.minPx)} * cpx);
   float line = (1.0 - smoothstep(0.0, w, e.x)) * we / w
              * smoothstep(${f(F.caustic.edge.drop[0])}, ${f(F.caustic.edge.drop[1])}, e.y) * ${f(F.caustic.edge.norm)};
-  return mix(line, ${f(F.caustic.farLift)}, smoothstep(${f(F.caustic.fade[0])}, ${f(F.caustic.fade[1])}, cpx));
+  return mix(line, ${f(F.caustic.farLift)}, ff);
 }`,
+      )
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `${SEABED_SKIP_GLSL}#include <clipping_planes_fragment>`,
       )
       .replace(
         '#include <color_fragment>',
@@ -275,18 +284,6 @@ ${LAKE_COLOR_GLSL}
                 * (1.0 - uNight) * smoothstep(${f(F.caustic.sunY[0])}, ${f(F.caustic.sunY[1])}, normalize(uSunDir).y) * (1.0 - uDebugMask);
     float marCpx = max(length(marDPx.xz), length(marDPy.xz)) / ${f(F.caustic.cell)};
     if (marCk > 0.0) {
-      float marCt = uTime * ${f(F.caustic.speed)};
-      // TASK-679: uneven cells (lattice bent by value noise) and a slow patch field, so the web
-      // stops reading as an even net from above; less gain over pale sand
-      vec2 marCw = vMarWorld.xz / ${f(F.caustic.warp.scale)};
-      vec2 marCp = vMarWorld.xz / ${f(F.caustic.cell)} + vec2(0.031, 0.022) * uTime
-                 + ${f(2 * F.caustic.warp.amount)} * (vec2(marVNoise(marCw), marVNoise(marCw + 31.7)) - 0.5);
-      float marCst = marCausticOct(marCp, marCt, marCpx);
-      vec2 marCq = mat2(0.8, 0.6, -0.6, 0.8) * marCp * ${f(F.caustic.octave)} - vec2(0.047, 0.018) * uTime + 13.7;
-      marCst += ${f(F.caustic.second)} * marCausticOct(marCq, -1.3 * marCt, marCpx * ${f(F.caustic.octave)});
-      float marCpa = mix(${f(F.caustic.patch.range[0])}, ${f(F.caustic.patch.range[1])},
-                         smoothstep(0.2, 0.8, marVNoise((vMarWorld.xz + ${f(F.caustic.patch.drift)} * uTime) / ${f(F.caustic.patch.scale)})));
-      marCpa = mix(marCpa, ${f((F.caustic.patch.range[0] + F.caustic.patch.range[1]) / 2)}, smoothstep(${f(F.caustic.fade[0])}, ${f(F.caustic.fade[1])}, marCpx));
       float marCl = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
       float marCg = ${f(F.caustic.gain)} * (1.0 - ${f(F.caustic.bright.amount)} * smoothstep(${f(F.caustic.bright.lum[0])}, ${f(F.caustic.bright.lum[1])}, marCl));
       // TASK-686: low-pass by view footprint (geometric mean of the pixel's seabed footprint, in
@@ -294,8 +291,25 @@ ${LAKE_COLOR_GLSL}
       // HQ bay from 85 u keeps a faint web and the shelf ring at island scale none
       float marCva = sqrt(abs(marDPx.x * marDPy.z - marDPx.z * marDPy.x)) / ${f(F.caustic.cell)};
       float marCv = smoothstep(${f(F.caustic.view[0])}, ${f(F.caustic.view[1])}, marCva);
-      marCst = mix(marCst, ${f(F.caustic.farLift * (1 + F.caustic.second))}, marCv);
-      marCpa = mix(marCpa, 1.0, marCv);
+      float marCst = ${f(F.caustic.farLift * (1 + F.caustic.second))};
+      float marCpa = 1.0;
+      // TASK-735: nothing of the web is left where the fold is complete (map views)
+      if (marCv < 1.0) {
+        float marCt = uTime * ${f(F.caustic.speed)};
+        // TASK-679: uneven cells (lattice bent by value noise) and a slow patch field, so the web
+        // stops reading as an even net from above; less gain over pale sand
+        vec2 marCw = vMarWorld.xz / ${f(F.caustic.warp.scale)};
+        vec2 marCp = vMarWorld.xz / ${f(F.caustic.cell)} + vec2(0.031, 0.022) * uTime
+                   + ${f(2 * F.caustic.warp.amount)} * (vec2(marVNoise(marCw), marVNoise(marCw + 31.7)) - 0.5);
+        marCst = marCausticOct(marCp, marCt, marCpx);
+        vec2 marCq = mat2(0.8, 0.6, -0.6, 0.8) * marCp * ${f(F.caustic.octave)} - vec2(0.047, 0.018) * uTime + 13.7;
+        marCst += ${f(F.caustic.second)} * marCausticOct(marCq, -1.3 * marCt, marCpx * ${f(F.caustic.octave)});
+        marCpa = mix(${f(F.caustic.patch.range[0])}, ${f(F.caustic.patch.range[1])},
+                     smoothstep(0.2, 0.8, marVNoise((vMarWorld.xz + ${f(F.caustic.patch.drift)} * uTime) / ${f(F.caustic.patch.scale)})));
+        marCpa = mix(marCpa, ${f((F.caustic.patch.range[0] + F.caustic.patch.range[1]) / 2)}, smoothstep(${f(F.caustic.fade[0])}, ${f(F.caustic.fade[1])}, marCpx));
+        marCst = mix(marCst, ${f(F.caustic.farLift * (1 + F.caustic.second))}, marCv);
+        marCpa = mix(marCpa, 1.0, marCv);
+      }
       diffuseColor.rgb *= 1.0 + marCg * marCst * marCpa * marCk;
     }
   }
@@ -722,7 +736,8 @@ const GROUND_COLOR_GLSL = /* glsl */ `
       // threshold the smooth colour's position at 0.5 (keeping its off-axis part); only where A and
       // B clearly differ and while a cell spans > 1 px. Same-class patches (forest floor in grass)
       // stay smooth, so no small patch thresholds away up close (mean-preserving across the ladder).
-      if (marK > 0.0) {
+      // Four corners of one zone have no B (TASK-735: the whole open seabed, most of a lawn).
+      if (marK > 0.0 && (marZn[0] != marZn[1] || marZn[0] != marZn[2] || marZn[0] != marZn[3])) {
         int marNa = (marF.x >= 0.5 ? 1 : 0) + (marF.y >= 0.5 ? 2 : 0);
         vec3 marCa = marAlb[marNa];
         int marKa = marZoneClass(marZn[marNa]);

@@ -93,12 +93,30 @@ export function groundArtUniforms(world: WorldData): Record<string, THREE.IUnifo
       value: [lin(CM.paving), lin(CM.grout), lin(CM.inlay), lin(CM.accents.hq)],
     },
     uPrism: { value: prisms },
+    uPrismBox: { value: prismBox(prisms.slice(0, n)) },
     uPrismCol: { value: PP.colors.map(lin) },
     uSunSkyDir: SHARED.uSunSkyDir,
     uSunColor: SHARED.uSunColor,
     uGolden: SHARED.uGolden,
     uWeather: SHARED.uWeather,
   };
+}
+
+/** The xz box (min x, z, max x, z) the pools of `arches` can reach; no arch: empty (TASK-735). */
+export function prismBox(arches: readonly THREE.Vector4[]): THREE.Vector4 {
+  if (!arches.length) return new THREE.Vector4(0, 0, 0, 0);
+  const pad = Math.max(
+    PP.maxOffset + Math.max(PP.length * (1 + PP.stretch), PP.width),
+    PP.nightRadius,
+  );
+  const x = arches.map((a) => a.x);
+  const z = arches.map((a) => a.y);
+  return new THREE.Vector4(
+    Math.min(...x) - pad,
+    Math.min(...z) - pad,
+    Math.max(...x) + pad,
+    Math.max(...z) + pad,
+  );
 }
 
 /**
@@ -215,6 +233,7 @@ uniform vec4 uCompassRay[${CM.maxRays}];
 uniform vec3 uCompassCol[${CM.maxRays}];
 uniform vec3 uCompassInk[4];
 uniform vec4 uPrism[${PP.maxArches}];
+uniform vec4 uPrismBox;
 uniform vec3 uPrismCol[${PP.colors.length}];
 uniform vec3 uSunSkyDir;
 uniform vec3 uSunColor;
@@ -472,7 +491,7 @@ export const GROUND_ART_COLOR_GLSL = /* glsl */ `
 /** Prism-arch light pools (added light × albedo, after the cloud shadow). */
 export const GROUND_ART_LIGHT_GLSL = /* glsl */ `
 #ifdef MAR_PRISM
-  if (uPrism[0].w > 0.5) {
+  if (all(greaterThan(vMarWorld.xz, uPrismBox.xy)) && all(lessThan(vMarWorld.xz, uPrismBox.zw))) {
     vec3 marS = uSunSkyDir;
     float marDay = smoothstep(${f(PP.sunY[0])}, ${f(PP.sunY[1])}, marS.y) * mix(${f(PP.day)}, ${f(PP.golden)}, uGolden)
                  * (1.0 - smoothstep(0.0, 0.5, uWeather.y));
