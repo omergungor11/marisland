@@ -7,8 +7,10 @@
  * remembers. Clock changes: a time that the day does not have (spring) is skipped, a time it has
  * twice (autumn) counts at its first occurrence only.
  */
+import { MORNING } from '../src/content/morning.ts';
 import { SCHEDULE } from '../src/content/schedule.ts';
 import type {
+  ChatTurnStatus,
   FleetSchedule,
   ScheduleInput,
   ScheduleLogEntry,
@@ -123,6 +125,8 @@ export interface DecideInput {
   live: ReadonlySet<string>;
   /** The project is registered and its directory is there and writable. */
   projectOk(id: string): boolean;
+  /** TASK-751: one more reason not to start, asked last, when nothing else speaks against it. */
+  refuse?(s: FleetSchedule): ScheduleSkip | undefined;
 }
 
 export interface Decision {
@@ -173,7 +177,7 @@ export function decide(i: DecideInput): Decision[] {
     if (s.project !== undefined && !i.projectOk(s.project)) return 'project';
     const used = startsOn(i.log, d.day, i.now) + given.filter((g) => g.day === d.day).length;
     if (!(used < i.maxPerDay)) return 'cap';
-    return undefined;
+    return i.refuse?.(s);
   };
   return due.map((d) => {
     const skip = reason(d);
@@ -209,6 +213,7 @@ export function nextDue(
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const isTime = (v: unknown): v is string => typeof v === 'string' && TIME.test(v);
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -216,7 +221,8 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
 /** Copies the known fields of a `save`; throws with the message the panel shows. */
 export function parseSchedule(v: unknown): ScheduleInput {
   if (!isObj(v)) throw new Error('görev bir nesne olmalı');
-  if (typeof v.id !== 'string' || !UUID.test(v.id)) throw new Error('görev kimliği geçersiz');
+  if (typeof v.id !== 'string' || !UUID.test(v.id) || v.id === MORNING.id)
+    throw new Error('görev kimliği geçersiz');
   const island = THEME_IDS.find((t) => t === v.island);
   if (!island) throw new Error('ada geçersiz');
   if (
@@ -231,7 +237,7 @@ export function parseSchedule(v: unknown): ScheduleInput {
   // the prompt is an argument of `claude`: it must not read as one of its flags
   if (prompt.startsWith('-')) throw new Error('prompt "-" ile başlayamaz');
   if (prompt.includes('\0')) throw new Error('prompt geçersiz karakter içeriyor');
-  if (typeof v.time !== 'string' || !TIME.test(v.time)) throw new Error('saat SS:DD olmalı');
+  if (!isTime(v.time)) throw new Error('saat SS:DD olmalı');
   const days = v.days;
   if (
     !Array.isArray(days) ||
@@ -250,9 +256,45 @@ export function parseSchedule(v: unknown): ScheduleInput {
   };
 }
 
+/** The morning summary in `schedules.json` (TASK-751); absent until it is turned on once. */
+export interface MorningTask {
+  time: string;
+  enabled: boolean;
+  enabledAt?: number;
+  createdAt: number;
+  /** What the user agreed to; a higher `MORNING.capUsd` of a later version waits for a new yes. */
+  capUsd: number;
+  /** Log lines there were when it was turned on: a start after them that lies in the future blocks. */
+  from: number;
+  failedOff?: number;
+  overCap?: number;
+  /** Until when the last finished summary looked. */
+  upTo?: number;
+  /** Kept here, so that the cost outlives the conversation. */
+  last?: { turn: string; status: ChatTurnStatus; costUsd?: number };
+}
+
 export interface ScheduleFile {
   paused: boolean;
   items: FleetSchedule[];
+  morning?: MorningTask;
+}
+
+const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const isMaybeNum = (x: unknown): boolean => x === undefined || isNum(x);
+
+function parseMorning(v: unknown): MorningTask {
+  if (
+    !isObj(v) ||
+    !isTime(v.time) ||
+    typeof v.enabled !== 'boolean' ||
+    ![v.createdAt, v.capUsd, v.from].every(isNum) ||
+    ![v.enabledAt, v.failedOff, v.overCap, v.upTo].every(isMaybeNum) ||
+    (v.enabled && !isNum(v.enabledAt)) ||
+    !(v.last === undefined || (isObj(v.last) && typeof v.last.turn === 'string'))
+  )
+    throw new Error('schedules.json: unexpected shape');
+  return v as unknown as MorningTask;
 }
 
 /** Strict: throws on anything unexpected, so a damaged file starts nothing. */
@@ -277,7 +319,11 @@ export function parseScheduleFile(text: string): ScheduleFile {
   });
   if (new Set(items.map((s) => s.id)).size !== items.length)
     throw new Error('schedules.json: duplicate id');
-  return { paused: o.paused, items };
+  return {
+    paused: o.paused,
+    items,
+    ...(o.morning !== undefined ? { morning: parseMorning(o.morning) } : {}),
+  };
 }
 
 const KINDS: readonly unknown[] = ['start', 'skip', 'fail', 'off'];

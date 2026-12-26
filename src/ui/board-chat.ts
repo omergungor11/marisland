@@ -9,6 +9,7 @@
 import { BRAND } from '../content/brand.ts';
 import { CHAT, CHAT_VIEW as V } from '../content/chat.ts';
 import { FLEET_TERM } from '../content/fleet.ts';
+import { MORNING } from '../content/morning.ts';
 import { THEMES } from '../content/themes.ts';
 import {
   atEnd,
@@ -162,6 +163,8 @@ export function createChatTab(
   let recipeSaid: { id: string; text: string } | null = null;
   /** Capture only (`@ad,<id>`): that conversation's finished route as not kept yet, its name field open. */
   let naming = '';
+  /** The unread message this page has said it shows (TASK-751). */
+  let readSent = '';
   /** Last turn's state, to announce its end; each card's run state, to announce a change. */
   let lastState = '';
   const runStates = new Map<string, string>();
@@ -487,7 +490,14 @@ export function createChatTab(
     const name = who(c?.brand);
     turns.forEach((t, i) => {
       const n = nodes.get(t.id) as TurnNode;
-      setHtml(n.me, `<p><span class="mar-jsr">${esc(V.you)}: </span>${esc(t.prompt)}</p>`);
+      // a morning summary answers nobody: its day stands where the message would be (TASK-751)
+      n.me.classList.toggle('mar-chat-auto', !!t.auto);
+      setHtml(
+        n.me,
+        t.auto
+          ? `<p>${esc(`${MORNING.title} · ${relTime(t.at, o.now(), o.tzMin(o.now()))}`)}</p>`
+          : `<p><span class="mar-jsr">${esc(V.you)}: </span>${esc(t.prompt)}</p>`,
+      );
       setHtml(n.agent, agentHtml(t, name, i === turns.length - 1));
       const m = model(t.id);
       if (m) {
@@ -498,7 +508,8 @@ export function createChatTab(
         if (was !== undefined && was !== m.status && m.status) put(live, `${m.title}: ${m.status}`);
         runStates.set(t.id, m.status);
       }
-      put(n.foot, t.costUsd === undefined ? '' : V.cost(usd(t.costUsd)));
+      const cost = t.auto ? MORNING.cost : usd;
+      put(n.foot, t.costUsd === undefined ? '' : V.cost(cost(t.costUsd)));
     });
   };
   const renderList = (now: number): void => {
@@ -524,7 +535,7 @@ export function createChatTab(
         : '';
       setHtml(
         rows.get(c.id) as HTMLLIElement,
-        `<button type="button" data-chat="${esc(c.id)}" data-k="chat:${esc(c.id)}"${c.id === cur ? ' aria-current="true"' : ''}><b>${esc(c.title || V.untitled)}</b><span>${esc(who(c.brand))} · <i data-s="${c.status}">${esc(V.status[c.status])}</i> · ${esc(relTime(c.updatedAt, now, tz))}</span>${tag}</button>`,
+        `<button type="button" data-chat="${esc(c.id)}" data-k="chat:${esc(c.id)}"${c.id === cur ? ' aria-current="true"' : ''}><b>${esc(c.title || V.untitled)}</b><span>${esc(who(c.brand))} · <i data-s="${c.status}">${esc(V.status[c.status])}</i> · ${esc(relTime(c.updatedAt, now, tz))}</span>${c.unread ? `<span class="mar-atag mar-chat-unread">${esc(MORNING.unread)}</span>` : ''}${tag}</button>`,
       );
     }
     if (had && document.activeElement !== active)
@@ -668,6 +679,14 @@ export function createChatTab(
       const to = place ? (left.get(key) ?? 'end') : stick ? 'end' : null;
       if (to !== null) scrollTo(isNew ? 0 : to);
       place = false;
+    }
+    // on screen, not only chosen: a narrow card may show the list, the tab may be in the background
+    if (c?.unread && turns && shown && document.visibilityState === 'visible') {
+      const what = `${c.id}:${c.updatedAt}:${store.bridge?.startedAt}`;
+      if (what !== readSent) {
+        readSent = what;
+        store.send({ type: 'chat', op: 'read', id: c.id });
+      }
     }
     const last = turns?.at(-1);
     const state = last ? `${last.id}:${last.status}` : '';

@@ -106,7 +106,7 @@ export function recordJob(
 /* ---------------------------------------------------------------- what a chat is told */
 
 /** Nothing in it can close the mark around it, or open one. */
-const plain = (s: string, max: number): string =>
+export const plain = (s: string, max: number): string =>
   oneLine(s, max).replaceAll('<', '‹').replaceAll('>', '›');
 const day = (at: number): string => new Date(at).toISOString().slice(0, 10);
 const head = (j: BrandJob): string =>

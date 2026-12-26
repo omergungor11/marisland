@@ -85,6 +85,7 @@ import { allowedRequest } from './origin.ts';
 import { createScheduler, offState } from './scheduler.ts';
 import { createStudio, type StudioClient } from './studio.ts';
 import { createChat } from './chat.ts';
+import { morningInput } from './morning.ts';
 import { researchNotes } from './research-notes.ts';
 import { routeIslands } from './route-rules.ts';
 import { createTerminalWatcher } from './terminal.ts';
@@ -1091,6 +1092,24 @@ const scheduler = schedCfg.enabled
       },
       start: (cmd, mark) => startSession({ type: 'start', ...cmd }, mark),
       publish: (schedules) => broadcast({ type: 'schedules', schedules }),
+      // TASK-751
+      morning: {
+        enabled: chatEnabled(process.env),
+        busy: () => chat.morning.busy(),
+        input: (since) =>
+          morningInput({
+            now: Date.now(),
+            tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            since,
+            sessions: allSessions(),
+            gates: index.gates,
+            routes: routes.list(),
+            brands: loadBrands(home),
+            chats: chat.spent(),
+          }),
+        run: (...a) => chat.morning.run(...a),
+        status: (turn) => chat.morning.status(turn),
+      },
     })
   : undefined;
 
@@ -1300,7 +1319,7 @@ function handleCommand(ws: WebSocket, raw: string, client: StudioClient): void {
     case 'schedule':
       try {
         if (!scheduler) throw new Error('zamanlanmış görevler kapalı');
-        scheduler.command(v);
+        scheduler.command(v, client.page);
       } catch (e) {
         reply({ type: 'error', message: (e as Error).message, command: 'schedule' });
       }

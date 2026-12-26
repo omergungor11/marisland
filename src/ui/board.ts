@@ -1,8 +1,10 @@
 import { ADMIN as A, type AdminTab } from '../content/fleet.ts';
+import { MORNING } from '../content/morning.ts';
 import { REPORT as R } from '../content/report.ts';
 import { SCHEDULE as S } from '../content/schedule.ts';
 import { STUDIO } from '../content/studio.ts';
 import { adminSpec } from '../core/params.ts';
+import { hasUnread } from '../fleet/chat-view.ts';
 import { needsLook } from '../fleet/schedule-view.ts';
 import { createChatTab } from './board-chat.ts';
 import type { BoardContext } from './board-context.ts';
@@ -71,6 +73,7 @@ export function createBoard(o: BoardContext): Board {
   const viewsEl = q<HTMLElement>('.mar-rep-views');
   const sessViewsEl = q<HTMLElement>('.mar-sch-views');
   const sessTab = q<HTMLElement>('[data-tab="sessionlar"]');
+  const chatTab = q<HTMLElement>('[data-tab="sohbet"]');
   const schedBtn = q<HTMLElement>('[data-sview="zamanli"]');
 
   let tab: AdminTab = 'projeler';
@@ -87,7 +90,7 @@ export function createBoard(o: BoardContext): Board {
   const jobs = createJobsTab({ ...o, openChat: (id) => openChat(id) }, projects.projects, () =>
     syncSearch(),
   );
-  const schedule = createScheduleView(o, projects.projects);
+  const schedule = createScheduleView({ ...o, openChat: (id) => openChat(id) }, projects.projects);
   const studio = createStudioView(o);
   const chat = createChatTab({ ...o, openJob: (id) => openJob(id) }, projects.projects);
   const kb = createKbView(o, {
@@ -110,7 +113,10 @@ export function createBoard(o: BoardContext): Board {
     const text = ` · ${jobs.count()}`;
     if (tabCount.textContent !== text) tabCount.textContent = text;
   };
-  /** A mark on the tab and on the view: a task was switched off by the bridge, or all have stopped. */
+  /**
+   * A mark on the tab and on the view: a task was switched off by the bridge, or all have stopped. And
+   * on Sohbet: a morning summary nobody has opened (TASK-751).
+   */
   const renderAlert = (): void => {
     const on = needsLook(o.store.schedules);
     for (const b of [sessTab, schedBtn]) {
@@ -118,6 +124,10 @@ export function createBoard(o: BoardContext): Board {
       if (on) b.title = S.alert;
       else b.removeAttribute('title');
     }
+    const news = hasUnread(o.store.chat);
+    chatTab.classList.toggle('mar-sch-dot', news);
+    if (news) chatTab.title = MORNING.unreadTab;
+    else chatTab.removeAttribute('title');
   };
   function render(): void {
     for (const b of tabsEl.querySelectorAll<HTMLButtonElement>('[data-tab]'))

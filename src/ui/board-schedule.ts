@@ -1,10 +1,12 @@
 import { FLEET_TERM } from '../content/fleet.ts';
 import { INBOX } from '../content/inbox.ts';
+import { MORNING as M } from '../content/morning.ts';
 import { SCHEDULE as S } from '../content/schedule.ts';
 import { THEMES } from '../content/themes.ts';
 import type {
   FleetProject,
   FleetSession,
+  MorningState,
   ScheduleCommand,
   ScheduleInput,
   ScheduleLogEntry,
@@ -15,6 +17,9 @@ import {
   costText,
   daysText,
   logText,
+  morningLog,
+  morningOff,
+  morningRun,
   nextText,
   parseTime,
   pastCost,
@@ -30,11 +35,16 @@ import { escHtml as esc } from './md.ts';
  * Session'lar → Zamanlanmış (TASK-733): the schedules, what they did, and the form of a new one.
  * The bridge decides and enforces; this view sends `schedule` commands and shows its state. Every
  * step that lets something run without the user, spends quota or deletes asks first, in the row.
+ *
+ * Above them the morning summary (TASK-751): one switch, whose question names the most it can cost.
  */
 export interface ScheduleView {
   el: HTMLElement;
   render(): void;
-  /** `new`, `on,<n>`, `run,<n>`, `del,<n>` (n-th schedule); with the mock also `off`, `empty`. */
+  /**
+   * `new`, `on,<n>`, `run,<n>`, `del,<n>` (n-th schedule), `sabah` (the question before the morning
+   * summary); with the mock also `off`, `empty`, `sabah-sohbet`, `sabah-sinir`.
+   */
   show(arg: string): void;
   dispose(): void;
 }
@@ -47,7 +57,10 @@ const ASK = { on: S.askOn, run: S.askRun, del: S.askDel } as const;
 const signature = (s: ScheduleInput): string =>
   JSON.stringify([s.island, s.project ?? '', s.prompt, s.time, s.days]);
 
-export function createScheduleView(o: BoardContext, projects: () => FleetProject[]): ScheduleView {
+export function createScheduleView(
+  o: BoardContext & { openChat(id: string): void },
+  projects: () => FleetProject[],
+): ScheduleView {
   const { store } = o;
   const el = document.createElement('div');
   el.className = 'mar-sch';
@@ -63,6 +76,7 @@ export function createScheduleView(o: BoardContext, projects: () => FleetProject
       </div>
       <div class="mar-sch-notes" role="status"></div>
       <div class="mar-sch-form"></div>
+      <section class="mar-sch-item mar-sch-morning" aria-label="${esc(M.title)}"><div></div><div class="mar-sch-mask"></div></section>
       <ul class="mar-sch-list"></ul>
       <p class="mar-sch-rules"></p>
       <section class="mar-sch-log"></section>
@@ -74,6 +88,8 @@ export function createScheduleView(o: BoardContext, projects: () => FleetProject
   const pauseBtn = q<HTMLButtonElement>('[data-act="pause"]');
   const notes = q<HTMLElement>('.mar-sch-notes');
   const formEl = q<HTMLElement>('.mar-sch-form');
+  const morningEl = q<HTMLElement>('.mar-sch-morning > div');
+  const morningAsk = q<HTMLElement>('.mar-sch-mask');
   const list = q<HTMLElement>('.mar-sch-list');
   const rules = q<HTMLElement>('.mar-sch-rules');
   const logEl = q<HTMLElement>('.mar-sch-log');
@@ -87,11 +103,22 @@ export function createScheduleView(o: BoardContext, projects: () => FleetProject
   let localNote = '';
   let logOpen = false;
   /** Mock only: a state the sample data does not have (`show`). */
-  let sample: '' | 'off' | 'empty' = '';
+  let sample: '' | 'off' | 'empty' | 'sabah' | 'sabah-sohbet' | 'sabah-sinir' = '';
+  /** The summary's question is open: the cap it names, and since when it can be read. */
+  let asking: { cap: number; at: number; fresh: boolean } | null = null;
 
   const state = (): ScheduleState | undefined => {
-    const s = store.schedules;
+    let s = store.schedules;
     if (!s || !sample) return s;
+    const { last, ...m } = s.morning!;
+    const none: MorningState = { ...m, enabled: false, nextAt: null };
+    if (sample === 'sabah') return { ...s, morning: none };
+    if (sample === 'sabah-sohbet') return { ...s, morning: { ...none, why: 'chat' } };
+    if (sample === 'sabah-sinir') {
+      const cost = M.capUsd * 1.4;
+      return { ...s, morning: { ...none, overCap: cost, last: { ...last!, costUsd: cost } } };
+    }
+    if (sample === 'empty') s = { ...s, morning: none };
     return { ...s, enabled: sample !== 'off', items: [], log: [], startsToday: 0 };
   };
   const itemOf = (id: string): Item | undefined => state()?.items.find((s) => s.id === id);
@@ -116,7 +143,7 @@ export function createScheduleView(o: BoardContext, projects: () => FleetProject
     `<div class="mar-astate"><b>${esc(S.how.title)}</b>${
       old
         ? `<p>${esc(S.how.old)}</p>`
-        : `<p>${esc(S.how.text)}</p><p><code>${esc(S.how.command)}</code></p><p>${esc(S.how.or)}</p><p><code>${esc(S.how.config)}</code></p><p>${esc(S.how.after)}</p>`
+        : `<p>${esc(S.how.text)}</p><p><code>${esc(S.how.command)}</code></p><p>${esc(S.how.or)}</p><p><code>${esc(S.how.config)}</code></p><p>${esc(S.how.after)}</p><p>${esc(M.needs)}</p>`
     }</div>`;
 
   const sessionBtn = (s: FleetSession, key: string, text: string): string => {
@@ -124,6 +151,7 @@ export function createScheduleView(o: BoardContext, projects: () => FleetProject
     return `<button class="mar-alink mar-sch-ses" type="button" data-sid="${esc(s.id)}" data-k="${esc(key)}" title="${esc(s.title)}"><i style="--acc:${o.accents[s.island]};color:${g.color}">${g.svg}</i>${esc(text)}</button>`;
   };
   const entryHtml = (e: ScheduleLogEntry, key: string): string => {
+    if (e.id === M.id) return `<span>${esc(morningLog(e, state()?.morning))}</span>`;
     const s = e.sessionId ? store.sessions.get(e.sessionId) : undefined;
     const text = logText(e, s);
     return s && e.kind === 'start' ? sessionBtn(s, key, text) : `<span>${esc(text)}</span>`;
@@ -164,6 +192,80 @@ export function createScheduleView(o: BoardContext, projects: () => FleetProject
     }</dd></div></dl>${askHtml(s, st, now) || `<div class="mar-sch-acts">${act('run', S.run)}${act('edit', S.edit)}${act('del', S.remove)}</div>`}</li>`;
   };
 
+  const morningHtml = (st: ScheduleState, now: number): string => {
+    const m = st.morning;
+    if (!m) return `<b>${esc(M.title)}</b><p class="mar-sch-meta">${esc(M.why.old)}</p>`;
+    // off can always be pressed; on only when it could run
+    const locked = m.why !== undefined && !m.enabled;
+    const off = morningOff(m);
+    const fact = (name: string, text: string): string =>
+      `<div><dt>${esc(name)}</dt><dd>${text}</dd></div>`;
+    const last = m.last
+      ? `${esc(`${relTime(m.last.at, now, o.tzMin(now))} · ${morningRun(m.last)}`)}${
+          m.last.status && store.chat?.chats.some((c) => c.id === M.id)
+            ? ` <button class="mar-alink" type="button" data-act="m-open" data-k="m-open">${esc(M.open)}</button>`
+            : ''
+        }`
+      : esc(S.never);
+    return `<div class="mar-sch-top"><div class="mar-sch-main"><b>${esc(M.title)}</b><span class="mar-sch-meta">${esc(M.meta(m.time))}</span></div><button class="mar-sch-switch" type="button" role="switch" aria-checked="${m.enabled}" data-act="m-switch" data-k="m-switch" aria-label="${esc(M.switchLabel)}"${locked ? ' aria-disabled="true"' : ''}><i></i><span>${esc(m.enabled ? S.on : S.off)}</span></button></div>${
+      off
+        ? `<p class="mar-sch-warn"><span>${esc(off)}</span><button class="mar-abtn" type="button" data-act="m-off" data-k="m-off">${esc(S.ok)}</button></p>`
+        : ''
+    }${m.why ? `<p class="mar-sch-warn"><span>${esc(M.why[m.why])}</span></p>` : ''}<p class="mar-sch-about">${esc(M.about)}</p>${
+      // the question says the cap itself, and has to fit a low panel together with its buttons
+      asking
+        ? ''
+        : `<dl class="mar-sch-facts">${fact(M.cap, esc(M.capText(m.capUsd)))}${fact(S.next, esc(nextText(m, st.paused || st.problem !== undefined, now, (t) => o.tzMin(t))))}${fact(S.last, last)}</dl>`
+    }${
+      m.enabled && !asking
+        ? `<div class="mar-sch-acts"><button class="mar-alink" type="button" data-act="m-time" data-k="m-time">${esc(M.change)}</button></div>`
+        : ''
+    }`;
+  };
+  /** Built once per opening, as the form: a store event never touches the time being typed. */
+  const openMorning = (m: MorningState): void => {
+    asking = { cap: M.capUsd, at: performance.now(), fresh: true };
+    ask = null;
+    const title = M.ask.title(asking.cap);
+    morningAsk.innerHTML = `<div class="mar-sch-ask" role="group" aria-label="${esc(title)}"><b>${esc(title)}</b>${M.ask.lines.map((l) => `<p>${esc(l)}</p>`).join('')}<div class="mar-sch-mrow"><label class="mar-sch-field mar-sch-mtime"><span>${esc(M.ask.time)}</span><input class="mar-ainput" data-f="m-time" type="text" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="${esc(S.form.timeHint)}" value="${esc(m.time)}"></label><div class="mar-aform-acts"><button class="mar-abtn" type="button" data-act="m-no">${esc(S.cancel)}</button><button class="mar-abtn mar-abtn-go" type="button" data-act="m-yes">${esc(M.ask.go(asking.cap))}</button></div></div><p class="mar-aerr" role="alert" hidden></p></div>`;
+    focusAfter = '[data-act="m-no"]';
+  };
+  const closeMorning = (): void => {
+    asking = null;
+    morningAsk.innerHTML = '';
+  };
+  /** The one press that approves a run a day. */
+  const approveMorning = (e: MouseEvent): void => {
+    if (!asking || e.detail > 1 || e.timeStamp - asking.at < INBOX.armMs) return;
+    const time = parseTime(
+      morningAsk.querySelector<HTMLInputElement>('[data-f="m-time"]')?.value ?? '',
+    );
+    if (!time) {
+      const err = morningAsk.querySelector<HTMLElement>('.mar-aerr')!;
+      put(err, S.errors.time);
+      err.hidden = false;
+      return focusOn('[data-f="m-time"]');
+    }
+    const { cap } = asking;
+    closeMorning();
+    send({ type: 'schedule', op: 'morning', on: true, time, capUsd: cap });
+    focusAfter = '[data-act="m-switch"]';
+  };
+  const onMorning = (act: string, e: MouseEvent): void => {
+    const m = state()?.morning;
+    if (!m) return;
+    if (act === 'm-open') return o.openChat(M.id);
+    if (act === 'm-yes') approveMorning(e);
+    else if (act === 'm-no') {
+      closeMorning();
+      focusAfter = m.enabled ? '[data-act="m-time"]' : '[data-act="m-switch"]';
+    } else if (act === 'm-off' || (act === 'm-switch' && m.enabled)) {
+      closeMorning();
+      send({ type: 'schedule', op: 'morning', on: false });
+    } else if (!m.why && !asking) openMorning(m);
+    render();
+  };
+
   const logHtml = (st: ScheduleState, now: number): string => {
     const tz = o.tzMin(now);
     const rows = logOpen ? st.log : st.log.slice(0, S.logRows);
@@ -173,7 +275,7 @@ export function createScheduleView(o: BoardContext, projects: () => FleetProject
         ? `<ul>${rows
             .map(
               (e, i) =>
-                `<li><time>${esc(relTime(e.dueAt ?? e.at, now, tz))}</time><div><b>${disc(e.island)} ${esc(e.title)}</b>${entryHtml(e, `log:${st.log.length - i}`)}</div></li>`,
+                `<li><time>${esc(relTime(e.dueAt ?? e.at, now, tz))}</time><div><b>${e.id === M.id ? '' : `${disc(e.island)} `}${esc(e.title)}</b>${entryHtml(e, `log:${st.log.length - i}`)}</div></li>`,
             )
             .join('')}</ul>`
         : `<p>${esc(S.log.empty)}</p>`
@@ -286,6 +388,7 @@ export function createScheduleView(o: BoardContext, projects: () => FleetProject
   let focusAfter = '';
 
   const openAsk = (s: Item, kind: AskKind): void => {
+    closeMorning();
     ask = { id: s.id, kind, sig: signature(s), at: performance.now(), fresh: true };
   };
 
@@ -324,6 +427,9 @@ export function createScheduleView(o: BoardContext, projects: () => FleetProject
     const saveBtn = formEl.querySelector<HTMLButtonElement>('[data-act="save"]');
     saveBtn?.setAttribute('aria-disabled', String(saving !== null));
 
+    // what the question says no longer holds
+    if (asking && (st.morning?.why || !st.morning)) closeMorning();
+    setHtml(morningEl, morningHtml(st, now));
     const shown = st.items.filter((s) => s.id !== form?.id);
     setHtml(
       list,
@@ -338,6 +444,10 @@ export function createScheduleView(o: BoardContext, projects: () => FleetProject
     if (ask?.fresh) {
       ask.fresh = false;
       list.querySelector('.mar-sch-ask')?.closest('li')?.scrollIntoView({ block: 'nearest' });
+    }
+    if (asking?.fresh) {
+      asking.fresh = false;
+      morningAsk.scrollIntoView({ block: 'nearest' });
     }
     if (focusAfter) {
       focusOn(focusAfter);
@@ -366,6 +476,7 @@ export function createScheduleView(o: BoardContext, projects: () => FleetProject
     }
     if (d.day)
       return b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+    if (d.act?.startsWith('m-')) return onMorning(d.act, e);
     if (d.act === 'new') return openForm();
     if (d.act === 'save') return submit();
     if (d.act === 'form-cancel') {
@@ -411,7 +522,17 @@ export function createScheduleView(o: BoardContext, projects: () => FleetProject
     show(arg) {
       const [what, n] = arg.split(',');
       const s = store.schedules?.items[Number(n ?? 1) - 1];
-      if (store.mode === 'mock') sample = what === 'off' || what === 'empty' ? what : '';
+      closeMorning();
+      if (store.mode === 'mock')
+        sample =
+          what === 'off' ||
+          what === 'empty' ||
+          what === 'sabah' ||
+          what === 'sabah-sohbet' ||
+          what === 'sabah-sinir'
+            ? what
+            : '';
+      if (what === 'sabah' && store.schedules?.morning) openMorning(store.schedules.morning);
       if (what === 'new' && store.schedules?.enabled) openForm();
       else if (s && (what === 'on' || what === 'run' || what === 'del')) openAsk(s, what);
     },

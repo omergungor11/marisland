@@ -46,6 +46,8 @@ export const CHAT_CSS = `
 .mar-chat-scroll ol>li{display:flex;flex-direction:column;gap:7px;}
 .mar-chat-me{align-self:flex-end;max-width:85%;padding:7px 11px;border-radius:13px 13px 4px 13px;background:${UI.ink};color:#FFFFFF;font:700 13px/1.45 ${nun};}
 .mar-chat-me p,.mar-chat-reply,.mar-chat-q p,.mar-route-task{white-space:pre-wrap;}
+.mar-chat-me.mar-chat-auto{align-self:flex-start;max-width:100%;padding:0;background:none;color:${ink(0.3)};font:800 12px/1.3 ${nun};}
+.mar-chat-side li .mar-chat-unread{background:${UI.ink};color:#FFFFFF;}
 .mar-chat-agent{display:flex;flex-direction:column;align-items:flex-start;gap:6px;}
 .mar-chat-reply{font:600 13px/1.5 ${nun};}
 .mar-chat-q{align-self:stretch;padding:8px 11px;border-radius:12px;background:#4FC3C922;font:800 13px/1.45 ${nun};}
