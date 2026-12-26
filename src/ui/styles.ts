@@ -429,7 +429,7 @@ export const ADMIN_CSS = `
 /* touch: 36 px to hit; a filter disc keeps its size, a clear rim around it takes the finger */
 @media (pointer:coarse){
   .mar-admin-tabs button,.mar-insp .mar-insp-x,.mar-insp .mar-aisle,.mar-insp .mar-jobs-isles .mar-asf{min-height:36px;}
-  .mar-insp .mar-insp-x{min-width:36px;}
+  .mar-insp .mar-insp-btn.mar-insp-x{min-width:36px;}
   .mar-insp .mar-jobs-isles{row-gap:12px;}
   .mar-insp .mar-jobs-isles .mar-asdisc{position:relative;}
   .mar-insp .mar-jobs-isles .mar-asdisc::after{content:'';position:absolute;inset:-11px -3px;}
