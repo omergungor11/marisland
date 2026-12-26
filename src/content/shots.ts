@@ -2924,7 +2924,14 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
         390,
         844,
       ],
-      // TASK-751: the morning summaries, one of them not opened yet elsewhere in the list (`F-chat`)
+      // TASK-751: the morning summaries; the last one unread in a list tall enough to show it
+      [
+        'F-morning-unread',
+        'Chat · morning summary not opened yet',
+        'sohbet:00000000-0000-4000-8000-000000000750',
+        1280,
+        1300,
+      ],
       [
         'F-morning-talk',
         'Chat · morning summary',

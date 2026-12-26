@@ -33,7 +33,10 @@ export const SCHEDULE_CSS = `
 .mar-sch p.mar-sch-about{margin-top:5px;font:600 12px/1.45 ${nun};color:${muted(0.2)};}
 .mar-sch-switch[aria-disabled="true"]{opacity:.5;cursor:default;}
 .mar-sch p.mar-sch-warn span{overflow-wrap:anywhere;}
-.mar-sch-mtime{width:96px;margin:9px 0 0!important;}
+.mar-sch-mrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;}
+.mar-sch-mrow .mar-aform-acts{margin:0 0 0 auto;}
+.mar-sch-mtime{flex-direction:row;align-items:center;gap:8px;margin:0;}
+.mar-sch-mtime .mar-ainput{width:76px;}
 .mar-sch-top{display:flex;align-items:flex-start;gap:10px;}
 .mar-sch-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere;}
 .mar-sch-main b{font:800 13.5px/1.3 ${nun};}

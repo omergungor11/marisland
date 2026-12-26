@@ -103,15 +103,16 @@ export function createScheduleView(
   let localNote = '';
   let logOpen = false;
   /** Mock only: a state the sample data does not have (`show`). */
-  let sample: '' | 'off' | 'empty' | 'sabah-sohbet' | 'sabah-sinir' = '';
+  let sample: '' | 'off' | 'empty' | 'sabah' | 'sabah-sohbet' | 'sabah-sinir' = '';
   /** The summary's question is open: the cap it names, and since when it can be read. */
-  let asking: { cap: number; at: number } | null = null;
+  let asking: { cap: number; at: number; fresh: boolean } | null = null;
 
   const state = (): ScheduleState | undefined => {
     let s = store.schedules;
     if (!s || !sample) return s;
     const { last, ...m } = s.morning!;
     const none: MorningState = { ...m, enabled: false, nextAt: null };
+    if (sample === 'sabah') return { ...s, morning: none };
     if (sample === 'sabah-sohbet') return { ...s, morning: { ...none, why: 'chat' } };
     if (sample === 'sabah-sinir') {
       const cost = M.capUsd * 1.4;
@@ -210,7 +211,12 @@ export function createScheduleView(
       off
         ? `<p class="mar-sch-warn"><span>${esc(off)}</span><button class="mar-abtn" type="button" data-act="m-off" data-k="m-off">${esc(S.ok)}</button></p>`
         : ''
-    }${m.why ? `<p class="mar-sch-warn"><span>${esc(M.why[m.why])}</span></p>` : ''}<p class="mar-sch-about">${esc(M.about)}</p><dl class="mar-sch-facts">${fact(M.cap, esc(M.capText(m.capUsd)))}${fact(S.next, esc(nextText(m, st.paused || st.problem !== undefined, now, (t) => o.tzMin(t))))}${fact(S.last, last)}</dl>${
+    }${m.why ? `<p class="mar-sch-warn"><span>${esc(M.why[m.why])}</span></p>` : ''}<p class="mar-sch-about">${esc(M.about)}</p>${
+      // the question says the cap itself, and has to fit a low panel together with its buttons
+      asking
+        ? ''
+        : `<dl class="mar-sch-facts">${fact(M.cap, esc(M.capText(m.capUsd)))}${fact(S.next, esc(nextText(m, st.paused || st.problem !== undefined, now, (t) => o.tzMin(t))))}${fact(S.last, last)}</dl>`
+    }${
       m.enabled && !asking
         ? `<div class="mar-sch-acts"><button class="mar-alink" type="button" data-act="m-time" data-k="m-time">${esc(M.change)}</button></div>`
         : ''
@@ -218,10 +224,10 @@ export function createScheduleView(
   };
   /** Built once per opening, as the form: a store event never touches the time being typed. */
   const openMorning = (m: MorningState): void => {
-    asking = { cap: M.capUsd, at: performance.now() };
+    asking = { cap: M.capUsd, at: performance.now(), fresh: true };
     ask = null;
     const title = M.ask.title(asking.cap);
-    morningAsk.innerHTML = `<div class="mar-sch-ask" role="group" aria-label="${esc(title)}"><b>${esc(title)}</b>${M.ask.lines.map((l) => `<p>${esc(l)}</p>`).join('')}<label class="mar-sch-field mar-sch-mtime"><span>${esc(M.ask.time)}</span><input class="mar-ainput" data-f="m-time" type="text" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="${esc(S.form.timeHint)}" value="${esc(m.time)}"></label><p class="mar-aerr" role="alert" hidden></p><div class="mar-aform-acts"><button class="mar-abtn" type="button" data-act="m-no">${esc(S.cancel)}</button><button class="mar-abtn mar-abtn-go" type="button" data-act="m-yes">${esc(M.ask.go(asking.cap))}</button></div></div>`;
+    morningAsk.innerHTML = `<div class="mar-sch-ask" role="group" aria-label="${esc(title)}"><b>${esc(title)}</b>${M.ask.lines.map((l) => `<p>${esc(l)}</p>`).join('')}<div class="mar-sch-mrow"><label class="mar-sch-field mar-sch-mtime"><span>${esc(M.ask.time)}</span><input class="mar-ainput" data-f="m-time" type="text" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="${esc(S.form.timeHint)}" value="${esc(m.time)}"></label><div class="mar-aform-acts"><button class="mar-abtn" type="button" data-act="m-no">${esc(S.cancel)}</button><button class="mar-abtn mar-abtn-go" type="button" data-act="m-yes">${esc(M.ask.go(asking.cap))}</button></div></div><p class="mar-aerr" role="alert" hidden></p></div>`;
     focusAfter = '[data-act="m-no"]';
   };
   const closeMorning = (): void => {
@@ -439,6 +445,10 @@ export function createScheduleView(
       ask.fresh = false;
       list.querySelector('.mar-sch-ask')?.closest('li')?.scrollIntoView({ block: 'nearest' });
     }
+    if (asking?.fresh) {
+      asking.fresh = false;
+      morningAsk.scrollIntoView({ block: 'nearest' });
+    }
     if (focusAfter) {
       focusOn(focusAfter);
       focusAfter = '';
@@ -515,7 +525,11 @@ export function createScheduleView(
       closeMorning();
       if (store.mode === 'mock')
         sample =
-          what === 'off' || what === 'empty' || what === 'sabah-sohbet' || what === 'sabah-sinir'
+          what === 'off' ||
+          what === 'empty' ||
+          what === 'sabah' ||
+          what === 'sabah-sohbet' ||
+          what === 'sabah-sinir'
             ? what
             : '';
       if (what === 'sabah' && store.schedules?.morning) openMorning(store.schedules.morning);

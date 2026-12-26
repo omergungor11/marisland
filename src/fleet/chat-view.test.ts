@@ -75,7 +75,7 @@ describe('the Sohbet tab (TASK-743)', () => {
     const args = SHOT_PRESETS.filter((s) => s.admin?.startsWith('sohbet:')).map((s) =>
       s.admin!.slice(7),
     );
-    expect(args).toHaveLength(19);
+    expect(args).toHaveLength(20);
     for (const a of args) if (!a.startsWith('@')) expect(ids).toContain(a);
     for (const a of args) if (a.startsWith('@ad,')) expect(ids).toContain(a.slice(4));
   });
