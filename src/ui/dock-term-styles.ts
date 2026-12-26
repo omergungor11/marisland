@@ -45,6 +45,7 @@ export const DOCK_TERM_CSS = `
 .mar-tl.mar-tl-tight .mar-term-open em{display:inline;}
 .mar-tl .mar-tl-head .mar-term-head .mar-term-decide{background:${amber};box-shadow:0 2px 0 #E0A21F;}
 .mar-tl .mar-tl-head .mar-term-head .mar-term-stop.mar-term-sure{background:#B83A32;color:#FFFFFF;}
+.mar-tl .mar-tl-head .mar-term-head .mar-term-keep[hidden]{display:none;}
 .mar-term-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 .mar-term-menu{position:absolute;z-index:6;left:${DESK.layout.padX}px;bottom:calc(100% - ${DESK.layout.headH - 2}px);width:min(420px,calc(100% - ${2 * DESK.layout.padX}px));max-height:240px;overflow-y:auto;display:flex;flex-direction:column;padding:4px;border-radius:12px;background:${UI.surface};box-shadow:0 0 0 1.5px #3B3A5A33,0 8px 20px #3B3A5A40;scrollbar-width:thin;}
 .mar-term-menu[hidden]{display:none;}

@@ -14,6 +14,7 @@ import {
   type JobActions,
 } from '../fleet/job-actions.ts';
 import { createMarkStore, pruneMarks, setMark } from '../fleet/job-marks.ts';
+import { createSure } from '../fleet/sure.ts';
 import {
   boardOf,
   buildJobs,
@@ -214,9 +215,8 @@ export function createJobsTab(
   const drafts = createDrafts();
   /** The job whose menu, reply box or "try again" form is open ('' none). */
   let menuId = '';
-  /** The job whose "Durdur" was pressed once ('' none); it falls back by itself. */
-  let armed = '';
-  let armTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The job whose "Durdur" was pressed once; it falls back by itself. */
+  const sure = createSure((id) => fallBack(id));
   let replyId = '';
   let replyFor = '';
   let redoId = '';
@@ -349,10 +349,14 @@ export function createJobsTab(
         J.act.route,
       );
     if (act === 'decide' || act === 'ask') return '';
-    const sure = act === 'stop' && armed === job.id;
-    const tone = sure ? 'sure' : act === 'stop' ? 'quiet' : '';
-    const label = sure ? J.act.stopSure : J.act[act];
-    return button(job, `do:${job.id}:${act}`, `data-do="${act}"`, label, tone);
+    // with the menu open the question stands there
+    const ask = act === 'stop' && sure.id === job.id && menuId !== job.id;
+    const tone = ask ? 'sure' : act === 'stop' ? 'quiet' : '';
+    const label = ask ? J.act.stopSure : J.act[act];
+    const main = button(job, `do:${job.id}:${act}`, `data-do="${act}"`, label, tone);
+    return ask
+      ? main + button(job, `do:${job.id}:keep`, 'data-do="keep"', J.act.stopKeep, 'quiet')
+      : main;
   };
   /** Why the last command of this job was not taken ('' none). */
   const problemOf = (job: Job): string =>
@@ -602,7 +606,7 @@ export function createJobsTab(
       menu.el.remove();
       return;
     }
-    menu.draw(job.id, job.title, items, armed === job.id);
+    menu.draw(job.id, job.title, items, sure.id === job.id);
     if (menu.el.parentElement !== host) {
       host.append(menu.el);
       reveal = menu.el;
@@ -757,7 +761,7 @@ export function createJobsTab(
     colsEl.scrollTop = 0;
   };
   const showJob = (id: string): void => {
-    arm('');
+    sure.clear();
     openId = id;
     menuId = replyId = replyFor = redoId = '';
     for (const n of stepNodes.values()) n.remove();
@@ -789,8 +793,22 @@ export function createJobsTab(
     render();
     focusOn(openId ? `more:${id}` : `job:${id}`);
   };
+  /** "Vazgeç", Esc or the lapse: "Durdur" again, with the keyboard back on it. */
+  const fallBack = (id: string): void => {
+    const on = document.activeElement as HTMLElement | null;
+    const k = on && el.contains(on) ? (on.dataset.k ?? '') : '';
+    render();
+    if (/^(menu|do:.*):(keep|stop)$/.test(k))
+      focusOn(menuId === id ? 'menu:stop' : `do:${id}:stop`);
+  };
+  const keepGoing = (): void => {
+    const id = sure.id;
+    sure.clear();
+    fallBack(id);
+  };
   const back = (): boolean => {
-    if (menuId) closeMenu();
+    if (sure.id) keepGoing();
+    else if (menuId) closeMenu();
     else if (redoId) closeRedo();
     else if (replyId) closeReply();
     else return leaveJob();
@@ -823,18 +841,15 @@ export function createJobsTab(
     if (!drafts.submit(store, '', redo.island, o.now(), redo.agent, redo.project)) redoSent = null;
     render();
   };
-  const arm = (id: string): void => {
-    armed = id;
-    if (armTimer) clearTimeout(armTimer);
-    armTimer = id ? setTimeout(() => (arm(''), render()), J.sureMs) : null;
-  };
   const run = (act: JobAct, job: Job): void => {
     // cards move while jobs run: the first press only asks, on the job it was meant for
-    if (act === 'stop' && armed !== job.id) {
-      arm(job.id);
-      return render();
-    }
-    arm('');
+    if (act === 'stop') {
+      if (!sure.press(job.id)) {
+        render();
+        // on "Vazgeç", as in every other question
+        return focusOn(menuId === job.id ? 'menu:keep' : `do:${job.id}:keep`);
+      }
+    } else sure.clear();
     const fromMenu = menuId === job.id;
     menuId = '';
     unsent = '';
@@ -900,6 +915,7 @@ export function createJobsTab(
       if (!o.capture) menu.focus('first');
       return;
     }
+    if (d.do === 'keep') return keepGoing();
     if (d.do) {
       const job = build().jobs.find((j) => j.id === d.id);
       // the state may be ahead of the screen: only what is still offered
@@ -1007,8 +1023,8 @@ export function createJobsTab(
   const onOutside = (e: PointerEvent): void => {
     const t = e.target as HTMLElement;
     // a button answers for itself: a redraw now could take it away before its click
-    if (armed && !t.closest?.('button')) {
-      arm('');
+    if (sure.id && !t.closest?.('button')) {
+      sure.clear();
       render();
     }
     if (!menuId || menu.el.contains(t) || t.closest?.(`[data-more="${CSS.escape(menuId)}"]`))
@@ -1057,7 +1073,7 @@ export function createJobsTab(
     },
     back,
     dispose() {
-      arm('');
+      sure.clear();
       el.removeEventListener('click', onClick);
       el.removeEventListener('change', onChange);
       el.removeEventListener('keydown', onKey);

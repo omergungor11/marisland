@@ -344,6 +344,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     e.preventDefault();
     // an open job closes before the wide mode steps back (TASK-744)
     if (view.kind === 'board' && board.back()) return;
+    if (view.kind === 'session' && term.back()) return;
     back();
   };
   backBtn.addEventListener('click', back);

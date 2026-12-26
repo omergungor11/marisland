@@ -133,6 +133,7 @@ export const JOBS = {
     stop: 'Durdur',
     /** The second press: a card can move under the pointer. */
     stopSure: 'Evet, durdur',
+    stopKeep: 'Vazgeç',
     retry: 'Tekrar dene',
     pin: 'Sabitle',
     unpin: 'Sabitlemeyi kaldır',

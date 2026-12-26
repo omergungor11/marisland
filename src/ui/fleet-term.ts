@@ -1,11 +1,17 @@
 import { FLEET_TERM as T } from '../content/fleet.ts';
 import { PORTRAIT } from '../content/fleet-portrait.ts';
 import { SCHEDULE } from '../content/schedule.ts';
-import { SESSION_VIEW as V, TERMINAL_VIEW as X, WORK_STATE as W } from '../content/session-view.ts';
+import {
+  JOBS,
+  SESSION_VIEW as V,
+  TERMINAL_VIEW as X,
+  WORK_STATE as W,
+} from '../content/session-view.ts';
 import { STUDIO } from '../content/studio.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import { boxKey, boxState, createDrafts, type Drafts } from '../fleet/composer.ts';
+import { createSure } from '../fleet/sure.ts';
 import { askTail, filesWritten, shortPath, type LogBlock } from '../fleet/log.ts';
 import type { FleetSession } from '../fleet/protocol.ts';
 import { sessionDuration, sessionSpan, terminalMark } from '../fleet/rows.ts';
@@ -49,6 +55,8 @@ export interface FleetTerm {
   draft(island: ThemeId): void;
   close(): void;
   render(now: number): void;
+  /** Esc: takes back a first press of "Durdur"; false when there is none. */
+  back(): boolean;
   dispose(): void;
 }
 
@@ -92,6 +100,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       <textarea class="mar-fterm-prompt" rows="1" spellcheck="false" aria-label="${V.box.label}" aria-describedby="mar-ses-state"></textarea>
       <button class="mar-fterm-go" type="button"></button>
       <button class="mar-fterm-stop" type="button">${T.stop}</button>
+      <button class="mar-fterm-stop mar-fterm-keep" type="button" hidden>${JOBS.act.stopKeep}</button>
     </footer>`;
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
   const bot = q<HTMLElement>('.mar-fbot');
@@ -110,6 +119,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
   const prompt = q<HTMLTextAreaElement>('.mar-fterm-prompt');
   const go = q<HTMLButtonElement>('.mar-fterm-go');
   const stopBtn = q<HTMLButtonElement>('.mar-fterm-stop');
+  const keepBtn = q<HTMLButtonElement>('.mar-fterm-keep');
   const log = createSessionLog(o.onChange);
   el.insertBefore(log.el, note);
 
@@ -117,6 +127,25 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
   let sessionId = '';
   let draftIsland: ThemeId | null = null;
   const drafts = o.drafts ?? createDrafts();
+  /** The session whose "Durdur" was pressed once; it falls back by itself. */
+  const sure = createSure(() => fallBack());
+  const paintStop = (can: boolean): void => {
+    const ask = can && sure.id === sessionId;
+    stopBtn.hidden = !can;
+    put(stopBtn, ask ? JOBS.act.stopSure : T.stop);
+    stopBtn.toggleAttribute('data-sure', ask);
+    keepBtn.hidden = !ask;
+  };
+  /** "Vazgeç", Esc or the lapse. */
+  const fallBack = (): void => {
+    const held = document.activeElement === keepBtn || document.activeElement === stopBtn;
+    paintStop(!stopBtn.hidden);
+    if (held && !stopBtn.hidden) stopBtn.focus({ preventScroll: true });
+  };
+  const keepGoing = (): void => {
+    sure.clear();
+    fallBack();
+  };
   /** Agent chosen for the new session of an island (TASK-734). */
   const agents = new Map<ThemeId, string>();
   let filesOpen = false;
@@ -266,7 +295,8 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     go.hidden = b.stop;
     // not `disabled`: a focused button would lose the keyboard when the state changes
     go.setAttribute('aria-disabled', String(!b.canSend));
-    stopBtn.hidden = !b.stop;
+    if (!b.stop) sure.clear();
+    paintStop(b.stop);
     return b.canSend;
   };
 
@@ -357,9 +387,21 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
   const onAgent = (): void => {
     if (draftIsland) agents.set(draftIsland, agentEl.value);
   };
-  const onStop = (): void => {
-    drafts.stop(store, sessionId);
+  const onStop = (e: MouseEvent): void => {
+    // the second click of a double click must not confirm
+    if (e.detail > 1) return;
+    if (sure.press(sessionId)) {
+      drafts.stop(store, sessionId);
+      paintStop(!stopBtn.hidden);
+    } else {
+      paintStop(true);
+      keepBtn.focus({ preventScroll: true });
+    }
     o.onChange();
+  };
+  /** A held key must not press what it has just brought up. */
+  const onRepeat = (e: KeyboardEvent): void => {
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target !== prompt) e.preventDefault();
   };
   const onHead = (e: MouseEvent): void => {
     const b = (e.target as Element).closest<HTMLElement>('button');
@@ -376,6 +418,8 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
   termEl.addEventListener('click', onHead);
   go.addEventListener('click', submit);
   stopBtn.addEventListener('click', onStop);
+  keepBtn.addEventListener('click', keepGoing);
+  foot.addEventListener('keydown', onRepeat);
   prompt.addEventListener('keydown', onKey);
   prompt.addEventListener('input', onInput);
   agentEl.addEventListener('change', onAgent);
@@ -387,6 +431,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     },
     show(id) {
       if (mode === 'session' && id === sessionId) return;
+      sure.clear();
       mode = 'session';
       sessionId = id;
       draftIsland = null;
@@ -406,15 +451,24 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     },
     close() {
       if (mode === 'closed') return;
+      sure.clear();
       mode = 'closed';
       prompt.blur();
     },
     render,
+    back() {
+      if (!sure.id) return false;
+      keepGoing();
+      return true;
+    },
     dispose() {
       head.removeEventListener('click', onHead);
       termEl.removeEventListener('click', onHead);
       go.removeEventListener('click', submit);
       stopBtn.removeEventListener('click', onStop);
+      keepBtn.removeEventListener('click', keepGoing);
+      foot.removeEventListener('keydown', onRepeat);
+      sure.clear();
       prompt.removeEventListener('keydown', onKey);
       prompt.removeEventListener('input', onInput);
       agentEl.removeEventListener('change', onAgent);

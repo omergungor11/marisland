@@ -128,6 +128,8 @@ export const SESSION_CSS = `
 .mar-fterm .mar-fterm-go{background:var(--acc,${UI.secondary});color:var(--on-acc,#fff);}
 .mar-fterm .mar-fterm-go[aria-disabled="true"]{background:#3B3A5A12;color:${quiet};box-shadow:none;cursor:default;}
 .mar-fterm .mar-fterm-stop{background:#3B3A5A12;}
+.mar-fterm .mar-fterm-stop[data-sure]{background:#B83A32;color:#FFFFFF;}
+.mar-fterm .mar-fterm-keep[hidden]{display:none;}
 .mar-lg:has(>.mar-lg-body:focus-visible),.mar-insp .mar-ses-term:focus-visible{outline:2.5px solid ${UI.ink};outline-offset:-2.5px;border-radius:8px;}
 @media (hover:hover){.mar-ses-parent:hover,.mar-ses-chain button:hover,.mar-ses-out button:hover,.mar-lg-fold:hover,.mar-lg-older:hover,.mar-ses-term li button:hover,.mar-fterm-stop:hover{filter:brightness(.94);}}
 /* short viewports: the log keeps its room */
