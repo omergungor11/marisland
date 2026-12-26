@@ -1,7 +1,9 @@
 /**
  * `?fleet=mock` conversations (TASK-739): one of every state a turn can have, all invented, and the
  * panel's commands answered offline with the bridge's refusals. No clock: times are offsets from the
- * `now` passed in; `frozen`: a new message stays `running`.
+ * `now` passed in; `frozen`: a new message stays `running`, an approved route stays at its first step.
+ * Three routes are approved already (TASK-743): one finished, one paused, one running. Their ids are
+ * requests of the mock fleet, so "İşler'de aç" has a job to show.
  */
 import { CHAT, ROUTE_RESEARCH, ROUTE_WHY } from '../content/chat.ts';
 import {
@@ -12,6 +14,8 @@ import {
   type ChatTurn,
   type FleetChat,
   type FleetEvent,
+  type ChatRoute,
+  type RouteRun,
 } from './protocol.ts';
 
 const MIN = 60_000;
@@ -26,6 +30,10 @@ export const CHAT_MOCK_IDS = {
   running: id(4),
   /** A refused proposal, then a route that skips research and says why. */
   skipped: id(5),
+  /** Approved routes (TASK-743). */
+  done: id(6),
+  paused: id(7),
+  live: id(8),
 } as const;
 
 type Sample = Omit<ChatTurn, 'id' | 'at' | 'endedAt'> & { agoMin: number; tookS?: number };
@@ -210,6 +218,160 @@ const samples = (now: number): Conversation[] => [
   },
 ];
 
+/* ---------------------------------------------------------------- approved routes (TASK-743) */
+
+interface Approved {
+  chat: string;
+  brand: string;
+  agoMin: number;
+  prompt: string;
+  reply: string;
+  route: Omit<ChatRoute, 'brand' | 'key' | 'capUsd'>;
+  run: Pick<RouteRun, 'id' | 'status' | 'steps' | 'costUsd' | 'why'>;
+}
+
+const approved: Approved[] = [
+  {
+    chat: CHAT_MOCK_IDS.done,
+    brand: 'ornek-kahve',
+    agoMin: 190,
+    prompt: 'Şubeler sayfasına yol tarifi düğmesi ekleyelim.',
+    reply: 'Küçük bir iş: önce ekleyip sonra telefonda denetleyelim.',
+    route: {
+      title: 'Şubeler sayfasına yol tarifi düğmesi',
+      project: 'kahve-sitesi',
+      steps: [
+        {
+          island: 'coding',
+          task: 'Her şubenin altına haritada yol tarifi açan bir düğme ekle.',
+          gives: 'Değişen dosyaların listesi ve geçen testler.',
+        },
+        {
+          island: 'qa',
+          task: 'Düğmeyi telefon genişliğinde denetle.',
+          gives: 'Bulunan sorunların kısa listesi.',
+        },
+      ],
+      research: { state: 'skipped', why: 'small' },
+      estimate: { samples: 6, ms: 14 * MIN, costUsd: 0.9 },
+    },
+    run: {
+      id: 'req-coding-cast1',
+      status: 'done',
+      steps: [
+        { state: 'done', sessionId: 'mock-coding-cast1' },
+        { state: 'done', sessionId: 'mock-qa-cast3' },
+      ],
+      costUsd: 0.82,
+    },
+  },
+  {
+    chat: CHAT_MOCK_IDS.paused,
+    brand: 'deneme-berber',
+    agoMin: 14,
+    prompt: 'Açılış haftası için gönderiler hazırla, araştırma yapma.',
+    reply: 'Araştırmasız, doğrudan metinlerle başlayan bir rota önerdim.',
+    route: {
+      title: 'Deneme Berber açılış haftası',
+      steps: [
+        {
+          island: 'marketing',
+          task: 'Açılış haftası için beş kısa gönderi metni yaz.',
+          gives: 'Beş gönderi metni.',
+        },
+        {
+          island: 'qa',
+          task: 'Metinlerde yazım ve tarih hatası ara.',
+          gives: 'Düzeltilmiş metinler.',
+        },
+      ],
+      research: { state: 'skipped', why: 'asked' },
+      estimate: { samples: 3, ms: 9 * MIN, costUsd: 0.6 },
+    },
+    run: {
+      id: 'req-chain',
+      status: 'paused',
+      steps: [{ state: 'done', sessionId: 'mock-marketing-chain' }, { state: 'planned' }],
+      costUsd: 0.31,
+      why: 'İlk adım rotada olmayan bir devir istedi (Design). Karar gelen kutusunda; rota sen devam ettirene kadar bekler.',
+    },
+  },
+  {
+    chat: CHAT_MOCK_IDS.live,
+    brand: 'ornek-kahve',
+    agoMin: 6,
+    prompt: 'Paket kahve satışı için bir sayfa düşünelim.',
+    reply: 'Önce benzer sayfalara bakılsın, sonra görsel yön çıksın.',
+    route: {
+      title: 'Örnek Kahve paket satış sayfası',
+      project: 'kahve-sitesi',
+      steps: [
+        {
+          island: 'research',
+          task: 'Küçük kahvecilerin paket satış sayfalarını incele.',
+          gives: ROUTE_RESEARCH.gives,
+        },
+        {
+          island: 'design',
+          task: 'Araştırmaya göre sayfa düzeni öner.',
+          gives: 'Bir sayfa taslağı.',
+        },
+      ],
+      research: { state: 'planned' },
+      estimate: { samples: 1 },
+    },
+    run: {
+      id: 'req-research-0',
+      status: 'running',
+      steps: [{ state: 'running', sessionId: 'mock-research-0' }, { state: 'planned' }],
+      costUsd: 0.24,
+    },
+  },
+];
+
+const routeOf = (a: Approved, i: number): ChatRoute => ({
+  ...a.route,
+  brand: a.brand,
+  capUsd: a.route.steps.length * CHAT.limits.stepUsd,
+  key: mockKey(3 + i),
+});
+
+const approvedSamples = (): Conversation[] =>
+  approved.map((a, i) => ({
+    id: a.chat,
+    brand: a.brand,
+    turns: [
+      {
+        agoMin: a.agoMin,
+        tookS: 26,
+        status: 'done',
+        prompt: a.prompt,
+        reply: a.reply,
+        route: routeOf(a, i),
+        costUsd: 0.07,
+      },
+    ],
+  }));
+
+const approvedRuns = (now: number): RouteRun[] =>
+  approved
+    .map((a, i): RouteRun => {
+      const at = now - (a.agoMin - 1) * MIN;
+      const updatedAt = a.run.status === 'running' ? now - 20_000 : at + 4 * MIN;
+      return {
+        ...a.run,
+        chat: a.chat,
+        turn: `${a.chat}-0`,
+        route: routeOf(a, i),
+        at,
+        updatedAt,
+        ...(a.run.status === 'done' ? { endedAt: updatedAt } : {}),
+      };
+    })
+    .sort((a, b) => b.at - a.at);
+
+const STEP_MS = 3000;
+
 const ANSWER = { reply: 'Bu örnek bir cevap: mock modunda hiçbir agent çalışmaz.', costUsd: 0.04 };
 const ANSWER_MS = 2500;
 
@@ -224,7 +386,7 @@ export interface ChatMock {
 
 export function createChatMock(now: number, frozen: boolean): ChatMock {
   const chats = new Map<string, { chat: FleetChat; turns: ChatTurn[] }>();
-  for (const { turns: list, ...s } of samples(now)) {
+  for (const { turns: list, ...s } of [...samples(now), ...approvedSamples()]) {
     const turns = list.map(({ agoMin, tookS, ...t }, i): ChatTurn => {
       const at = now - agoMin * MIN;
       return {
@@ -248,9 +410,11 @@ export function createChatMock(now: number, frozen: boolean): ChatMock {
       turns,
     });
   }
+  let runs = approvedRuns(now);
   const state = (): ChatState => ({
     enabled: true,
     chats: [...chats.values()].map((c) => c.chat).sort((a, b) => b.updatedAt - a.updatedAt),
+    routes: runs,
   });
   let n = 0;
 
@@ -291,6 +455,46 @@ export function createChatMock(now: number, frozen: boolean): ChatMock {
         if (!prompt.trim()) throw new Error(W.empty);
         if (prompt.length > CHAT.limits.prompt) throw new Error(W.long(CHAT.limits.prompt));
       };
+      const putRun = (run: RouteRun): void => {
+        runs = [run, ...runs.filter((r) => r.id !== run.id)].sort((a, b) => b.at - a.at);
+        emit({ type: 'route', run } satisfies ChatEvent);
+      };
+      /** One step a tick, while it is the same start of the same run. */
+      const walk = (run: RouteRun): void => {
+        if (frozen) return;
+        clock.later(STEP_MS, () => {
+          if (runs.find((r) => r.id === run.id) !== run) return;
+          const i = run.steps.findIndex((s) => s.state === 'running');
+          if (i < 0) return;
+          const at = clock.now();
+          const last = i === run.steps.length - 1;
+          const steps = run.steps.map((s, k): RouteRun['steps'][number] =>
+            k === i ? { ...s, state: 'done' } : k === i + 1 ? { ...s, state: 'running' } : s,
+          );
+          const next: RouteRun = {
+            ...run,
+            steps,
+            updatedAt: at,
+            costUsd: Math.round((run.costUsd + 0.4) * 100) / 100,
+            ...(last ? { status: 'done', endedAt: at } : {}),
+          };
+          putRun(next);
+          walk(next);
+        });
+      };
+      /** The run goes on at its first step that is not done. */
+      const resume = (run: RouteRun): void => {
+        const i = run.steps.findIndex((s) => s.state !== 'done');
+        const { why: _w, endedAt: _e, ...rest } = run;
+        const next: RouteRun = {
+          ...rest,
+          status: 'running',
+          steps: run.steps.map((s, k) => (k === i ? { ...s, state: 'running' } : s)),
+          updatedAt: clock.now(),
+        };
+        putRun(next);
+        walk(next);
+      };
       try {
         if (c.op === 'list') return emit({ type: 'chats', chat: state() });
         if (c.op === 'new') {
@@ -312,12 +516,45 @@ export function createChatMock(now: number, frozen: boolean): ChatMock {
           });
           return ask(c.id, c.prompt);
         }
-        // TASK-743 gives them an answer
-        if (c.op === 'approve' || c.op === 'route-stop' || c.op === 'route-go')
-          throw new Error(W.input);
+        if (c.op === 'route-stop' || c.op === 'route-go') {
+          const run = runs.find((r) => r.id === c.run);
+          const held = run?.status === 'paused' || run?.status === 'interrupted';
+          if (!run || !(held || (c.op === 'route-stop' && run.status === 'running')))
+            throw new Error(W.input);
+          if (c.op === 'route-go') return resume(run);
+          const at = clock.now();
+          return putRun({
+            ...run,
+            status: 'stopped',
+            steps: run.steps.map((s) => (s.state === 'running' ? { ...s, state: 'stopped' } : s)),
+            updatedAt: at,
+            endedAt: at,
+            why: CHAT.stopped,
+          });
+        }
         const x = chats.get(c.id);
         if (!x) throw new Error(W.unknown);
         if (c.op === 'open') return emit({ type: 'chat-turns', id: c.id, turns: x.turns });
+        if (c.op === 'approve') {
+          const route = x.turns.find((t) => t.id === c.turn)?.route;
+          // once, and only for exactly the card that was shown
+          if (!route || route.key !== c.key || runs.some((r) => r.turn === c.turn))
+            throw new Error(W.input);
+          const at = clock.now();
+          const run: RouteRun = {
+            id: `mock-route-${n++}`,
+            chat: c.id,
+            turn: c.turn,
+            route,
+            status: 'running',
+            steps: route.steps.map((_, i) => ({ state: i === 0 ? 'running' : 'planned' })),
+            at,
+            updatedAt: at,
+            costUsd: 0,
+          };
+          putRun(run);
+          return walk(run);
+        }
         if (c.op === 'stop') {
           if (!busy(c.id)) throw new Error(W.idle);
           const { doing: _d, ...turn } = x.turns[x.turns.length - 1];

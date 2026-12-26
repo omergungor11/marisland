@@ -12,7 +12,7 @@ import { findFolded } from '../fleet/search-fold.ts';
 import type { BoardContext } from './board-context.ts';
 import { escHtml as esc, renderMd } from './md.ts';
 
-export type KbTab = Exclude<AdminTab, 'projeler' | 'sessionlar'>;
+export type KbTab = Exclude<AdminTab, 'sohbet' | 'projeler' | 'sessionlar'>;
 
 /**
  * Hafıza / Bilgi / Raporlar (M43 TASK-585): sources → files ("eski" badge past `staleDays`) →

@@ -2729,6 +2729,73 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     admin,
     sets: ['dev'],
   })),
+  // ---- TASK-743: Sohbet and the route card (conversations of the mock, `CHAT_MOCK_IDS`): a
+  // conversation, the narrow card (errors), a phone, a new one, switched off; a route to approve,
+  // running, paused, on a phone
+  ...(
+    [
+      ['F-chat', 'Chat · a conversation', 'sohbet:00000000-0000-4000-8000-000000000750', 1280, 720],
+      [
+        'F-chat-540',
+        'Chat · narrow, 960×540',
+        'sohbet:00000000-0000-4000-8000-000000000730',
+        960,
+        540,
+      ],
+      [
+        'F-chat-phone',
+        'Chat · phone, a question',
+        'sohbet:00000000-0000-4000-8000-000000000720',
+        390,
+        844,
+      ],
+      ['F-chat-new', 'Chat · new conversation', 'sohbet:@new', 960, 540],
+      ['F-chat-off', 'Chat · switched off', 'sohbet:@off', 960, 540],
+      [
+        'F-route',
+        'Route card · waiting for approval',
+        'sohbet:00000000-0000-4000-8000-000000000710',
+        1280,
+        720,
+      ],
+      [
+        'F-route-run',
+        'Route card · running',
+        'sohbet:00000000-0000-4000-8000-000000000780',
+        1280,
+        720,
+      ],
+      [
+        'F-route-paused',
+        'Route card · paused',
+        'sohbet:00000000-0000-4000-8000-000000000770',
+        960,
+        540,
+      ],
+      [
+        'F-route-phone',
+        'Route card · phone',
+        'sohbet:00000000-0000-4000-8000-000000000710',
+        390,
+        844,
+      ],
+    ] as const
+  ).map(([id, title, admin, width, height]): ShotPreset => ({
+    id,
+    title,
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    ...(height === 720 ? { quality: 'medium' as const } : {}),
+    width,
+    height,
+    hud: true,
+    fleet: 'mock',
+    panel: 'admin',
+    admin,
+    sets: ['dev'],
+  })),
   {
     id: 'F-desk-phone',
     title: 'Small viewport · no dock, sheet',

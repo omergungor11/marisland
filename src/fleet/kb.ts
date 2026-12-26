@@ -129,7 +129,7 @@ export function createKb(
 // ---- pure helpers ----------------------------------------------------------------------------
 
 const KB_TABS: Readonly<
-  Record<Exclude<AdminTab, 'projeler' | 'sessionlar'>, readonly KbFileKind[]>
+  Record<Exclude<AdminTab, 'sohbet' | 'projeler' | 'sessionlar'>, readonly KbFileKind[]>
 > = {
   hafiza: ['memory'],
   bilgi: ['knowledge', 'claude', 'config', 'doc', 'other'],
@@ -142,7 +142,7 @@ const KB_TABS: Readonly<
  */
 export function tabFiles(
   files: readonly KbFile[],
-  tab: Exclude<AdminTab, 'projeler' | 'sessionlar'>,
+  tab: Exclude<AdminTab, 'sohbet' | 'projeler' | 'sessionlar'>,
   source = '',
   sourceOrder: readonly string[] = [],
 ): KbFile[] {
@@ -159,7 +159,9 @@ export function tabFiles(
   );
 }
 
-export const kbTabOf = (kind: KbFileKind): Exclude<AdminTab, 'projeler' | 'sessionlar'> =>
+export const kbTabOf = (
+  kind: KbFileKind,
+): Exclude<AdminTab, 'sohbet' | 'projeler' | 'sessionlar'> =>
   kind === 'memory' ? 'hafiza' : kind === 'report' ? 'raporlar' : 'bilgi';
 
 export const isStale = (f: Pick<KbFile, 'mtime'>, now: number, days = ADMIN.staleDays): boolean =>

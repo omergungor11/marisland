@@ -4,6 +4,7 @@ import { SCHEDULE as S } from '../content/schedule.ts';
 import { STUDIO } from '../content/studio.ts';
 import { adminSpec } from '../core/params.ts';
 import { needsLook } from '../fleet/schedule-view.ts';
+import { createChatTab } from './board-chat.ts';
 import type { BoardContext } from './board-context.ts';
 import { createJobsTab } from './board-jobs.ts';
 import { createKbView, type KbTab } from './board-kb.ts';
@@ -15,7 +16,7 @@ import { escHtml as esc } from './md.ts';
 
 /**
  * Wide mode of the inspector (TASK-720; the "Admin" window of M43 before): the tab bar with the
- * search field, and Projeler / İşler / Hafıza / Bilgi / Raporlar under it. Raporlar holds two
+ * search field, and Sohbet (TASK-743) / Projeler / İşler / Hafıza / Bilgi / Raporlar under it. Raporlar holds two
  * views (TASK-732): "Özet", the computed report, and "Dosyalar", the report files of the knowledge
  * base. İşler (TASK-744, tab id `sessionlar`) has three: "Pano", "Zamanlanmış" (TASK-733), the tasks that start sessions by
  * themselves, and "Agent · Skill" (TASK-734), what the sessions of an island can run as and use.
@@ -34,7 +35,7 @@ export interface Board {
 }
 
 const SESS_VIEWS = [...S.views, STUDIO.view] as const;
-const isKb = (t: AdminTab): t is KbTab => t !== 'projeler' && t !== 'sessionlar';
+const isKb = (t: AdminTab): t is KbTab => t !== 'sohbet' && t !== 'projeler' && t !== 'sessionlar';
 
 export function createBoard(o: BoardContext): Board {
   const el = document.createElement('div');
@@ -84,6 +85,7 @@ export function createBoard(o: BoardContext): Board {
   const jobs = createJobsTab(o, projects.projects, () => syncSearch());
   const schedule = createScheduleView(o, projects.projects);
   const studio = createStudioView(o);
+  const chat = createChatTab({ ...o, openJob: (id) => openJob(id) }, projects.projects);
   const kb = createKbView(o, {
     tab: () => (kbShown() ? (tab as KbTab) : null),
     setTab: (t) => {
@@ -96,7 +98,7 @@ export function createBoard(o: BoardContext): Board {
   const report = createReportView(o, projects.projects);
   kb.el.hidden = true;
   report.el.hidden = true;
-  body.append(projects.el, jobs.el, schedule.el, studio.el, kb.el, report.el);
+  body.append(chat.el, projects.el, jobs.el, schedule.el, studio.el, kb.el, report.el);
 
   const sessionViews = { liste: jobs, zamanli: schedule, studyo: studio };
 
@@ -116,11 +118,12 @@ export function createBoard(o: BoardContext): Board {
   function render(): void {
     for (const b of tabsEl.querySelectorAll<HTMLButtonElement>('[data-tab]'))
       b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+    chat.el.hidden = tab !== 'sohbet';
     projects.el.hidden = tab !== 'projeler';
     jobs.el.hidden = tab !== 'sessionlar' || sessView !== 'liste';
     schedule.el.hidden = tab !== 'sessionlar' || sessView !== 'zamanli';
     // the search is the list's
-    search.hidden = tab === 'sessionlar' && sessView !== 'liste';
+    search.hidden = tab === 'sohbet' || (tab === 'sessionlar' && sessView !== 'liste');
     studio.el.hidden = tab !== 'sessionlar' || sessView !== 'studyo';
     sessViewsEl.hidden = tab !== 'sessionlar';
     for (const b of sessViewsEl.querySelectorAll<HTMLButtonElement>('[data-sview]'))
@@ -133,7 +136,8 @@ export function createBoard(o: BoardContext): Board {
       b.setAttribute('aria-pressed', String(b.dataset.view === view));
     renderCount();
     renderAlert();
-    if (tab === 'projeler') projects.render();
+    if (tab === 'sohbet') chat.render();
+    else if (tab === 'projeler') projects.render();
     else if (tab === 'sessionlar') sessionViews[sessView].render();
     else if (summary()) report.render();
     else kb.render(tab as KbTab, fresh);
@@ -154,6 +158,15 @@ export function createBoard(o: BoardContext): Board {
     syncSearch();
     render();
   };
+
+  /** A route's job, from its card (TASK-743). */
+  function openJob(id: string): void {
+    sessView = 'liste';
+    jobs.query = '';
+    jobs.open(id);
+    if (tab === 'sessionlar') render();
+    else setTab('sessionlar');
+  }
 
   const onTabs = (e: MouseEvent): void => {
     const t = (e.target as Element).closest<HTMLElement>('[data-tab]')?.dataset.tab as
@@ -211,6 +224,8 @@ export function createBoard(o: BoardContext): Board {
         if (m?.[1] === 'is') jobs.open(m[2] ?? '');
         else if (m?.[2]) (sessView === 'studyo' ? studio : schedule).show(m[2]);
       }
+      // `sohbet:<conversation id>|@new|@off` (TASK-743)
+      if (t === 'sohbet') chat.show(arg);
       // `raporlar:<KbFile.path>` opens that file; `raporlar` and `raporlar:@…` the computed report
       if (t === 'raporlar') {
         view = arg && !arg.startsWith('@') ? 'dosyalar' : 'ozet';
@@ -229,9 +244,10 @@ export function createBoard(o: BoardContext): Board {
       }
     },
     render,
-    back: () => tab === 'sessionlar' && sessView === 'liste' && jobs.back(),
+    back: () =>
+      tab === 'sohbet' ? chat.back() : tab === 'sessionlar' && sessView === 'liste' && jobs.back(),
     refresh() {
-      if (tab === 'projeler' || tab === 'sessionlar' || summary()) render();
+      if (tab === 'sohbet' || tab === 'projeler' || tab === 'sessionlar' || summary()) render();
       else {
         renderCount();
         renderAlert();
@@ -246,6 +262,7 @@ export function createBoard(o: BoardContext): Board {
       report.dispose();
       schedule.dispose();
       studio.dispose();
+      chat.dispose();
       search.removeEventListener('input', onSearch);
       projects.dispose();
       jobs.dispose();
