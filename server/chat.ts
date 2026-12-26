@@ -11,7 +11,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { CHAT, CHAT_PROMPT } from '../src/content/chat.ts';
+import { CHAT, CHAT_PROMPT, ROUTE_WHY } from '../src/content/chat.ts';
 import {
   draftTitle,
   type ChatClosed,
@@ -21,11 +21,21 @@ import {
   type FleetBrand,
   type FleetChat,
   type FleetProject,
+  type FleetSession,
 } from '../src/fleet/protocol.ts';
+import { readBrandFile } from './brand-knowledge.ts';
 import { readAnswer } from './chat-answer.ts';
 import { chatSpawn, type ChatDisk, type ChatSpawn } from './chat-spawn.ts';
 import { realPath, type PrivateHome } from './private.ts';
+import { notesFor, type ResearchNote } from './research-notes.ts';
 import { ownCost } from './resume.ts';
+import {
+  checkProposal,
+  isRoute,
+  isYoung,
+  type RouteContext,
+  type RouteIsland,
+} from './route-rules.ts';
 import { clip, newStreamState, reduceEvent, type ResultInfo } from './stream.ts';
 import type { StudioClient } from './studio.ts';
 
@@ -47,6 +57,10 @@ export interface ChatOptions {
   projects(): readonly FleetProject[];
   /** The one-page cards of all brands, for the general agent (TASK-738). */
   cards(): string;
+  /** TASK-740: the islands a route can use, the research notes and the sessions to estimate from. */
+  islands(): readonly RouteIsland[];
+  notes(): readonly ResearchNote[];
+  sessions(): readonly FleetSession[];
   now(): number;
   limits?: Partial<Record<keyof typeof CHAT.limits, number>>;
 }
@@ -206,10 +220,42 @@ export function createChat(o: ChatOptions): Chat {
           )
         : '',
       brand ? '' : `<kartlar>\n${cards ? clipEnd(cards, L.cards) : T.noCards}\n</kartlar>`,
+      T.route({
+        islands: o.islands(),
+        limits: L,
+        notes: notesOf(c)
+          .filter((n) => isYoung(n.at, o.now(), L.noteDays))
+          .slice(0, L.notes)
+          .map((n) => ({ ...n, day: new Date(n.at).toISOString().slice(0, 10) })),
+        ...(brand ? {} : { brands: o.brands() }),
+      }),
     ]
       .filter(Boolean)
       .join('\n\n');
   }
+  const notesOf = (c: Stored): ResearchNote[] => notesFor(o.notes(), o.brands(), c.brand);
+  /** TASK-740: what the turn gets for a proposal, a route or the reason why there is none. */
+  function routeOf(c: Stored, proposal: unknown): Pick<ChatTurn, 'route' | 'routeRefused'> {
+    // runs when a process has ended: nobody is there to catch what a broken file throws
+    try {
+      const got = checkProposal(proposal, contextFor(c));
+      return got.route ? { route: got.route } : { routeRefused: got.why };
+    } catch {
+      return { routeRefused: ROUTE_WHY.failed };
+    }
+  }
+  const contextFor = (c: Stored): RouteContext => ({
+    islands: o.islands(),
+    brand: c.brand,
+    brands: o.brands().map((b) => b.id),
+    known: (brand) =>
+      Object.values(readBrandFile(o.home, brand).sections ?? {}).some((s) => s.trim() !== ''),
+    notes: notesOf(c),
+    said: c.turns.map((t) => t.prompt),
+    sessions: o.sessions(),
+    now: o.now(),
+    limits: L,
+  });
   const clipEnd = (s: string, max: number): string =>
     s.length <= max ? s : `${s.slice(0, max - 1)}…`;
   /** What was said so far, for a session that does not know it; the newest part when it is long. */
@@ -390,9 +436,17 @@ export function createChat(o: ChatOptions): Chat {
     const noShape = result?.subtype === 'error_max_structured_output_retries' && text.trim();
     // a halted turn counts as answered only when the whole answer was there
     if ((result?.ok && (!r.halted || r.structured !== undefined)) || (noShape && !r.halted)) {
-      const a = readAnswer(result?.ok ? r.structured : undefined, result?.text.trim() || text);
+      const { proposal, ...a } = readAnswer(
+        result?.ok ? r.structured : undefined,
+        result?.text.trim() || text,
+      );
       if (a.reply.trim()) {
-        Object.assign(turn, { status: 'done' }, a);
+        Object.assign(
+          turn,
+          { status: 'done' },
+          a,
+          proposal === undefined ? {} : routeOf(c, proposal),
+        );
         c.seen = r.context;
       } else fail('failed');
     } else {
@@ -483,6 +537,12 @@ export function createChat(o: ChatOptions): Chat {
           bad++;
           continue;
         }
+        // from before TASK-740, or not what the bridge wrote: nothing to approve
+        for (const t of c.turns)
+          if (t.route !== undefined && !isRoute(t.route)) {
+            delete t.route;
+            t.routeRefused = ROUTE_WHY.old;
+          }
         chats.set(id, c);
         const last = c.turns[c.turns.length - 1];
         if (last.status === 'running') {

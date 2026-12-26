@@ -77,6 +77,8 @@ import { allowedRequest } from './origin.ts';
 import { createScheduler, offState } from './scheduler.ts';
 import { createStudio, type StudioClient } from './studio.ts';
 import { createChat } from './chat.ts';
+import { researchNotes } from './research-notes.ts';
+import { routeIslands } from './route-rules.ts';
 import { createTerminalWatcher } from './terminal.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
 import { leaveBrand, loadBrands, removeBrand, saveBrand } from './brands.ts';
@@ -942,6 +944,19 @@ const chat = createChat({
     loadBrands(home)
       .map((b) => brandCard(home, b))
       .join('\n'),
+  // TASK-740: an island whose manifest is broken cannot be a step
+  islands: () =>
+    routeIslands(
+      THEME_IDS.flatMap((theme) => {
+        try {
+          return [loadManifest(theme)];
+        } catch {
+          return [];
+        }
+      }),
+    ),
+  notes: () => researchNotes(ROOT),
+  sessions: () => index.sessions,
   now: () => Date.now(),
 });
 

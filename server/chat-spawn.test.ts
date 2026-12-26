@@ -220,28 +220,27 @@ describe('directories that would open more (TASK-739)', () => {
 });
 
 describe('the structured answer (TASK-739)', () => {
-  const route = { title: 'Kampanya', steps: [{ island: 'research', task: 'Bak' }] };
+  const proposal = { title: 'Kampanya', steps: [{ island: 'research', task: 'Bak' }] };
   const question = { text: 'Hangisi?', options: ['A', 'B'] };
 
-  it('takes a reply, a question and a route', () => {
-    const all = { reply: 'Tamam', question, route };
+  it('takes a reply and a question, and hands a proposal on as it is', () => {
+    const all = { reply: 'Tamam', question, proposal };
     expect(readAnswer(all, '')).toEqual(all);
     expect(readAnswer({ reply: 'Tamam' }, 'başka')).toEqual({ reply: 'Tamam' });
+    // what is wrong with it is said by the rules (`route-rules.ts`), the reply stays
+    expect(readAnswer({ reply: 'Tamam', proposal: null }, '')).toEqual({
+      reply: 'Tamam',
+      proposal: null,
+    });
   });
 
-  it('one thing wrong: plain text with a mark, never a route or a question', () => {
-    const step = route.steps[0];
+  it('one thing wrong: plain text with a mark, never a proposal or a question', () => {
     const bad: unknown[] = [
-      { reply: 'Tamam', route: { ...route, steps: [] } },
-      { reply: 'Tamam', route: { ...route, steps: Array(CHAT.limits.routeSteps + 1).fill(step) } },
-      { reply: 'Tamam', route: { ...route, steps: [{ ...step, island: 'atlantis' }] } },
-      { reply: 'Tamam', route: { ...route, steps: [{ ...step, tools: ['Bash'] }] } },
-      { reply: 'Tamam', route: { ...route, steps: [{ ...step, task: ' ' }] } },
-      { reply: 'Tamam', route: { steps: [step] } },
-      { reply: 'Tamam', route: null },
-      { reply: 'Tamam', route, question: { text: 1 } },
-      { reply: 'Tamam', route, question: { ...question, options: Array(20).fill('x') } },
-      { reply: 'Tamam', route, approved: true },
+      { reply: 'Tamam', proposal, question: { text: 1 } },
+      { reply: 'Tamam', proposal, question: { ...question, options: Array(20).fill('x') } },
+      { reply: 'Tamam', proposal, approved: true },
+      // a finished route is made by the bridge only
+      { reply: 'Tamam', route: { ...proposal, key: 'x' } },
     ];
     for (const v of bad) expect(readAnswer(v, 'düz')).toEqual({ reply: 'Tamam', plain: true });
     for (const v of [
@@ -249,13 +248,13 @@ describe('the structured answer (TASK-739)', () => {
       null,
       'x',
       [],
-      { route },
-      { reply: '', route },
-      { reply: 5, route },
+      { proposal },
+      { reply: '', proposal },
+      { reply: 5, proposal },
     ])
       expect(readAnswer(v, 'düz')).toEqual({ reply: 'düz', plain: true });
-    const long = readAnswer({ reply: 'x'.repeat(CHAT.limits.reply + 1), route }, '');
-    expect([long.reply.length, long.plain, long.route]).toEqual([
+    const long = readAnswer({ reply: 'x'.repeat(CHAT.limits.reply + 1), proposal }, '');
+    expect([long.reply.length, long.plain, long.proposal]).toEqual([
       CHAT.limits.reply,
       true,
       undefined,

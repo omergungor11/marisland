@@ -461,14 +461,49 @@ export interface ChatQuestion {
   options?: string[];
 }
 
+/** Why a route may do without research (`CHAT.skip`). */
+export type RouteSkip = 'small' | 'known' | 'note' | 'asked';
+
+export interface RouteStep {
+  island: FleetIsland;
+  /** What the island is asked to do. Model output: show it as text, line breaks included. */
+  task: string;
+  /** What it hands to the next step, or to the user when it is the last one. */
+  gives: string;
+}
+
+/** What became of "research first" (TASK-740). */
+export type RouteResearch =
+  /** The agent put it first itself. */
+  | { state: 'planned' }
+  /** Code put `steps[0]` in front; `refused`: the agent's reason to skip it, which did not hold. */
+  | { state: 'added'; refused?: RouteSkip }
+  /** `note` with `why: 'note'`: the research note it goes by, as it is on disk; `at`: how old it is. */
+  | { state: 'skipped'; why: RouteSkip; note?: { file: string; title: string; at: number } };
+
+/** Medians of finished sessions of the steps' islands, added up. No numbers: not known. */
+export interface RouteEstimate {
+  /** Sessions behind the step that has the fewest. */
+  samples: number;
+  ms?: number;
+  costUsd?: number;
+}
+
 /**
- * A route the agent proposes: which island does what, in order. TASK-739 checks the shape only; the
- * rules are TASK-740's, and nothing runs a route yet.
+ * A route the user can approve: what the bridge made of the agent's proposal (`server/route-rules.ts`,
+ * TASK-740). The proposal itself never gets here. Nothing runs a route yet.
  */
 export interface ChatRoute {
   title: string;
-  /** 1 to `CHAT.limits.routeSteps`. */
-  steps: { island: FleetIsland; task: string }[];
+  /** The brand it is for: the conversation's, or the one the general agent named. */
+  brand?: FleetBrand['id'];
+  /** 1 to `CHAT.limits.routeSteps`, never the same island twice in a row. */
+  steps: RouteStep[];
+  research: RouteResearch;
+  /** As of the answer. */
+  estimate: RouteEstimate;
+  /** Hash of everything above: an approval names it, and holds for exactly this content. */
+  key: string;
 }
 
 export interface ChatAnswer {
@@ -476,6 +511,8 @@ export interface ChatAnswer {
   reply: string;
   question?: ChatQuestion;
   route?: ChatRoute;
+  /** There was a route, but not one that can be approved: why, in words (`ROUTE_WHY`). */
+  routeRefused?: string;
   /** The answer was not in the agreed form: only text was taken from it. Show `CHAT.plain`. */
   plain?: true;
 }

@@ -173,12 +173,28 @@ describe('chat over the bridge (TASK-739)', () => {
     await boot();
     expect(snap(page).chat).toEqual({ enabled: true, chats: [] });
     const id = randomUUID();
-    fake.next({ structured: { reply: 'Merhaba' }, cost: 0.02 });
+    const proposal = {
+      title: 'Yazı',
+      steps: [{ island: 'marketing', task: 'Yaz', gives: 'Metin' }],
+    };
+    fake.next({ structured: { reply: 'Merhaba', proposal }, cost: 0.02 });
     page.send({ op: 'new', id, brand: 'ornek-kahve', prompt: 'çok gizli soru' });
     await until(() => last(id)?.status === 'done');
     expect(last(id)).toMatchObject({ reply: 'Merhaba', costUsd: 0.02 });
 
+    // TASK-740: checked by the bridge, with the islands of its own repo
+    expect(last(id)!.route).toMatchObject({
+      brand: 'ornek-kahve',
+      steps: [{ island: 'research' }, { island: 'marketing', task: 'Yaz' }],
+      research: { state: 'added' },
+      estimate: { samples: 0 },
+      key: expect.stringMatching(/^[0-9a-f]{64}$/) as string,
+    });
+    expect(JSON.stringify(page.events)).not.toContain('proposal');
+
     const [call] = fake.calls();
+    expect(call.input).toMatch(/<rota>[^]*- marketing \(Pazarlama\)/);
+    expect(call.input).not.toContain('- hq ');
     expect(call.cwd).toBe(join(home(), 'brands/ornek-kahve'));
     const dirs = call.args.filter((_, i) => call.args[i - 1] === '--add-dir');
     expect(dirs).toEqual([join(dir, 'site')]);
