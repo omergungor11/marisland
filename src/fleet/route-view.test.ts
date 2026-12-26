@@ -147,4 +147,16 @@ describe('the route card (TASK-743)', () => {
     expect(runOf([old], 'c', 'u')).toBeUndefined();
     expect(runOf(undefined, 'c', 't')).toBeUndefined();
   });
+
+  it('a finished route can be kept once, where the bridge keeps recipes (TASK-750)', () => {
+    const done = { run: run('done'), hasJob: true };
+    expect(cardModel(input(done)).buttons).toEqual(['job']);
+    expect(cardModel(input({ ...done, recipe: {} })).buttons).toEqual(['save', 'job']);
+    const kept = cardModel(input({ ...done, recipe: { name: 'Afiş' } }));
+    expect(kept.buttons).toEqual(['job']);
+    expect(kept.note).toBe(CHAT_VIEW.recipes.saved('Afiş'));
+    expect(cardModel(input({ ...done, recipe: {}, blocked: 'offline' })).buttons).toEqual(['job']);
+    for (const status of ['running', 'paused', 'stopped', 'error'] as const)
+      expect(cardModel(input({ run: run(status), recipe: {} })).buttons).not.toContain('save');
+  });
 });

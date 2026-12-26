@@ -171,7 +171,7 @@ describe('chat over the bridge (TASK-739)', () => {
 
   it('answers a page; the job side of the bridge never hears of it', async () => {
     await boot();
-    expect(snap(page).chat).toEqual({ enabled: true, chats: [] });
+    expect(snap(page).chat).toEqual({ enabled: true, chats: [], recipes: [] });
     const id = randomUUID();
     const proposal = {
       title: 'Yazı',

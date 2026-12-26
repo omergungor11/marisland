@@ -1357,7 +1357,10 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
-const publishBrands = (): void => broadcast({ type: 'brands', brands: loadBrands(home) });
+const publishBrands = (): void => {
+  broadcast({ type: 'brands', brands: loadBrands(home) });
+  chat.recipesChanged(); // TASK-750
+};
 
 const server = createServer((req, res) => {
   if (!allowedRequest(req.headers)) {
@@ -1397,6 +1400,7 @@ const server = createServer((req, res) => {
       try {
         const project = addProject(home, body);
         broadcast({ type: 'project', project });
+        chat.recipesChanged();
         return json(res, 201, { project });
       } catch (e) {
         return json(res, 400, { error: (e as Error).message });
@@ -1409,6 +1413,7 @@ const server = createServer((req, res) => {
       if (leaveBrand(home, pm[1])) publishBrands();
       const project = removeProject(home, pm[1])!;
       broadcast({ type: 'project', project, removed: true });
+      chat.recipesChanged();
       return json(res, 200, { project });
     }
     const bm = /^\/api\/brands(?:\/([a-z0-9-]+))?$/.exec(url.pathname);
