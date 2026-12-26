@@ -19,7 +19,7 @@ import {
 } from '../content/anim.ts';
 import { PROP_DEFS } from '../content/props.ts';
 import { PropFlag } from '../world/prop-store.ts';
-import { heightAt } from '../world/index.ts';
+import { heightAt } from '../world/data.ts';
 import type { WorldView } from '../render/world-view.ts';
 import type { Group } from '../render/props/batcher.ts';
 import { createBursts } from '../render/particles/bursts.ts';

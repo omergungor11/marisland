@@ -4,7 +4,7 @@ import type { Quality } from '../core/params.ts';
 import { createRng } from '../core/rng.ts';
 import { DRONES } from '../content/activity.ts';
 import { CODING_M33 } from '../content/themes/coding-m33.ts';
-import { heightAt, type WorldData } from '../world/index.ts';
+import { heightAt, type WorldData } from '../world/data.ts';
 import { Acc } from '../geo/kit.ts';
 import { baseBox, cylB, put } from '../geo/parts.ts';
 import { makeDepthMaterial, makeLitMaterial } from './materials/factory.ts';

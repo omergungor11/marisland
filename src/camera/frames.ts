@@ -3,7 +3,7 @@
  * (lots, plaza, docks, moorings). Pure data in, pure data out (no three) so the framing can be
  * tested in Node against generated worlds.
  */
-import { heightAt, sampleGrid, type WorldData } from '../world/index.ts';
+import { heightAt, sampleGrid, type WorldData } from '../world/data.ts';
 import { FRAMING } from '../content/camera.ts';
 import type { Pt3 } from './framing.ts';
 

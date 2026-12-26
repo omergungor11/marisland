@@ -26,7 +26,7 @@ import {
   type WorldData,
 } from '../types.ts';
 import { slopeAtCell } from './zones.ts';
-import { OCC_STRUCTURE } from './settlements.ts';
+import { OCC_STRUCTURE } from './occupancy-values.ts';
 import { pickBeaconSkerries } from './beacons.ts';
 import * as dm from '../../core/math/dmath.ts';
 import { TALUS } from '../../content/islands.ts';

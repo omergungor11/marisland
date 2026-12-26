@@ -4,7 +4,7 @@ import type { Scope } from '../core/scope.ts';
 import type { Steps } from '../core/steps.ts';
 import type { System } from '../core/loop.ts';
 import type { Quality } from '../core/params.ts';
-import { type WorldData, heightAt, sampleGrid, Zone } from '../world/index.ts';
+import { type WorldData, heightAt, sampleGrid, Zone } from '../world/data.ts';
 import { worldTextureSteps, type WorldTextures } from './world-textures.ts';
 import { buildTerrain, type TerrainView } from './terrain/terrain.ts';
 import { createWater, type WaterView } from './water/water.ts';

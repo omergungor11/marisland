@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LAVA as L } from '../content/lava.ts';
-import { heightAt, type WorldData, type XZ } from '../world/index.ts';
+import { heightAt, type WorldData, type XZ } from '../world/data.ts';
 
 /**
  * Emberpeak lava (TASK-509a, D-091; M26 D1 + D2), the rendering half. 509c (placement) feeds it

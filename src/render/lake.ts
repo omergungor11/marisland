@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DATA_LAKE as L } from '../content/data-lake.ts';
-import { dataLakeOf, type DataLake, type WorldData } from '../world/index.ts';
+import { dataLakeOf, type DataLake, type WorldData } from '../world/data.ts';
 
 /**
  * Data Lake surface (TASK-547, D-125), in the terrain program like the lava river (0 programs, 0 draw
