@@ -34,6 +34,8 @@ export const CHAT_MOCK_IDS = {
   done: id(6),
   paused: id(7),
   live: id(8),
+  /** A brand's agent proposes facts (TASK-747): one is added already. */
+  facts: id(9),
 } as const;
 
 type Sample = Omit<ChatTurn, 'id' | 'at' | 'endedAt'> & { agoMin: number; tookS?: number };
@@ -218,6 +220,31 @@ const samples = (now: number): Conversation[] => [
   },
 ];
 
+/** TASK-747. */
+const factSamples = (): Conversation[] => [
+  {
+    id: CHAT_MOCK_IDS.facts,
+    brand: 'ornek-kahve',
+    turns: [
+      {
+        agoMin: 45,
+        tookS: 19,
+        status: 'done',
+        prompt:
+          'Bundan sonra müşteriye “siz” diye hitap edelim. Fotoğraflarda da stok görsel istemiyorum.',
+        reply: 'Anladım. İkisi de kalıcı görünüyor; istersen marka bilgisine ekleyeyim.',
+        facts: [
+          { section: 'tone', text: 'Müşteriye “siz” diye hitap eder.', state: 'added' },
+          { section: 'dont', text: 'Stok fotoğraf kullanma.' },
+          { section: 'decisions', text: 'Görseller dükkânda çekilen fotoğraflardan seçilir.' },
+        ],
+        factsDropped: 1,
+        costUsd: 0.05,
+      },
+    ],
+  },
+];
+
 /* ---------------------------------------------------------------- approved routes (TASK-743) */
 
 interface Approved {
@@ -386,7 +413,7 @@ export interface ChatMock {
 
 export function createChatMock(now: number, frozen: boolean): ChatMock {
   const chats = new Map<string, { chat: FleetChat; turns: ChatTurn[] }>();
-  for (const { turns: list, ...s } of [...samples(now), ...approvedSamples()]) {
+  for (const { turns: list, ...s } of [...samples(now), ...approvedSamples(), ...factSamples()]) {
     const turns = list.map(({ agoMin, tookS, ...t }, i): ChatTurn => {
       const at = now - agoMin * MIN;
       return {
@@ -535,6 +562,17 @@ export function createChatMock(now: number, frozen: boolean): ChatMock {
         const x = chats.get(c.id);
         if (!x) throw new Error(W.unknown);
         if (c.op === 'open') return emit({ type: 'chat-turns', id: c.id, turns: x.turns });
+        if (c.op === 'fact') {
+          const turn = x.turns.find((t) => t.id === c.turn);
+          const fact = turn?.facts?.[c.n];
+          if (!turn || !fact) throw new Error(W.fact.unknown);
+          if (fact.state) throw new Error(W.fact.decided[fact.state]);
+          const state = c.add ? ('added' as const) : ('skipped' as const);
+          const facts = turn.facts!.map((f, k) => (k === c.n ? { ...f, state } : f));
+          const next = { ...turn, facts };
+          x.turns = x.turns.map((t) => (t === turn ? next : t));
+          return emit({ type: 'chat', chat: x.chat, turn: next } satisfies ChatEvent);
+        }
         if (c.op === 'approve') {
           const route = x.turns.find((t) => t.id === c.turn)?.route;
           // once, and only for exactly the card that was shown

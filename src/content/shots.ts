@@ -2779,6 +2779,17 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
         390,
         844,
       ],
+      // TASK-747: facts under an answer (one added); a brand's finished jobs
+      ['F-facts', 'Chat · facts to add', 'sohbet:00000000-0000-4000-8000-000000000790', 1280, 720],
+      [
+        'F-facts-phone',
+        'Chat · facts, phone',
+        'sohbet:00000000-0000-4000-8000-000000000790',
+        390,
+        844,
+      ],
+      ['F-brand-jobs', 'Brand · finished jobs', 'projeler:@marka,ornek-kahve,jobs', 1280, 720],
+      ['F-brand-jobs-phone', 'Brand · jobs, phone', 'projeler:@marka,ornek-kahve,jobs', 390, 844],
     ] as const
   ).map(([id, title, admin, width, height]): ShotPreset => ({
     id,

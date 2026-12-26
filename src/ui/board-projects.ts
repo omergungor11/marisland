@@ -56,7 +56,7 @@ interface Card {
   rmKey: string;
 }
 
-export function createProjectsTab(o: BoardContext): ProjectsTab {
+export function createProjectsTab(o: BoardContext, openChat: (id: string) => void): ProjectsTab {
   const { store } = o;
   const el = document.createElement('div');
   el.className = 'mar-admin-projects';
@@ -249,6 +249,7 @@ export function createProjectsTab(o: BoardContext): ProjectsTab {
       if (!o.capture)
         brandsEl.querySelector<HTMLElement>(`[data-brand="${CSS.escape(id)}"]`)?.focus();
     },
+    openChat,
   );
   el.append(knowledge.el);
   const renderBrands = (): void => {

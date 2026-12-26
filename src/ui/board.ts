@@ -81,7 +81,7 @@ export function createBoard(o: BoardContext): Board {
   const kbShown = (): boolean => isKb(tab) && !summary();
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const projects = createProjectsTab(o);
+  const projects = createProjectsTab(o, (id) => openChat(id));
   const jobs = createJobsTab(o, projects.projects, () => syncSearch());
   const schedule = createScheduleView(o, projects.projects);
   const studio = createStudioView(o);
@@ -168,6 +168,14 @@ export function createBoard(o: BoardContext): Board {
     else setTab('sessionlar');
     // the card's button is off screen now
     if (!o.capture) jobs.el.querySelector<HTMLElement>('.mar-job-title')?.focus();
+  }
+
+  /** The conversation of a finished job, from a brand's history (TASK-747). */
+  function openChat(id: string): void {
+    chat.show(id);
+    setTab('sohbet');
+    // the button is off screen now
+    if (!o.capture) chat.el.querySelector<HTMLElement>('.mar-chat-head h3')?.focus();
   }
 
   const onTabs = (e: MouseEvent): void => {

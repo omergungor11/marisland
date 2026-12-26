@@ -57,6 +57,20 @@ export const CHAT_CSS = `
 .mar-chat-state[data-s="running"]{padding-left:9px;border-left:3px solid ${UI.secondary};}
 .mar-chat-state small{display:block;font:500 11px/1.4 ui-monospace,Menlo,monospace;color:${ink(0.3)};}
 .mar-chat-foot{font:700 11px/1.2 ${nun};color:${ink(0.35)};font-variant-numeric:tabular-nums;}
+.mar-chat-facts{align-self:stretch;display:flex;flex-direction:column;gap:6px;padding:8px 11px 9px;border-radius:12px;background:#FFFFFF;box-shadow:inset 0 0 0 1.5px #3B3A5A26;font:700 12.5px/1.45 ${nun};}
+.mar-chat-facts ul{display:flex;flex-direction:column;gap:5px;}
+.mar-chat-facts li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:6px 9px;border-radius:10px;background:#3B3A5A0A;outline:none;}
+.mar-chat-facts li:focus-visible{box-shadow:inset 0 0 0 2px ${UI.ink};}
+.mar-chat-facts li>p{flex:1 1 220px;min-width:0;font-weight:600;}
+.mar-chat-facts li>p b{display:block;font:800 11px/1.3 ${nun};color:${ink(0.3)};}
+.mar-chat-facts li>div{display:flex;gap:5px;}
+.mar-chat-facts .mar-chat-add{background:${UI.ink};color:#FFFFFF;}
+.mar-chat-facts .mar-chat-add:hover{background:${UI.ink};filter:brightness(1.15);}
+.mar-chat-facts button[aria-disabled="true"]{opacity:.5;cursor:default;}
+.mar-chat-done{font:800 11.5px/1.3 ${nun};color:${ink(0.3)};}
+li[data-s="added"] .mar-chat-done{color:#2F6B3B;}
+.mar-chat-facts li>p.mar-chat-why{flex:1 1 100%;font-weight:800;color:${bad};}
+.mar-chat-dropped{font:700 11.5px/1.4 ${nun};color:${ink(0.3)};}
 .mar-chat-load{font:700 12px/1.4 ${nun};color:${ink(0.35)};}
 .mar-chat-start{display:flex;flex-direction:column;gap:9px;font:700 12.5px/1.45 ${nun};}
 .mar-chat-start>div{display:flex;flex-wrap:wrap;gap:5px;}

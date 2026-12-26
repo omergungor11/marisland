@@ -6,6 +6,7 @@
  * own actions (and to give back a message that was refused), the conversation stays where it was
  * scrolled to unless it was at the end, and no event takes the focus. All model text is escaped.
  */
+import { BRAND } from '../content/brand.ts';
 import { CHAT, CHAT_VIEW as V } from '../content/chat.ts';
 import { FLEET_TERM } from '../content/fleet.ts';
 import {
@@ -40,6 +41,7 @@ import { createRouteCard, type RouteCard } from './route-card.ts';
 
 const NEW = 'new';
 const R = V.route;
+const F = V.facts;
 
 export interface ChatTab {
   el: HTMLElement;
@@ -64,6 +66,7 @@ interface TurnNode {
 type Pending = { n: number; bridge?: BridgeInfo } & (
   | { kind: 'new' | 'send'; id: string; text: string; turns: number }
   | { kind: 'stop' | 'remove'; id: string }
+  | { kind: 'fact'; id: string; turn: string; k: number }
   | { kind: 'card'; chat: string; turn: string; was: string }
 );
 
@@ -141,6 +144,8 @@ export function createChatTab(
   let pending: Pending | null = null;
   let asked: { id: string; bridge?: BridgeInfo } | null = null;
   let note = '';
+  /** What the bridge said to the last "Ekle" / "Geç", under the line it was about. */
+  let factSaid: { turn: string; k: number; text: string } | null = null;
   let confirmDel = false;
   let forceOff = false;
   /** Last turn's state, to announce its end; each card's run state, to announce a change. */
@@ -170,6 +175,7 @@ export function createChatTab(
   const select = (id: string): void => {
     if (id !== cur) {
       note = '';
+      factSaid = null;
       confirmDel = false;
     }
     cur = id;
@@ -262,10 +268,16 @@ export function createChatTab(
       pending = null;
       const why = store.refusals.get('chat')?.message ?? '';
       if (p.kind === 'card') return nodes.get(p.turn)?.card?.say(why);
+      if (p.kind === 'fact') return void (factSaid = { turn: p.turn, k: p.k, text: why });
       note = why;
       giveBack(p);
     } else if (p.kind === 'card') {
       if (runMark(p.chat, p.turn) !== p.was) pending = null;
+    } else if (p.kind === 'fact') {
+      const fact = store.chatTurns(p.id)?.find((t) => t.id === p.turn)?.facts?.[p.k];
+      if (!fact?.state) return;
+      pending = null;
+      put(live, F.about(F.state[fact.state], fact.text));
     } else {
       const c = chatOf(p.id);
       const done =
@@ -336,6 +348,46 @@ export function createChatTab(
       redraw: () => render(),
     });
 
+  // ---- facts (TASK-747) --------------------------------------------------------------------------
+  const factsHtml = (t: ChatTurn): string => {
+    const rows = (t.facts ?? []).map((f, k) => {
+      const key = `fact:${esc(t.id)}:${k}`;
+      const busy = pending?.kind === 'fact' && pending.turn === t.id && pending.k === k;
+      const act = (add: boolean): string => {
+        const label = add ? F.add : F.skip;
+        return `<button type="button" class="mar-abtn${add ? ' mar-chat-add' : ''}" data-fact="${k}" data-turn="${esc(t.id)}" data-add="${add ? 1 : 0}" data-k="${key}:${add ? 'add' : 'skip'}" aria-label="${esc(F.about(label, f.text))}"${busy ? ' aria-disabled="true"' : ''}>${esc(label)}</button>`;
+      };
+      const why = factSaid?.turn === t.id && factSaid.k === k && !f.state ? factSaid.text : '';
+      return `<li tabindex="-1" data-k="${key}"${f.state ? ` data-s="${f.state}"` : ''}><p><b>${esc(BRAND.sections[f.section].heading)}</b> ${esc(f.text)}</p>${
+        f.state
+          ? `<span class="mar-chat-done">${esc(F.state[f.state])}</span>`
+          : `<div>${act(true)}${act(false)}</div>`
+      }${why ? `<p class="mar-chat-why" role="alert">${esc(why)}</p>` : ''}</li>`;
+    });
+    const dropped = t.factsDropped
+      ? `<p class="mar-chat-dropped">${esc(F.dropped(t.factsDropped))}</p>`
+      : '';
+    return rows.length
+      ? `<div class="mar-chat-facts"><p><b>${esc(F.ask)}</b></p><ul>${rows.join('')}</ul>${dropped}</div>`
+      : dropped;
+  };
+  const decide = (b: HTMLButtonElement): void => {
+    const { turn = '', add } = b.dataset;
+    const k = Number(b.dataset.fact);
+    if (pending || !chatOf(cur)) return;
+    const a = avail();
+    factSaid = null;
+    // onto the line itself: its buttons go when the answer is there
+    focus(b.closest('li') as HTMLElement);
+    if (a !== 'ok') note = availText[a];
+    else
+      send(
+        { type: 'chat', op: 'fact', id: cur, turn, n: k, add: add === '1' },
+        { ...mark(), kind: 'fact', id: cur, turn, k },
+      );
+    render();
+  };
+
   // ---- drawing -----------------------------------------------------------------------------------
   const makeTurn = (): TurnNode => {
     const li = document.createElement('li');
@@ -369,7 +421,7 @@ export function createChatTab(
       .filter(Boolean)
       .map((x) => `<p class="mar-chat-warn">${esc(x)}</p>`)
       .join('');
-    return `${reply}${question}${extra}${state}`;
+    return `${reply}${question}${factsHtml(t)}${extra}${state}`;
   };
   const renderTurns = (c: FleetChat | undefined, turns: readonly ChatTurn[]): void => {
     turnOrder = syncKeyed(
@@ -589,6 +641,8 @@ export function createChatTab(
       pane = 'talk';
       render();
       focus(field);
+    } else if (d.fact !== undefined) {
+      if (b.getAttribute('aria-disabled') !== 'true') decide(b);
     } else if (d.brand !== undefined) {
       brandPick = d.brand;
       render();
