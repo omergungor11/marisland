@@ -285,8 +285,10 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     else if (how === 'push' && view) trail.push(view);
     apply(v);
     o.onView();
-    // the button that led here is gone with its view
-    if (had && !el.contains(document.activeElement)) takeFocus();
+    // the button that led here is gone with its view; a hidden one still counts as focused until
+    // the next frame, then the focus would fall to the page
+    const now = document.activeElement;
+    if (had && (!el.contains(now) || now?.closest('[hidden]'))) takeFocus();
   }
 
   function takeFocus(): void {
