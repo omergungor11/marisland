@@ -199,3 +199,9 @@ export const NEAR_MERGE = {
  * receiver: sea, shallow seabed), lies outside the view frustum — its shadow lands off screen.
  */
 export const SHADOW_CULL = { floorY: -6, margin: 2 } as const;
+
+/**
+ * What a first visit to the public page downloads in JavaScript (TASK-708), gzip KB: the entry and
+ * the chunks it imports, without the world worker. 976 when the bundle was split.
+ */
+export const BUNDLE = { initialGzipKB: 1050 } as const;
