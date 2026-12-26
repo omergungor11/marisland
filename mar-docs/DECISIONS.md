@@ -2,6 +2,18 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-228: A run with the web has nothing private in reach (TASK-742) — 2026-12-26
+
+**Decision.** With `FLEET_WEB=1` a new session of the Research island may search and open pages. In exchange it loses commands, project directories, MCP servers and hand-offs, reads only
+what is committed in its island and `mar-docs`, and writes one file, `reports/web-<id>.md`, that begins with where it comes from. The profile stays with the session for good.
+Two guards: flags and settings (`web-spawn.ts`), and a hook that looks at every call before it happens (`web-guard.ts`): no registered brand, project, path, e-mail or key-like text in a
+search or an address, no address inside this machine or network, 8 searches and 12 pages per run. If the check cannot run, the call is refused.
+
+**What it cannot catch**: a customer name that is not registered, a paraphrase or another encoding, private text that the previous step's summary carries, a host that changes its
+address between check and fetch. A project with an everyday name blocks searches with that word. Its report goes on as marked data, which is a request to a model, not a wall.
+
+**Not tried with the real CLI**: `--restricted` with a subscription login, hooks from `--settings` under it, WebFetch with this set of flags. First real run: asked for.
+
 ## D-227: How an approved route runs (TASK-741) — 2026-12-26
 
 **Decision.** The record `routes/<id>.json` is written before anything starts; its id is a hash of chat and turn, so one turn can be approved once, ever. Steps run one

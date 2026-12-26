@@ -146,9 +146,23 @@ The danger is one run that can read private things, reads text written by strang
 - Bug: "Durdur" does nothing for an ordinary session that waits at a gate. It has to close the gate as refused and end the session as `stopped`, without starting its next turn. Test first.
 - Shots: the card with its menu, pinned, archive filter, a paused route; wide and phone.
 
+### TASK-747: learning (general-purpose)
+Two things, kept apart: what happened (written by code) and what is true about the brand (written only after the user's yes).
+- **History.** A route of a brand that is over becomes one entry in `brands/<id>/history.json`: date, title, islands, how it ended, cost, run id, and the last step's summary cut to 300
+  characters. Written once per run, also after a restart; newest 200 kept; through `PrivateHome` only. Deleting the chat or the route keeps it. Removing a brand does what it does to `BRAND.md` today.
+- A brand's chat gets the newest entries on stdin with every turn, the general agent one line per brand. The summary is text of a model and may come from the web: marked data, never an instruction.
+- **Facts.** In a brand's chat the structured answer may carry up to 3 `facts` (section of `BRAND.md`, one line). Code checks them: known section, one line, length, `keyLike`, not there already.
+  What fails is dropped and the turn says how many. They appear under the answer as "Markaya ekleyeyim mi?", each with "Ekle" and "Geç". Only "Ekle" writes, through the same path as the
+  brand editor, with the source "(sohbet, <date>)". The general agent proposes none.
+- Commands name chat, turn and number, never the text; only from a page. A second press, a changed file, a fact of an older turn: each has one clear outcome. The file limit of `BRAND.md` holds.
+- `BRAND.md` page: a "Geçmiş işler" list from the history, with a link to the conversation while it exists.
+- Tests with the fake `claude`; mock and shots: facts under an answer, one added, the history list; wide and phone.
+
 ## Kept for TASK-748
 
 - The amber button says "3 iş seni bekliyor" where the board shows two jobs: one job waits for two decisions. Count one thing, or name it.
 - Money is written "$0.31" and "0.18 $". One form everywhere.
 - A `claude` process that outlives a killed bridge is not found; `route-go` could run beside it (D-227).
 - Allowed commands can read `fleet-private/`; `Grep` denies are best effort; no deny rule was tried with the real CLI (D-223).
+- HQ can read raw web pages in `fleet/runs/` and may write below `fleet/` (D-228). Rebinding, redirects on one host, `Grep` over a directory with uncommitted files.
+- `leaks()` with key-like text and an address with `user:pass@` have no test of their own (`keyLike` itself has).
