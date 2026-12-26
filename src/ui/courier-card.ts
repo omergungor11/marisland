@@ -6,6 +6,7 @@ import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import { isLive, type FleetGate, type FleetSession } from '../fleet/protocol.ts';
 import { INBOX } from '../content/inbox.ts';
+import { ROUTE_SHIP_TIP } from '../content/route-map.ts';
 import { createApproveGuard } from '../fleet/approve.ts';
 import { formatDuration, requestTitle } from '../fleet/rows.ts';
 import type { CourierPlan } from '../life/courier-state.ts';
@@ -63,14 +64,17 @@ const name = (t: ThemeId): string => THEMES[t].displayName;
 /** The leg the card names: home → target for every phase (the return leg still reads "from → to" of the gate). */
 export function legOf(plan: CourierPlan, gate: FleetGate | undefined): [ThemeId, ThemeId] | null {
   if (plan.phase === 'idle') return null;
+  if (plan.route) return [plan.island, plan.route.to];
   return gate ? [gate.fromIsland, gate.toIsland] : [plan.island, plan.to];
 }
 
 /** Hover tip: "Kurye · Marketing → Design · yolda" / "Kurye · Marketing · boşta". */
 export function tipText(plan: CourierPlan, gate: FleetGate | undefined): string {
-  const leg = legOf(plan, gate);
+  const leg = plan.route ? [plan.island, plan.route.to] : legOf(plan, gate);
   const route = leg ? `${name(leg[0])} ${G.arrow} ${name(leg[1])}` : name(plan.island);
-  return `${C.kind} · ${route} · ${C.status[cardStatus(plan)]}`;
+  if (!plan.route) return `${C.kind} · ${route} · ${C.status[cardStatus(plan)]}`;
+  const status = plan.route.held ? ROUTE_SHIP_TIP.held : C.status[cardStatus(plan)];
+  return `${ROUTE_SHIP_TIP.kind} · ${route} · ${status}`;
 }
 
 /** The island's latest gate (by answer, then creation), for the idle card. */
@@ -337,7 +341,8 @@ export function createCourierCard(root: HTMLElement, deps: CourierCardDeps): Cou
       if (island === null) return;
       const plan = planOf(island);
       // HUD hidden / fleet UI off / ship outside the view: the card hides until it is back
-      const shown = visible && !!plan && deps.anchor(island, pt);
+      // a route's voyage has no card: a press on it opens the conversation
+      const shown = visible && !!plan && !plan.route && deps.anchor(island, pt);
       el.classList.toggle('mar-fcard-on', shown);
       if (!shown || !plan) return watchCard(guard, null);
       for (const [id, n] of asked) if ((store.gateErrors.get(id) ?? 0) > n) asked.delete(id);

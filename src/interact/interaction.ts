@@ -471,6 +471,11 @@ export function createInteraction(d: InteractionDeps): Interaction {
       d.events.emit('picked', { kind: 'agent:whale', id: 0 });
       return hit;
     }
+    if (hit.name === 'route') {
+      // TASK-749: the line stays still; a press opens its conversation
+      d.events.emit('picked', { kind: 'agent:route', id: hit.id });
+      return hit;
+    }
     const target = meshesOf(hit);
     if (!target) return hit;
     const key = `${hit.kind}:${hit.name}:${hit.instanceIndex}`;

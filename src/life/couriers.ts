@@ -16,7 +16,7 @@ import { SAILBOAT } from '../content/life.ts';
 import { FIXED_STEP } from '../core/clock.ts';
 import { pointAtLength } from '../core/math/catmull-rom.ts';
 import { buildProp } from '../geo/index.ts';
-import type { FleetGate, FleetSession } from '../fleet/protocol.ts';
+import type { FleetGate, FleetSession, RouteRun } from '../fleet/protocol.ts';
 import { swellY } from '../shared/fields.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import { AgentKind, easeInOut, rotYFor, wrapAngle, type AgentKindOpts } from './agents.ts';
@@ -44,6 +44,8 @@ export interface CourierDeps {
   sessions: () => ReadonlyMap<string, FleetSession>;
   /** Fleet clock in ms for the engine's sim time `simT` (s): wall time live, capture clock + simT frozen. */
   clockMs: (simT: number) => number;
+  /** Approved routes (TASK-749): their reports travel by ship too. */
+  routes?: () => readonly RouteRun[];
 }
 
 type Opts = Omit<AgentKindOpts, 'name' | 'capacity' | 'geometry' | 'material'>;
@@ -196,6 +198,11 @@ export class Couriers extends AgentKind {
     }
   }
 
+  /** The voyage between two islands, as the ships sail it (and the route line draws it). */
+  path(from: ThemeId, to: ThemeId): VoyageRoute | null {
+    return this.leg(from, to)?.route ?? null;
+  }
+
   private leg(from: ThemeId, to: ThemeId): Leg | null {
     const key = `${from}>${to}`;
     let l = this.legs.get(key);
@@ -251,6 +258,7 @@ export class Couriers extends AgentKind {
     this.nowMs = this.deps.clockMs(t);
     this.plans = courierState(this.deps.gates(), this.deps.sessions(), this.nowMs, {
       voyageS: this.voyageS,
+      routes: this.deps.routes?.(),
     });
   }
 

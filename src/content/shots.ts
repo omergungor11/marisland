@@ -2989,6 +2989,47 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     admin,
     sets: ['dev'],
   })),
+  // ---- TASK-749: a route on the map. Running = the mock's only running route (Research -> Design,
+  // panel closed); paused = Marketing -> QA, its conversation open (the camera leaves the islands left
+  // of the panel; on a phone the panel covers the map, so only the running one is framed there)
+  ...(
+    [
+      ['F-route-map', 'Route on the map · running', 14, 1280, 720, ''],
+      ['F-route-map-night', 'Route on the map · running, night', 22, 1280, 720, ''],
+      ['F-route-map-phone', 'Route on the map · running, phone', 14, 390, 844, ''],
+      ['F-route-map-phone-night', 'Route on the map · phone, night', 22, 390, 844, ''],
+      ['F-route-map-paused', 'Route on the map · paused', 14, 1280, 720, 'paused'],
+      ['F-route-map-paused-night', 'Route on the map · paused, night', 22, 1280, 720, 'paused'],
+    ] as const
+  ).map(([id, title, time, width, height, open]): ShotPreset => ({
+    id,
+    title,
+    seed: 1001,
+    cam: open ? '538,975,354,280,0,-198' : 'overview',
+    time,
+    simt: 2,
+    ...(height === 720 ? { quality: 'medium' as const } : {}),
+    width,
+    height,
+    hud: true,
+    fleet: 'mock',
+    ...(open
+      ? { panel: 'admin' as const, admin: 'sohbet:00000000-0000-4000-8000-000000000770' }
+      : {}),
+    sets: ['dev'],
+  })),
+  {
+    id: 'F-route-map-near',
+    title: 'Route on the map · the line and a number up close',
+    seed: 1001,
+    cam: 'ladder:design:220',
+    time: 14,
+    simt: 2,
+    quality: 'medium',
+    hud: false,
+    fleet: 'mock',
+    sets: ['dev'],
+  },
   {
     id: 'F-desk-phone',
     title: 'Small viewport · no dock, sheet',
