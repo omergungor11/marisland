@@ -203,10 +203,10 @@ export function jobLine(job: Job): string {
     const why = bad.session.reason ?? '';
     return one(J.error(real.length > 1 ? J.doing(island(bad.island), why) : why));
   }
-  // the root's report closes a chain; else the latest one that has any
-  const root = real[0] ? summaryText(real[0].session) : '';
+  // the root's report closes a chain, that of its last step a route; else the latest one that has any
+  const top = real.filter((x) => x.depth === 0).at(-1);
   const text =
-    root ||
+    (top && summaryText(top.session)) ||
     [...real]
       .reverse()
       .map((x) => summaryText(x.session))

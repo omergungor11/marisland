@@ -115,6 +115,49 @@ export const ROUTE_WHY = {
   old: 'Bu rota eski biçimde kaydedilmiş, onaylanamaz. Yeniden iste.',
 } as const;
 
+/** Running an approved route (TASK-741): why it does not start, does not go on, or ended. */
+export const ROUTE_RUN_WHY = {
+  /* refusals */
+  unknown: 'Rota bulunamadı.',
+  key: 'Rota karttakiyle aynı değil, başlatılmadı. Sohbeti yeniden aç.',
+  older: 'Bu sohbette daha yeni bir rota var, yalnız o onaylanabilir.',
+  twice: 'Bu rota zaten onaylandı, ikinci kez başlamaz.',
+  busy: 'Bu projede bitmemiş bir rota var. Önce onu bitir ya da durdur.',
+  many: (n: number): string =>
+    `Aynı anda en çok ${n} rota olabilir. Önce birini bitir ya da durdur.`,
+  over: 'Bu rota bitti.',
+  goes: 'Rota zaten sürüyor.',
+  gateOpen: 'Önce bekleyen devir isteğini cevapla.',
+  chat: 'Bu sohbetin rotası bitmedi. Silmek için önce rotayı durdur.',
+  send: 'Bu session bir rotanın adımı. Mesaj yazmak için rotanın bitmesini bekle ya da rotayı durdur.',
+  join: 'start: bir rotaya dışarıdan session eklenemez',
+  page: 'Rotanın devir isteği yalnız panelden cevaplanabilir.',
+  /* `RouteRun.why` */
+  brand: 'Rotanın markası artık kayıtlı değil.',
+  project:
+    'Rotanın projesi artık kayıtlı değil, başka bir markaya geçti ya da dizinine yazılamıyor.',
+  projectChanged: 'Projenin dizini onaydan sonra değişti. Sürdürürsen yeni dizinde çalışır.',
+  island: (n: number): string => `${n}. adımın adası şu an bir rotada çalışamaz.`,
+  islandChanged: (n: number): string =>
+    `${n}. adımın adasının tanımı ya da izinleri onaydan sonra değişti. Sürdürürsen yeni hâliyle çalışır.`,
+  gate: 'Bir adım rotada olmayan bir devir istiyor. İsteği cevapla, sonra rotayı sürdür.',
+  goOn: 'Devir sonuçlandı ve adım bitti. Rota sen sürdürünce devam eder.',
+  start: (n: number): string => `${n}. adım başlatılamadı.`,
+  disk: 'Rota kaydı diske yazılamadı, adım başlatılmadı.',
+  step: (n: number): string => `${n}. adım hata ile bitti.`,
+  resume: (n: number): string => `${n}. adım devirden sonra sürdürülemedi.`,
+  cap: (usd: number): string => `Maliyet tavanına (${usd} $) ulaşıldı.`,
+  stopped: 'Sen durdurdun.',
+} as const;
+export const ROUTE_RUN = {
+  /** Routes that are not over, all projects together. */
+  routes: 2,
+  /** With less than this left of the cap no run starts (dollars). */
+  minUsd: 0.05,
+  /** Characters of a step's summary the next one gets. */
+  report: 4000,
+} as const;
+
 /** The research step code puts in front of a route. */
 export const ROUTE_RESEARCH = {
   task: (title: string, next: string): string =>

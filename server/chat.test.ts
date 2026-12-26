@@ -18,6 +18,7 @@ import { CHAT, ROUTE_WHY } from '../src/content/chat.ts';
 import type { ChatTurn, FleetChat, FleetEvent } from '../src/fleet/protocol.ts';
 import { createChat, type Chat, type ChatClient, type ChatOptions } from './chat.ts';
 import { fakeClaude } from './fixtures/fake-claude.ts';
+import { noRoutes } from './fixtures/no-routes.ts';
 import { createPrivateHome, type PrivateHome } from './private.ts';
 
 const W = CHAT.why;
@@ -54,6 +55,7 @@ const open = (o: Partial<ChatOptions> = {}): Chat => {
     islands: () => ISLANDS,
     notes: () => [],
     sessions: () => [],
+    routes: noRoutes,
     now: () => Date.now(),
     limits: { graceMs: 150, lingerMs: 150 },
     ...o,

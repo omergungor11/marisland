@@ -11,7 +11,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { CHAT, CHAT_PROMPT, ROUTE_WHY } from '../src/content/chat.ts';
+import { CHAT, CHAT_PROMPT, ROUTE_RUN_WHY, ROUTE_WHY } from '../src/content/chat.ts';
 import {
   draftTitle,
   type ChatClosed,
@@ -22,6 +22,7 @@ import {
   type FleetChat,
   type FleetProject,
   type FleetSession,
+  type RouteRun,
 } from '../src/fleet/protocol.ts';
 import { readBrandFile } from './brand-knowledge.ts';
 import { readAnswer } from './chat-answer.ts';
@@ -30,12 +31,14 @@ import { realPath, type PrivateHome } from './private.ts';
 import { notesFor, type ResearchNote } from './research-notes.ts';
 import { ownCost } from './resume.ts';
 import {
+  brandProjects,
   checkProposal,
   isRoute,
   isYoung,
   type RouteContext,
   type RouteIsland,
 } from './route-rules.ts';
+import type { RouteRunner } from './route-runner.ts';
 import { clip, newStreamState, reduceEvent, type ResultInfo } from './stream.ts';
 import type { StudioClient } from './studio.ts';
 
@@ -61,6 +64,8 @@ export interface ChatOptions {
   islands(): readonly RouteIsland[];
   notes(): readonly ResearchNote[];
   sessions(): readonly FleetSession[];
+  /** Runs what the user approves here (TASK-741). */
+  routes: Pick<RouteRunner, 'list' | 'approve' | 'stop' | 'go' | 'busy' | 'forget'>;
   now(): number;
   limits?: Partial<Record<keyof typeof CHAT.limits, number>>;
 }
@@ -74,6 +79,8 @@ export interface Chat {
   leave(client: ChatClient): void;
   /** A `chat` command, not validated yet; throws with the message the panel shows. */
   command(v: Record<string, unknown>, client: ChatClient): void;
+  /** An approved route is new or changed: to the pages. */
+  route(run: RouteRun): void;
   /** A Claude session of a conversation. */
   owns(sessionId: string): boolean;
   /** The bridge goes down: ends what runs. */
@@ -234,15 +241,7 @@ export function createChat(o: ChatOptions): Chat {
       .filter(Boolean)
       .join('\n\n');
   }
-  /** Registered projects of a brand, or the ones without a brand. */
-  const projectsOf = (brand?: string): string[] => {
-    const all = o.brands();
-    const has = (id: string): boolean =>
-      brand === undefined
-        ? !all.some((b) => b.projects.includes(id))
-        : all.some((b) => b.id === brand && b.projects.includes(id));
-    return o.projects().flatMap((p) => (has(p.id) ? [p.id] : []));
-  };
+  const projectsOf = (brand?: string): string[] => brandProjects(o.brands(), o.projects(), brand);
   const notesOf = (c: Stored): ResearchNote[] => notesFor(o.notes(), o.brands(), c.brand);
   /** TASK-740: what the turn gets for a proposal, a route or the reason why there is none. */
   function routeOf(c: Stored, proposal: unknown): Pick<ChatTurn, 'route' | 'routeRefused'> {
@@ -515,21 +514,37 @@ export function createChat(o: ChatOptions): Chat {
   }
   function remove(c: Stored): void {
     if (runs.has(c.id)) throw new Error(W.busy);
+    if (o.routes.busy(c.id)) throw new Error(ROUTE_RUN_WHY.chat);
     try {
       o.home.remove(`${DIR}/${c.id}.json`);
     } catch {
       throw new Error(W.disk);
     }
     chats.delete(c.id);
+    // after the chat: the other order could leave a route that can be approved a second time
+    o.routes.forget(c.id);
     publish({ type: 'chat-gone', id: c.id });
   }
+  /** The bridge's own copy of the route decides; the command only names it. */
+  function approve(c: Stored, v: Record<string, unknown>): void {
+    const at = c.turns.findIndex((t) => t.id === v.turn);
+    const route = c.turns[at]?.route;
+    if (!route) throw new Error(ROUTE_RUN_WHY.unknown);
+    if (v.key !== route.key || !isRoute(route)) throw new Error(ROUTE_RUN_WHY.key);
+    if (c.turns.slice(at + 1).some((t) => t.route)) throw new Error(ROUTE_RUN_WHY.older);
+    o.routes.approve(c.id, c.turns[at].id, structuredClone(route));
+  }
 
-  const state = (client: ChatClient): ChatState => ({
-    enabled: o.enabled,
-    chats: client.page
-      ? [...chats.values()].map(view).sort((a, b) => b.updatedAt - a.updatedAt)
-      : [],
-  });
+  const state = (client: ChatClient): ChatState => {
+    const routes = o.enabled && client.page ? o.routes.list() : [];
+    return {
+      enabled: o.enabled,
+      chats: client.page
+        ? [...chats.values()].map(view).sort((a, b) => b.updatedAt - a.updatedAt)
+        : [],
+      ...(routes.length ? { routes } : {}),
+    };
+  };
 
   return {
     start() {
@@ -588,10 +603,17 @@ export function createChat(o: ChatOptions): Chat {
         }
         case 'remove':
           return remove(find(v));
+        case 'approve':
+          return approve(find(v), v);
+        case 'route-stop':
+          return o.routes.stop(v.run);
+        case 'route-go':
+          return o.routes.go(v.run);
         default:
           throw new Error(W.input);
       }
     },
+    route: (run) => publish({ type: 'route', run }),
     owns: (sessionId) =>
       [...chats.values()].some((c) => c.session === sessionId) ||
       [...runs.values()].some((r) => r.session === sessionId),

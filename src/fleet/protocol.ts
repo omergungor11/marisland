@@ -590,7 +590,10 @@ export interface RouteRun {
   at: number;
   updatedAt: number;
   endedAt?: number;
+  /** Of every session of the job, hand-offs included. */
   costUsd: number;
+  /** A run was cut short and its cost is not known: `costUsd` is the least it can be. */
+  costOpen?: true;
   /** `paused`, `stopped`, `error`: why, in words. */
   why?: string;
 }

@@ -23,6 +23,8 @@ export interface FleetIndex {
 export const emptyIndex = (): FleetIndex => ({ sessions: [], requests: [], gates: [], nudged: [] });
 
 export const GATE_REPORT_CHARS = 400;
+/** `reason` of a session that was running when the bridge went down. */
+export const RESTARTED = 'bridge restarted';
 
 /** Wire form of a gate (no bridge-internal fields; the resume text is clipped to a preview). */
 export const publicGate = ({
@@ -75,7 +77,7 @@ export function recoverIndex(idx: FleetIndex, now: number): FleetIndex {
     return {
       ...s,
       status: 'error' as const,
-      reason: 'bridge restarted',
+      reason: RESTARTED,
       endedAt: now,
       updatedAt: now,
     };
@@ -88,7 +90,7 @@ export function recoverIndex(idx: FleetIndex, now: number): FleetIndex {
   // an allowed gate whose child died with the bridge reports that failure
   const gates = idx.gates.map((g) =>
     g.status === 'allowed' && g.report === undefined
-      ? { ...g, report: reportBackPrompt(g.toIsland, 'bridge restarted', 'error') }
+      ? { ...g, report: reportBackPrompt(g.toIsland, RESTARTED, 'error') }
       : g,
   );
   return { sessions, requests, gates, nudged: idx.nudged };
