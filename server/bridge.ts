@@ -89,6 +89,7 @@ import { morningInput } from './morning.ts';
 import { researchNotes } from './research-notes.ts';
 import { routeIslands } from './route-rules.ts';
 import { createTerminalWatcher } from './terminal.ts';
+import { createChildren } from './children.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
 import { leaveBrand, loadBrands, removeBrand, saveBrand } from './brands.ts';
 import { createBrandDesk } from './brand-desk.ts';
@@ -174,6 +175,11 @@ for (const s of index.sessions) {
   if (s.lastSeq === undefined && existsSync(f))
     s.lastSeq = reduceJsonl(readFileSync(f, 'utf8'), s.id, s.startedAt).length - 1;
 }
+
+const children = createChildren(join(RUNS, 'pids.json'));
+/** The bridge is going down: no process starts any more, whatever ends now would have led to. */
+let closing = false;
+const CLOSING = 'bridge kapanıyor';
 
 /* ---------------------------------------------------------------- live session runtime */
 
@@ -485,7 +491,7 @@ async function nudgeSession(run: Run): Promise<void> {
     stderrLine(run, (e as Error).message);
     return settleOk(run);
   }
-  if (run.stopRequested || !isLive(run.session)) return;
+  if (closing || run.stopRequested || !isLive(run.session)) return;
   const project = s.project ? loadProjects(home).find((p) => p.id === s.project) : undefined;
   if (project && !s.web) sp.args.push('--add-dir', project.dir);
   try {
@@ -672,6 +678,7 @@ function finishRequest(run: Run, status: FleetRequest['status']): void {
 let titleWarned = false;
 function runTitleJob(run: Run): Promise<void> {
   return new Promise((done) => {
+    if (closing) return done();
     const p = spawn(
       'claude',
       [
@@ -687,6 +694,7 @@ function runTitleJob(run: Run): Promise<void> {
       ],
       { cwd: tmpdir(), stdio: ['ignore', 'pipe', 'ignore'] },
     );
+    children.track(p);
     let out = '';
     const fail = (why: string): void => {
       if (!titleWarned) {
@@ -767,6 +775,7 @@ async function startSession(
   const title = mark.route?.step ?? draftTitle(cmd.prompt);
   const requestId = cmd.requestId ?? randomUUID();
   // from here on nothing waits: what is asked now still holds when the process starts
+  if (closing) throw new Error(CLOSING);
   const from = mark.gate?.fromSessionId;
   if (from && index.sessions.find((s) => s.id === from)?.status !== 'waiting')
     throw new Error('gate: parent is not waiting');
@@ -862,6 +871,7 @@ function attachProc(run: Run, argv: string[], cwd: string, webEnv?: WebSpawn['en
     },
   });
   if (count) proc.once('close', () => rmSync(count, { recursive: true, force: true }));
+  children.track(proc);
   run.proc = proc;
   run.checked = undefined;
   run.closed = new Promise((ok) => proc.once('close', ok));
@@ -937,6 +947,7 @@ async function sendSession(
   const cur = index.sessions.find((x) => x.id === sessionId);
   const raced = cur ? blocked(cur) : 'send: unknown session';
   if (!cur || raced) throw new Error(raced); // raced during the await
+  if (closing) throw new Error(CLOSING);
   sp.args = withBudget(
     sp.args,
     routes.grant(cur.requestId, sessionId, by === 'route' ? 'step' : 'again'),
@@ -1038,7 +1049,11 @@ function stopSession(id: string, down = false): boolean {
   const run = runs.get(id);
   const known = index.sessions.find((s) => s.id === id);
   if (known && routes.stopStep(known)) return true;
-  if (known?.status === 'waiting' && !down) return stopWaiting(known, run);
+  if (known?.status === 'waiting') {
+    if (!down) return stopWaiting(known, run);
+    run?.proc?.kill('SIGTERM'); // one that lingers after its result
+    return false;
+  }
   if (!run || !run.proc || !isLive(run.session)) return false;
   run.stopRequested = true;
   // SIGINT: Claude still writes a result, with the cost a route has to count
@@ -1209,6 +1224,7 @@ const brandDesk = createBrandDesk({
   learn: chatEnabled(process.env),
   now: () => Date.now(),
   env: process.env,
+  track: children.track,
 });
 
 /* ---------------------------------------------------------------- chat (TASK-739) */
@@ -1230,6 +1246,7 @@ const chat = createChat({
   routes,
   now: () => Date.now(),
   wrote: (brand) => brandDesk.refresh(brand),
+  track: children.track,
 });
 
 /* ---------------------------------------------------------------- commands + http */
@@ -1382,8 +1399,8 @@ const publishBrands = (): void => {
 };
 
 const server = createServer((req, res) => {
-  if (!allowedRequest(req.headers)) {
-    res.writeHead(403).end();
+  if (closing || !allowedRequest(req.headers)) {
+    res.writeHead(closing ? 503 : 403).end();
     return;
   }
   if (req.headers.origin) res.setHeader('access-control-allow-origin', req.headers.origin);
@@ -1502,7 +1519,7 @@ const wss = new WebSocketServer({
   server,
   maxPayload: MAX_BODY,
   path: FLEET_WS_PATH,
-  verifyClient: ({ req }: { req: IncomingMessage }) => allowedRequest(req.headers),
+  verifyClient: ({ req }: { req: IncomingMessage }) => !closing && allowedRequest(req.headers),
 });
 wss.on('connection', (ws, req) => {
   clients.add(ws);
@@ -1547,6 +1564,9 @@ server.listen(cfg.port, HOST, () => {
   console.info(`fleet bridge: http://localhost:${cfg.port}  ws ${FLEET_WS_PATH}`);
   // only now: a second bridge that could not take the port must not start anything
   home.sweep();
+  // before anything can go on with their sessions
+  const lost = children.reap();
+  if (lost) console.warn(`fleet: ended ${lost} claude processes of a bridge that was killed`);
   routes.start();
   chat.start();
   if (scheduler) {
@@ -1561,14 +1581,24 @@ server.listen(cfg.port, HOST, () => {
   );
 });
 
+/** The port stays taken until the last process is gone: until then the files are this bridge's. */
 const shutdown = (): void => {
+  if (closing) return;
+  closing = true;
+  for (const c of clients) c.terminate();
   chat.close();
   routes.close();
   scheduler?.stop();
   terminal?.stop();
   brandDesk.stop();
   for (const id of runs.keys()) stopSession(id, true);
-  setTimeout(() => process.exit(0), 300);
+  const from = Date.now();
+  setInterval(() => {
+    const ms = Date.now() - from;
+    if (ms < 300 || (children.alive() && ms < KILL_GRACE_MS)) return;
+    children.kill();
+    process.exit(0);
+  }, 50);
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

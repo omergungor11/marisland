@@ -101,6 +101,8 @@ export interface ChatOptions {
   now(): number;
   /** "Ekle" wrote into this brand's `BRAND.md`. */
   wrote?(brand: string): void;
+  /** Every process that is started (`children.ts`). */
+  track?(proc: ChildProcess): void;
   limits?: Partial<Record<keyof typeof CHAT.limits, number>>;
 }
 
@@ -405,6 +407,7 @@ export function createChat(o: ChatOptions): Chat {
       env: { ...process.env, ...plan.env },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
+    o.track?.(proc);
     const r: Run = {
       proc,
       turn,

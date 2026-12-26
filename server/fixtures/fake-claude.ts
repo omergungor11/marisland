@@ -11,6 +11,7 @@ export interface FakeCall {
   cwd: string;
   input: string;
   env: Record<string, string>;
+  pid: number;
 }
 /** What the next run does; unset: it reports its session, answers `structured` and ends. */
 export interface FakeNext {
@@ -34,6 +35,8 @@ export interface FakeNext {
   hangs?: boolean;
   /** Takes no notice of SIGINT and SIGTERM. */
   deaf?: boolean;
+  /** `hangs`, `deaf`, `lingers`: does not end with the bridge either, for a minute at most. */
+  survives?: boolean;
   /** Does not end after its result. */
   lingers?: boolean;
   /** Answers only once the file `go` is beside it. */
@@ -53,13 +56,16 @@ const next = list[0];
 if (list.length > 1) fs.writeFileSync(plan, JSON.stringify(list.slice(1)));
 const input = fs.readFileSync(0, 'utf8');
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('CLAUDE')));
-fs.appendFileSync(path.join(dir, 'calls'), JSON.stringify({ args, cwd: process.cwd(), input, env }) + '\\n');
+fs.appendFileSync(path.join(dir, 'calls'), JSON.stringify({ args, cwd: process.cwd(), input, env, pid: process.pid }) + '\\n');
 if (next.dies) { console.error(next.dies); process.exit(1); }
 const say = (o) => fs.writeSync(1, JSON.stringify(o) + '\\n');
 const flag = (f) => args.includes(f) ? args[args.indexOf(f) + 1] : undefined;
 const session_id = flag('--session-id') || flag('--resume');
 const result = (o) => say({ type: 'result', subtype: 'success', is_error: false, num_turns: next.turns || 1, session_id, result: next.text || '', ...o });
-const stay = () => setInterval(() => process.ppid === 1 && process.exit(), 50);
+const stay = () => {
+  setTimeout(() => process.exit(), 60000);
+  if (!next.survives) setInterval(() => process.ppid === 1 && process.exit(), 50);
+};
 if (next.deaf) for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => {});
 else if (next.hangs) process.on('SIGINT', () => {
   result({ subtype: 'error_during_execution', is_error: true, total_cost_usd: next.cost });
