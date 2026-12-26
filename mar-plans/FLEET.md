@@ -135,6 +135,35 @@ Marketing final: ## Özet (kullanıcıya teslim)
 (`server/origin.ts`: `Origin` ve `Host` loopback olmalı, port serbest). Başka bir site feed'i okuyamaz,
 session başlatamaz; GitHub Pages demosu da bridge'e bağlanamaz.
 
+## Zamanlanmış görevler (TASK-733)
+
+"Her sabah 09:00'da şunu yap": bridge o adada session'ı kendisi başlatır. Her başlatma kotadan harcar ve o
+sırada kimse izlemez; belirsiz her durumda **başlatmaz**. Panelde yeri: Admin → Session'lar → "Zamanlanmış".
+
+**Açmak**: `FLEET_SCHEDULE=1 pnpm bridge` ya da `fleet/fleet.config.json → "schedule": {"enabled": true}`, sonra
+bridge'i yeniden başlat. Görev kapalı kaydedilir, panelde ayrıca açılır; düzenlenen görev yeniden kapanır.
+**Kapatmak**: görevin anahtarı, "Hepsini duraklat" ya da `FLEET_SCHEDULE=0 pnpm bridge` (görevler ve kayıt durur).
+
+| Ayar (`schedule`) | Varsayılan | Üst sınır | Ne |
+|---|---|---|---|
+| `enabled` | `false` | | özelliğin anahtarı; `FLEET_SCHEDULE=1\|0` bunu ezer |
+| `maxPerDay` | 3 | 20 | bütün görevlerin günlük otomatik başlatma toplamı; panel değiştiremez |
+| `graceMinutes` | 5 | 30 | vakitten sonra en çok bu kadar gecikmeyle başlar |
+| `maxFailures` | 3 | 10 | üst üste bu kadar hatada bridge görevi kapatır |
+
+- **Atlanır, telafi edilmez**: bridge kapalı / makine uykuda (grace geçtiyse), önceki çalışma sürüyor ya da kapıda
+  bekliyor, sınır dolu, proje dizini yok, duraklatılmış. Bir görev günde en çok bir kez kendiliğinden başlar.
+- **Saat**: bridge makinesinin yerel saati. İleri alınan gecede var olmayan saat atlanır; geri alınan gecede iki
+  kez gelen saatin yalnız ilki sayılır.
+- **"Şimdi çalıştır"** elle başlatmadır: sınırdan düşmez, kayda yazılır.
+- **Dosyalar**: `FLEET_RUNS_DIR` (varsayılan `fleet/runs/`, gitignore) altında `schedules.json` ve
+  `schedule-log.jsonl`. Başlatma satırı session'dan önce yazılır. Biri okunamaz ya da kaybolursa zamanlayıcı durur
+  ve panel bunu söyler. İki bridge'i aynı dizinle çalıştırma.
+- **Yetki**: elle başlatmayla aynı yol, aynı araç listesi, aynı kapılar. Komut yalnız WebSocket'ten gelir
+  (`schedule`, `server/origin.ts` arkasında); yeni HTTP route'u yoktur.
+- **Kod**: karar `server/schedule.ts` (saf), dosya ve zamanlayıcı `server/scheduler.ts`, panel
+  `src/ui/board-schedule.ts`, metin ve varsayılanlar `src/content/schedule.ts`.
+
 ## Terminal botları (TASK-731)
 
 - **Bot dağıtımı** (`life/fleet-bots.ts`, `fleet-bots-map.ts`): adada bottan çok session varsa sıra "seni
