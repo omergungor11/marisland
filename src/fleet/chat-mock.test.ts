@@ -73,7 +73,7 @@ describe('conversations in the store (TASK-739)', () => {
   it('approved routes: one finished, one paused, one running, each with a job to open', () => {
     const c = mock();
     const runs = c.chat!.routes!;
-    expect(runs.map((r) => r.status).sort()).toEqual(['done', 'paused', 'running']);
+    expect(runs.map((r) => r.status).sort()).toEqual(['done', 'interrupted', 'paused', 'running']);
     for (const r of runs) {
       expect(c.requests.has(r.id)).toBe(true);
       expect(r.steps).toHaveLength(r.route.steps.length);

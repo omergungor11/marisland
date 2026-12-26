@@ -112,6 +112,13 @@ describe('the route card (TASK-743)', () => {
     expect(m.steps.map((s) => s.stateText)).toEqual([R.state.done, R.state.planned]);
   });
 
+  it('says when the cost is a minimum (TASK-745)', () => {
+    const spent = (more: Partial<RouteRun>) =>
+      cardModel(input({ run: run('interrupted', more) })).facts.at(-1);
+    expect(spent({})).toEqual([R.spent, '$0.50']);
+    expect(spent({ costOpen: true })).toEqual([R.spent, R.atLeast('$0.50')]);
+  });
+
   it('offers no approval for a route that has a newer one', () => {
     expect(cardModel(input({ superseded: true }))).toMatchObject({
       buttons: [],

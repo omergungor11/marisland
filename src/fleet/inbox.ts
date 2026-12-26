@@ -1,7 +1,7 @@
 /** What waits for the user (TASK-722): order, count, the open item. Pure, no DOM. */
 import { FLEET_GATE as G } from '../content/fleet.ts';
 import { INBOX } from '../content/inbox.ts';
-import type { FleetGate, FleetSession } from './protocol.ts';
+import { isLive, type FleetGate, type FleetSession, type RouteRun } from './protocol.ts';
 import { formatDuration, gateLineShown, pendingGates } from './rows.ts';
 import { askOf, workState } from './state.ts';
 
@@ -39,6 +39,23 @@ export function waitingItems(store: Store): InboxItem[] {
       out.push({ id: `t:${s.id}`, kind: 'ask', session: s, what, since: s.updatedAt });
   }
   return out.sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1));
+}
+
+/**
+ * Routes that stand between two steps until the user continues them (TASK-745): `paused` or
+ * `interrupted`, with no session of theirs live. `RouteRun.id` is the request id of their sessions.
+ * They are answered in their conversation, so the inbox has no card for them and does not count them.
+ */
+export function heldRoutes(store: {
+  readonly sessions: ReadonlyMap<string, FleetSession>;
+  readonly chat?: { readonly routes?: readonly RouteRun[] };
+}): RouteRun[] {
+  const held = (store.chat?.routes ?? []).filter(
+    (r) => r.status === 'paused' || r.status === 'interrupted',
+  );
+  if (!held.length) return [];
+  const live = new Set([...store.sessions.values()].filter(isLive).map((s) => s.requestId));
+  return held.filter((r) => !live.has(r.id));
 }
 
 /** Terminal sessions whose turn ended, the latest first. */

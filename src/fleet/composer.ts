@@ -40,6 +40,8 @@ export interface Drafts {
     now: number,
     /** `start` only: run as this agent of the island (TASK-734). */
     agent?: string,
+    /** `start` only: on this project (TASK-745). */
+    project?: string,
   ): boolean;
   stop(store: Store, sessionId: string): boolean;
   /** Match sent prompts with what the store says now; the new session's id per finished `start`. */
@@ -64,7 +66,7 @@ export function createDrafts(): Drafts {
       else texts.delete(key);
       problems.delete(key);
     },
-    submit(store, sessionId, island, now, agent) {
+    submit(store, sessionId, island, now, agent, project) {
       const key = boxKey(sessionId, island);
       const text = (texts.get(key) ?? '').trim();
       if (!text) return false;
@@ -82,7 +84,13 @@ export function createDrafts(): Drafts {
       sent.set(key, mark);
       const ok = store.send(
         island
-          ? { type: 'start', island, prompt: text, ...(agent ? { agent } : {}) }
+          ? {
+              type: 'start',
+              island,
+              prompt: text,
+              ...(agent ? { agent } : {}),
+              ...(project ? { project } : {}),
+            }
           : { type: 'send', sessionId, prompt: text },
       );
       if (!ok) sent.delete(key);
