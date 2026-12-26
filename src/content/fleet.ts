@@ -96,7 +96,7 @@ export const FLEET_TERM = {
   stop: 'Durdur',
   noLines: 'Henüz satır yok',
   newHint:
-    'İlk prompt session’ı başlatır; başlık prompt’un ilk satırı olur. Enter gönderir, Shift+Enter yeni satır açar.',
+    'İlk yazdığın session’ı başlatır; ilk satırı başlık olur. Enter gönderir, Shift+Enter yeni satır açar.',
   offline: 'Bridge bağlı değil, komut gitmedi',
   turns: (n: number): string => `${n} tur`,
   cost: (usd: number): string => money(usd),
@@ -888,7 +888,6 @@ export const FLEET_CARD = {
   /** Pick sphere: radius = `lengthShare` × hull length, centre at the deck (`hullH − draft`) + `lift` (u). */
   pick: { lengthShare: 0.5, lift: 0.3 },
   kind: 'Kurye',
-  idle: 'kurye boşta',
   status: {
     pending: 'bekliyor',
     sailing: 'yolda',
@@ -896,9 +895,9 @@ export const FLEET_CARD = {
     returning: 'rapor dönüyor',
     idle: 'boşta',
   },
-  /** More pending gates of this island behind the shown one ("+1 kapı"). */
-  more: (n: number): string => `+${n} kapı`,
-  openChild: 'Child session’ı aç',
+  /** More pending gates of this island behind the shown one. */
+  more: (n: number): string => `+${n} onay daha`,
+  openChild: 'Alt session’ı aç',
   openParent: 'Ana session’ı aç',
   /** Idle ship: the island's last voyage ("Son sefer → Design · tamamlandı · 12 dk önce"). */
   last: (to: string, status: string, ago: string): string =>

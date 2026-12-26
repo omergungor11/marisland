@@ -17,6 +17,10 @@ import {
 } from './protocol.ts';
 import { windowTotals } from './stats.ts';
 
+/** A refusal as the bridge words it ("ad gerekli") set as a sentence. */
+export const sentence = (text: string): string =>
+  text && text[0]!.toLocaleUpperCase('tr') + text.slice(1) + (/[.!?…]$/.test(text) ? '' : '.');
+
 /** "az önce", "3 dk", "2 sa 10 dk", "2 sa", "1 g". */
 export function formatDuration(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));

@@ -7,7 +7,7 @@ import {
   type FleetProject,
   type FleetSession,
 } from '../fleet/protocol.ts';
-import { statusGlyph, syncKeyed } from '../fleet/rows.ts';
+import { sentence, statusGlyph, syncKeyed } from '../fleet/rows.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import { BRAND } from '../content/brand.ts';
 import { STUDIO } from '../content/studio.ts';
@@ -452,7 +452,7 @@ export function createProjectsTab(o: BoardContext, openChat: (id: string) => voi
             target?.id,
           );
     brandBusy = false;
-    if (r.error) brandError = { pid, text: r.error };
+    if (r.error) brandError = { pid, text: sentence(r.error) };
     else {
       brandError = { pid: '', text: '' };
       brandNew = '';
@@ -492,7 +492,7 @@ export function createProjectsTab(o: BoardContext, openChat: (id: string) => voi
     renderProjects();
     const r = await o.kb.removeProject(pid);
     rmBusy = false;
-    if (r.error) rmError = r.error;
+    if (r.error) rmError = sentence(r.error);
     else {
       rmId = '';
       added.delete(pid);
@@ -525,9 +525,16 @@ export function createProjectsTab(o: BoardContext, openChat: (id: string) => voi
       addOpen = false;
       addError = '';
       addCard.querySelectorAll<HTMLInputElement>('.mar-ainput').forEach((x) => (x.value = ''));
-    } else addError = r.error ?? A.kb.offline;
+    } else addError = sentence(r.error ?? A.kb.offline);
     renderAddCard();
     if (o.active()) renderProjects();
+    // the pressed button was drawn anew: onto the field still to fill, or the next "+ proje"
+    if (!o.active() || o.capture) return;
+    const fields = [...addCard.querySelectorAll<HTMLInputElement>('.mar-ainput')];
+    const to = addOpen
+      ? (fields.find((x) => !x.value.trim()) ?? fields[0])
+      : addCard.querySelector<HTMLElement>('[data-act="add-open"]');
+    to?.focus();
   };
 
   const onPromptKey = (e: KeyboardEvent): void => {
