@@ -13,7 +13,8 @@ export function claudeArgs(o: {
 }): string[] {
   return [
     '-p',
-    o.prompt,
+    // it must not read as one of the flags
+    o.prompt.startsWith('-') ? `\n${o.prompt}` : o.prompt,
     '--output-format',
     'stream-json',
     '--verbose',

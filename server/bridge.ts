@@ -861,17 +861,28 @@ async function startSession(
 function attachProc(run: Run, argv: string[], cwd: string, webEnv?: WebSpawn['env']): void {
   // the hook counts the run's calls here
   const count = webEnv && mkdtempSync(join(tmpdir(), 'fleet-web-'));
-  const proc = spawn('claude', argv, {
-    cwd,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: {
-      ...process.env,
-      // text from the web gets into the prompts of other sessions: an `@path` in it opens no file
-      ...(webEnabled(process.env) || webEnv ? { CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1' } : {}),
-      ...webEnv,
-      ...(count ? { FLEET_WEB_CALLS: join(count, 'calls') } : {}),
-    },
-  });
+  const start = () =>
+    spawn('claude', argv, {
+      cwd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: {
+        ...process.env,
+        // text from the web gets into the prompts of other sessions: an `@path` in it opens no file
+        ...(webEnabled(process.env) || webEnv ? { CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1' } : {}),
+        ...webEnv,
+        ...(count ? { FLEET_WEB_CALLS: join(count, 'calls') } : {}),
+      },
+    });
+  let proc: ReturnType<typeof start>;
+  try {
+    proc = start();
+  } catch (e) {
+    // too long for an argument, or a character that none can hold; the message would quote the prompt
+    if (count) rmSync(count, { recursive: true, force: true });
+    Object.assign(run, { proc: undefined, closed: undefined });
+    endRun(run, null, `spawn failed: ${(e as NodeJS.ErrnoException).code ?? 'error'}`);
+    return;
+  }
   if (count) proc.once('close', () => rmSync(count, { recursive: true, force: true }));
   children.track(proc);
   run.proc = proc;

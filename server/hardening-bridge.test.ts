@@ -203,4 +203,28 @@ describe('a session', () => {
     await until(() => now(s).status === 'stopped', 4000);
     expect(state.requests.get(s.requestId)?.status).toBe('stopped');
   }, 40_000);
+
+  it('gets a prompt that begins like a flag as text', async () => {
+    const calls = fake.calls().length;
+    const s = await start('--model=opus', report('Bitti.'));
+    await until(() => now(s).status === 'done');
+    const list = await start('- logo\n- renk', report('Bitti.'));
+    await until(() => now(list).status === 'done');
+    send({ type: 'send', sessionId: list.id, prompt: '-p' });
+    await until(() => fake.calls().length === calls + 3);
+    const said = fake.calls().slice(calls);
+    expect(said.map((c) => c.args[1].trim())).toEqual(['--model=opus', '- logo\n- renk', '-p']);
+    for (const c of said) expect(c.args[1]).not.toMatch(/^-/);
+  }, 40_000);
+
+  it('whose prompt the system does not take ends as an error, first or later', async () => {
+    const s = await start('Afiş\0', report('Bitti.'));
+    await until(() => now(s).status === 'error', 4000);
+    expect(now(s).reason).not.toContain('Afiş');
+    const ok = await start('Katalog', report('Bitti.'));
+    await until(() => now(ok).status === 'done');
+    send({ type: 'send', sessionId: ok.id, prompt: 'x\0' });
+    await until(() => now(ok).status === 'error', 4000);
+    expect(state.requests.get(ok.requestId)?.status).toBe('error');
+  }, 40_000);
 });
