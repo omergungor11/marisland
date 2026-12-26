@@ -116,7 +116,7 @@ export function planSections(text: string, input: unknown): Checked<string> {
 }
 
 /** Marks a learned line ends with: where it came from, or that it is a guess. */
-const MARK = /\s*\((?:kaynak:[^)]*|tahmin)\)/g;
+const MARK = /\s*\((?:kaynak:[^)]*|sohbet,[^)]*|tahmin)\)/g;
 export const isGuess = (line: string): boolean => line.endsWith(BRAND.guess);
 const withoutMarks = (line: string): string => line.replace(MARK, '');
 /** The same statement, whatever its bullet, mark and letter case. */
@@ -159,6 +159,25 @@ export function mergeFacts(
   }
   return { sections: out, added, guesses, dropped };
 }
+
+/**
+ * A fact a chat proposes (TASK-747): one line of plain text, no key in it. Its bullet, heading marks
+ * and any source it claims are taken off; a long one is refused, not cut: the user approves it whole.
+ */
+export function chatFact(input: unknown): string | undefined {
+  if (typeof input !== 'string' || HIDDEN.test(input.trim())) return undefined;
+  const t = withoutMarks(input)
+    .replace(/^\s*(?:[-*>]\s+|#{1,6}\s+)+/, '')
+    .trim();
+  return t && t.length <= BRAND.factMax && !keyLike(input) && !keyLike(t) ? t : undefined;
+}
+
+/** The same statement is in one of the sections. */
+export const hasFact = (sections: BrandSections, text: string): boolean =>
+  SECTION_IDS.some((id) => sections[id].split('\n').some((l) => same(l) === same(text)));
+
+/** The line "Ekle" writes; `day`: `YYYY-MM-DD`. */
+export const chatLine = (text: string, day: string): string => `- ${text} ${BRAND.chatSource(day)}`;
 
 const oneLine = (s: string, max: number): string => {
   const t = s.replace(/\s+/g, ' ').trim();

@@ -5,7 +5,7 @@
  * painted, unchanged and unmoved for a moment; a held key and the second click of a double click do
  * nothing. The focus goes to the card's title, never to a button.
  */
-import { CHAT_VIEW } from '../content/chat.ts';
+import { CHAT_VIEW, RECIPE } from '../content/chat.ts';
 import { createApproveGuard } from '../fleet/approve.ts';
 import { approveLabel, type CardButton, type CardModel } from '../fleet/route-view.ts';
 import type { ThemeId } from '../world/types.ts';
@@ -13,6 +13,7 @@ import { put, setHtml, watchCard } from './dom.ts';
 import { escHtml as esc } from './md.ts';
 
 const R = CHAT_VIEW.route;
+const K = CHAT_VIEW.recipes;
 
 export interface RouteCardOptions {
   accents: Readonly<Record<ThemeId, string>>;
@@ -21,7 +22,9 @@ export interface RouteCardOptions {
   /** Where the buttons are, in the conversation's own px (the user's scrolling does not count). */
   place(el: HTMLElement): { x: number; y: number };
   /** Send what `drawn` names. */
-  send(act: Exclude<CardButton, 'job'>, drawn: CardModel): void;
+  send(act: Exclude<CardButton, 'job' | 'save'>, drawn: CardModel): void;
+  /** Keep the finished run of `drawn` as a recipe. */
+  save(name: string, drawn: CardModel): void;
   openJob(run: string): void;
   /** A press was dropped: draw again. */
   redraw(): void;
@@ -35,14 +38,29 @@ export interface RouteCard {
   say(text: string): void;
   /** The conversation was scrolled by code: a card that moved has to be read again. */
   watch(): void;
+  /** Opens the name field of "Tarif olarak kaydet". */
+  name(): void;
 }
 
 export function createRouteCard(o: RouteCardOptions): RouteCard {
   const el = document.createElement('section');
   el.className = 'mar-route';
-  el.innerHTML =
-    '<p class="mar-route-kind"></p><h4 tabindex="-1"></h4><div class="mar-route-body"></div><div class="mar-route-acts"></div><p class="mar-route-note"></p><p class="mar-route-held" role="status"></p>';
-  const [kind, title, body, acts, note, held] = el.children as unknown as HTMLElement[];
+  el.innerHTML = `<p class="mar-route-kind"></p><h4 tabindex="-1"></h4><div class="mar-route-body"></div><div class="mar-route-acts"></div><div class="mar-route-save" hidden><label>${esc(K.name)}<input type="text" maxlength="${RECIPE.name}" autocomplete="off"></label><button type="button" class="mar-abtn mar-route-keep">${esc(K.saveGo)}</button><button type="button" class="mar-abtn mar-route-nokeep">${esc(CHAT_VIEW.cancel)}</button></div><p class="mar-route-note"></p><p class="mar-route-held" role="status"></p>`;
+  const [kind, title, body, acts, form, note, held] = el.children as unknown as HTMLElement[];
+  const field = form.querySelector('input') as HTMLInputElement;
+  const openName = (): void => {
+    if (!drawn?.buttons.includes('save') || !form.hidden) return;
+    field.value = drawn.title.slice(0, RECIPE.name);
+    form.hidden = false;
+    put(held, '');
+  };
+  const closeName = (): void => {
+    form.hidden = true;
+    acts.querySelector<HTMLElement>('[data-act="save"]')?.focus({ preventScroll: true });
+  };
+  const keepIt = (): void => {
+    if (drawn) o.save(field.value, drawn);
+  };
   const guard = createApproveGuard();
   let drawn: CardModel | null = null;
   /** "The card changed" outlives the redraw it causes, and only that one. */
@@ -79,7 +97,9 @@ export function createRouteCard(o: RouteCardOptions): RouteCard {
                 ? R.go
                 : b === 'stop'
                   ? R.stop
-                  : R.job;
+                  : b === 'save'
+                    ? K.save
+                    : R.job;
         const go = b === 'approve' || b === 'go' ? ' mar-route-yes' : '';
         return `<button type="button" class="mar-abtn${go}" data-act="${b}" data-k="route:${esc(m.ids.turn)}:${b}"${off}>${esc(label)}</button>`;
       })
@@ -94,6 +114,17 @@ export function createRouteCard(o: RouteCardOptions): RouteCard {
     guard.press(answerOf(e), e.timeStamp);
   };
   const onKey = (e: KeyboardEvent): void => {
+    if (e.target === field) {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        if (!e.repeat) keepIt();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation(); // the panel stays
+        closeName();
+      }
+      return;
+    }
     if (e.key !== 'Enter' && e.key !== ' ') return;
     // a held key does nothing anywhere on the card
     if (e.repeat) return e.preventDefault();
@@ -101,10 +132,18 @@ export function createRouteCard(o: RouteCardOptions): RouteCard {
     guard.press(answerOf(e), e.timeStamp);
   };
   const onClick = (e: MouseEvent): void => {
+    const t = e.target as Element;
+    if (t.closest('.mar-route-keep')) return e.detail > 1 ? undefined : keepIt();
+    if (t.closest('.mar-route-nokeep')) return closeName();
     const b = (e.target as Element).closest<HTMLButtonElement>('button[data-act]');
     if (!b || !drawn || b.getAttribute('aria-disabled') === 'true') return;
     const act = b.dataset.act as CardButton;
     if (act === 'job') return e.detail > 1 ? undefined : o.openJob(drawn.ids.run);
+    if (act === 'save') {
+      openName();
+      field.focus({ preventScroll: true });
+      return field.select();
+    }
     if (act === 'stop') return e.detail > 1 ? undefined : o.send('stop', drawn);
     const now = o.current();
     if (!now || now.sig !== drawn.sig) {
@@ -139,12 +178,19 @@ export function createRouteCard(o: RouteCardOptions): RouteCard {
       put(title, m.title);
       setHtml(body, bodyHtml(m));
       setHtml(acts, actsHtml(m, sending));
+      // kept, or no longer to be kept: the name field goes
+      if (!m.buttons.includes('save')) form.hidden = true;
       put(note, m.note);
       // the pressed button is gone with what it did: the card's title, not another button
-      if (had && !el.contains(document.activeElement)) title.focus({ preventScroll: true });
+      if (
+        had &&
+        (!el.contains(document.activeElement) || document.activeElement?.closest('[hidden]'))
+      )
+        title.focus({ preventScroll: true });
       watch();
     },
     say: (text) => put(held, text),
     watch,
+    name: openName,
   };
 }

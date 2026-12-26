@@ -168,6 +168,20 @@ Layout A: the strip at the bottom shows either the timeline or one session as a 
 - A session with thousands of lines stays quick: only what is near the view is in the DOM, measured with the 6000-line mock session. The map keeps its frame rate while lines arrive.
 - Esc, focus, screen reader (no line-by-line reading aloud), reduced motion as in the panel. Shots: `F-term-dock` (live, waiting, finished, read only), the switch, 1280 and 1920.
 
+## Wave 5
+
+### TASK-750: recipes (general-purpose)
+A good route can be kept and run again with one approval. It goes through everything a new route goes through; a recipe is never a second way to start work.
+- "Tarif olarak kaydet" on the card of a route that is `done`. The bridge takes the route from its own record: title, brand, project, steps (island, task, what it hands over), not
+  estimate, key, cost or research state. The user gives it a name. `recipes.json` in the private home through `PrivateHome`; at most 50; same guards as brands (page only, sizes, characters).
+- "Tarifi koş": the bridge makes a new conversation of that brand with one turn that holds the route, without a model run and without cost. The route is built again by the existing rules
+  (`checkProposal` and what follows): islands, project and brand as they are now, a new key, a new estimate and cap, "research first" decided anew. What does not hold any more is said in words.
+  Then the ordinary card asks for the ordinary approval. A message after it starts a session as in any conversation without one.
+- The research step that code added is not part of the recipe; whether research runs is decided each time.
+- Where: a list "Tarifler" on the start page of a new conversation (Sohbet), filtered by the chosen brand; each with name, islands, "Koş" and "Sil" (asks once more). A recipe whose brand or project is gone
+  stays listed and says why it cannot run.
+- Tests with the fake `claude`: no process is started by saving or running a recipe; a changed file, a removed island, two presses at once. Mock and shots: the list, the saved card; wide and phone.
+
 ## Kept for TASK-748
 
 - The amber button says "3 iş seni bekliyor" where the board shows two jobs: one job waits for two decisions. Count one thing, or name it.

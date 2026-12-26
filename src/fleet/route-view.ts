@@ -9,7 +9,7 @@ import type { ChatRoute, ChatTurn, FleetIsland, RouteRun } from './protocol.ts';
 
 const R = CHAT_VIEW.route;
 
-export type CardButton = 'approve' | 'go' | 'stop' | 'job';
+export type CardButton = 'approve' | 'go' | 'stop' | 'save' | 'job';
 
 export interface CardStep {
   island: FleetIsland;
@@ -54,6 +54,8 @@ export interface CardInput {
   blocked: '' | 'off' | 'offline';
   /** Its sessions are a job the İşler tab can show. */
   hasJob: boolean;
+  /** TASK-750: unset: the bridge keeps no recipes; `name`: this run is kept already. */
+  recipe?: { name?: string };
   brandName(id: string): string | undefined;
   projectName(id: string): string | undefined;
   tzMin: number;
@@ -135,6 +137,10 @@ export function cardModel(c: CardInput): CardModel {
       run.status === 'running' || run.status === 'paused' || run.status === 'interrupted';
     if (run.status === 'paused' || run.status === 'interrupted') buttons.push('go');
     if (open) buttons.push('stop');
+    if (run.status === 'done' && c.recipe) {
+      if (c.recipe.name !== undefined) note = CHAT_VIEW.recipes.saved(c.recipe.name);
+      else if (!c.blocked) buttons.push('save');
+    }
     if (c.hasJob) buttons.push('job');
   } else if (c.superseded) note = R.superseded;
   else {

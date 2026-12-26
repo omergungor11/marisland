@@ -6,28 +6,53 @@
  * The files stay outside `brands/`, so no agent has them in a directory it may read. What was written
  * (message, answer) is kept, the raw stream is not. Nothing starts by itself: a turn that was running
  * when the bridge went down is marked `interrupted`, a lost session waits for the next message.
+ *
+ * Every turn of a brand's chat gets the brand's finished routes (`brand-history.ts`), and its answer may
+ * propose facts that only the user's "Ekle" writes (`chat-facts.ts`, TASK-747).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { CHAT, CHAT_PROMPT, ROUTE_RUN_WHY, ROUTE_WHY } from '../src/content/chat.ts';
+import {
+  CHAT,
+  CHAT_PROMPT,
+  RECIPE_TURN,
+  RECIPE_WHY,
+  ROUTE_RUN_WHY,
+  ROUTE_WHY,
+} from '../src/content/chat.ts';
+import { BRAND } from '../src/content/brand.ts';
+import { SECTION_IDS } from '../src/fleet/brand-file.ts';
 import {
   draftTitle,
   type ChatClosed,
   type ChatEvent,
+  type ChatFact,
   type ChatState,
   type ChatTurn,
   type FleetBrand,
   type FleetChat,
   type FleetProject,
+  type FleetRecipe,
   type FleetSession,
   type RouteRun,
 } from '../src/fleet/protocol.ts';
+import { historyBlock } from './brand-history.ts';
 import { readBrandFile } from './brand-knowledge.ts';
 import { readAnswer } from './chat-answer.ts';
+import { addFact, offerFacts } from './chat-facts.ts';
 import { chatSpawn, type ChatDisk, type ChatSpawn } from './chat-spawn.ts';
 import { realPath, type PrivateHome } from './private.ts';
+import {
+  readRecipes,
+  recipeProposal,
+  recipeView,
+  recipeWhy,
+  removeRecipe,
+  saveRecipe,
+  type Recipe,
+} from './recipes.ts';
 import { notesFor, type ResearchNote } from './research-notes.ts';
 import { ownCost } from './resume.ts';
 import {
@@ -67,6 +92,8 @@ export interface ChatOptions {
   /** Runs what the user approves here (TASK-741). */
   routes: Pick<RouteRunner, 'list' | 'approve' | 'stop' | 'go' | 'busy' | 'forget'>;
   now(): number;
+  /** "Ekle" wrote into this brand's `BRAND.md`. */
+  wrote?(brand: string): void;
   limits?: Partial<Record<keyof typeof CHAT.limits, number>>;
 }
 
@@ -81,6 +108,8 @@ export interface Chat {
   command(v: Record<string, unknown>, client: ChatClient): void;
   /** An approved route is new or changed: to the pages. */
   route(run: RouteRun): void;
+  /** Brands or projects changed, and with them what a recipe can do: the list to the pages. */
+  recipesChanged(): void;
   /** A Claude session of a conversation. */
   owns(sessionId: string): boolean;
   /** The bridge goes down: ends what runs. */
@@ -106,6 +135,8 @@ interface Stored {
   gap?: true;
   /** Hash of the context (brand, directories, cards) the session was given. */
   seen?: string;
+  /** Turn id → the stamp of `BRAND.md` its open facts stand on. */
+  bases?: Record<string, string>;
 }
 
 interface Run {
@@ -159,6 +190,16 @@ export const chatDisk: ChatDisk = {
     return out;
   },
 };
+
+const isFacts = (v: unknown): boolean =>
+  Array.isArray(v) &&
+  v.length <= CHAT.limits.facts &&
+  (v as Partial<ChatFact>[]).every(
+    (f) =>
+      typeof f?.text === 'string' &&
+      SECTION_IDS.includes(f.section!) &&
+      (f.state === undefined || ['added', 'known', 'skipped'].includes(f.state)),
+  );
 
 const isStored = (v: unknown, id: string): v is Stored => {
   const c = (v ?? {}) as Record<string, unknown>;
@@ -220,6 +261,13 @@ export function createChat(o: ChatOptions): Chat {
     const cards = brand ? '' : o.cards().trim();
     return [
       brand ? T.brand(brand.name, brand.note ?? '') : T.general,
+      brand
+        ? T.facts({
+            sections: SECTION_IDS.map((id) => [id, BRAND.sections[id].heading] as const),
+            facts: L.facts,
+            chars: BRAND.factMax,
+          })
+        : '',
       plan.open.length ? [T.dirs, ...plan.open.map((d) => `- ${d.name}: ${d.dir}`)].join('\n') : '',
       plan.closed.length
         ? [T.closed, ...plan.closed.map((x) => `- ${name(x.project)}: ${CHAT.closed[x.why]}`)].join(
@@ -242,7 +290,8 @@ export function createChat(o: ChatOptions): Chat {
       .join('\n\n');
   }
   const projectsOf = (brand?: string): string[] => brandProjects(o.brands(), o.projects(), brand);
-  const notesOf = (c: Stored): ResearchNote[] => notesFor(o.notes(), o.brands(), c.brand);
+  const notesOf = (c: Pick<Stored, 'brand'>): ResearchNote[] =>
+    notesFor(o.notes(), o.brands(), c.brand);
   /** TASK-740: what the turn gets for a proposal, a route or the reason why there is none. */
   function routeOf(c: Stored, proposal: unknown): Pick<ChatTurn, 'route' | 'routeRefused'> {
     // runs when a process has ended: nobody is there to catch what a broken file throws
@@ -253,7 +302,7 @@ export function createChat(o: ChatOptions): Chat {
       return { routeRefused: ROUTE_WHY.failed };
     }
   }
-  const contextFor = (c: Stored): RouteContext => ({
+  const contextFor = (c: Pick<Stored, 'brand' | 'turns'>): RouteContext => ({
     islands: o.islands(),
     brand: c.brand,
     brands: o.brands().map((b) => b.id),
@@ -310,6 +359,8 @@ export function createChat(o: ChatOptions): Chat {
     const input = [
       c.seen === context ? '' : `<bağlam>\n${about}\n</bağlam>`,
       c.session === undefined && c.turns.length ? recapOf(next) : '',
+      // every turn: a route can end between two messages
+      historyBlock(o.home, o.brands(), c.brand, L.history),
       `<mesaj>\n${prompt}\n</mesaj>`,
     ];
     try {
@@ -446,7 +497,7 @@ export function createChat(o: ChatOptions): Chat {
     const noShape = result?.subtype === 'error_max_structured_output_retries' && text.trim();
     // a halted turn counts as answered only when the whole answer was there
     if ((result?.ok && (!r.halted || r.structured !== undefined)) || (noShape && !r.halted)) {
-      const { proposal, ...a } = readAnswer(
+      const { proposal, facts, ...a } = readAnswer(
         result?.ok ? r.structured : undefined,
         result?.text.trim() || text,
       );
@@ -456,6 +507,7 @@ export function createChat(o: ChatOptions): Chat {
           { status: 'done' },
           a,
           proposal === undefined ? {} : routeOf(c, proposal),
+          factsOf(c, turn, facts),
         );
         c.seen = r.context;
       } else fail('failed');
@@ -474,6 +526,123 @@ export function createChat(o: ChatOptions): Chat {
     }
     changed(c, turn);
     keep(c);
+  }
+
+  /* -------------------------------------------------------------- facts (TASK-747) */
+
+  /** The general agent proposes none. */
+  function factsOf(c: Stored, turn: ChatTurn, proposed: unknown): Partial<ChatTurn> {
+    if (c.brand === undefined || !o.brands().some((b) => b.id === c.brand)) return {};
+    // runs when a process has ended: nobody is there to catch what a broken disk throws
+    try {
+      const { base, ...got } = offerFacts(o.home, c.brand, proposed, o.now());
+      if (base !== undefined) c.bases = { ...c.bases, [turn.id]: base };
+      return got;
+    } catch {
+      return {};
+    }
+  }
+  /** "Ekle" or "Geç". The command names the line, the bridge's own copy says what it is. */
+  function decide(c: Stored, v: Record<string, unknown>): void {
+    const turn = c.turns.find((t) => t.id === v.turn);
+    const fact = typeof v.n === 'number' ? turn?.facts?.[v.n] : undefined;
+    if (typeof v.add !== 'boolean') throw new Error(W.input);
+    if (!turn || !fact) throw new Error(W.fact.unknown);
+    if (fact.state) throw new Error(W.fact.decided[fact.state]);
+    if (!v.add) fact.state = 'skipped';
+    else {
+      if (!o.brands().some((b) => b.id === c.brand)) throw new Error(W.brand);
+      const brand = c.brand!;
+      const got = addFact(o.home, brand, fact, c.bases?.[turn.id], o.now());
+      if (got.state === 'changed') {
+        // refused once: the next press is made knowing that the file changed
+        c.bases = { ...c.bases, [turn.id]: got.stamp };
+        keep(c);
+        throw new Error(W.fact.changed);
+      }
+      fact.state = got.state;
+      if (got.state === 'added') {
+        // this conversation's other offers stood on the file as it was before the user's own press
+        for (const [id, base] of Object.entries(c.bases ?? {}))
+          if (base === got.before) c.bases![id] = got.after;
+        o.wrote?.(brand);
+      }
+    }
+    keep(c);
+    publish({ type: 'chat', chat: view(c), turn });
+  }
+
+  /* -------------------------------------------------------------- recipes (TASK-750) */
+
+  /** Why it cannot run now; the same words for the list and for "Koş". */
+  const notNow = (r: Recipe): string | undefined =>
+    recipeWhy(r, {
+      brands: o.brands().map((b) => b.id),
+      projects: projectsOf,
+      islands: o.islands(),
+    }) ??
+    checkProposal(recipeProposal(r), {
+      ...contextFor({ brand: r.brand, turns: [] }),
+      notes: [],
+      sessions: [],
+    }).why;
+  /** For display: a file that cannot be read shows as empty. Every change refuses to touch it. */
+  function recipes(): FleetRecipe[] {
+    try {
+      return readRecipes(o.home)
+        .map((r) => recipeView(r, notNow(r)))
+        .sort((a, b) => b.createdAt - a.createdAt);
+    } catch {
+      return [];
+    }
+  }
+  const recipesChanged = (): void => {
+    if (o.enabled && pages.size) publish({ type: 'recipes', recipes: recipes() });
+  };
+  /**
+   * A new conversation whose one turn holds the route of a recipe, built like any proposal. No process,
+   * no cost, nothing approved: the card waits, and a next message opens a session as anywhere else.
+   */
+  function fromRecipe(v: Record<string, unknown>): void {
+    if (typeof v.id !== 'string' || !UUID.test(v.id)) throw new Error(W.input);
+    const r = readRecipes(o.home).find((x) => x.id === v.recipe);
+    if (!r) throw new Error(RECIPE_WHY.unknown);
+    if (chats.has(v.id) || o.home.has(`${DIR}/${v.id}.json`)) throw new Error(W.exists);
+    if (chats.size >= L.chats) throw new Error(W.full(L.chats));
+    const why = notNow(r);
+    if (why) {
+      recipesChanged();
+      throw new Error(why);
+    }
+    const now = o.now();
+    const turn: ChatTurn = {
+      id: randomUUID(),
+      prompt: RECIPE_TURN.prompt(r.name),
+      status: 'done',
+      at: now,
+      endedAt: now,
+      reply: RECIPE_TURN.reply,
+    };
+    const c: Stored = {
+      id: v.id,
+      ...(r.brand !== undefined ? { brand: r.brand } : {}),
+      title: draftTitle(r.name),
+      createdAt: now,
+      updatedAt: now,
+      turns: [turn],
+      costUsd: 0,
+      sessionCost: 0,
+    };
+    const got = routeOf(c, recipeProposal(r));
+    if (!got.route) throw new Error(got.routeRefused);
+    turn.route = got.route;
+    try {
+      save(c);
+    } catch {
+      throw new Error(W.disk);
+    }
+    chats.set(c.id, c);
+    changed(c, turn);
   }
 
   /* -------------------------------------------------------------- commands */
@@ -543,6 +712,7 @@ export function createChat(o: ChatOptions): Chat {
         ? [...chats.values()].map(view).sort((a, b) => b.updatedAt - a.updatedAt)
         : [],
       ...(routes.length ? { routes } : {}),
+      ...(o.enabled && client.page ? { recipes: recipes() } : {}),
     };
   };
 
@@ -569,6 +739,7 @@ export function createChat(o: ChatOptions): Chat {
             delete t.route;
             t.routeRefused = ROUTE_WHY.old;
           }
+        for (const t of c.turns) if (t.facts !== undefined && !isFacts(t.facts)) delete t.facts;
         chats.set(id, c);
         const last = c.turns[c.turns.length - 1];
         if (last.status === 'running') {
@@ -605,6 +776,21 @@ export function createChat(o: ChatOptions): Chat {
           return remove(find(v));
         case 'approve':
           return approve(find(v), v);
+        case 'fact':
+          return decide(find(v), v);
+        case 'recipe-save':
+          saveRecipe(
+            o.home,
+            o.routes.list().find((x) => x.id === v.run),
+            v.name,
+            o.now(),
+          );
+          return recipesChanged();
+        case 'recipe-remove':
+          removeRecipe(o.home, v.recipe);
+          return recipesChanged();
+        case 'recipe-run':
+          return fromRecipe(v);
         case 'route-stop':
           return o.routes.stop(v.run);
         case 'route-go':
@@ -614,6 +800,7 @@ export function createChat(o: ChatOptions): Chat {
       }
     },
     route: (run) => publish({ type: 'route', run }),
+    recipesChanged,
     owns: (sessionId) =>
       [...chats.values()].some((c) => c.session === sessionId) ||
       [...runs.values()].some((r) => r.session === sessionId),

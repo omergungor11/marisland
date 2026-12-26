@@ -91,6 +91,7 @@ import { createTerminalWatcher } from './terminal.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
 import { leaveBrand, loadBrands, removeBrand, saveBrand } from './brands.ts';
 import { createBrandDesk } from './brand-desk.ts';
+import { recordJob } from './brand-history.ts';
 import { brandCard } from './brand-knowledge.ts';
 import {
   createPrivateHome,
@@ -1161,6 +1162,9 @@ const routes = createRouteRunner({
     if (req && req.status !== status) publishRequest({ ...req, status });
   },
   publish: (run) => chat.route(run),
+  over(run) {
+    if (recordJob(home, loadBrands(home), run)) brandDesk.refresh(run.route.brand!);
+  },
 });
 
 /* ---------------------------------------------------------------- agent and skill studio (TASK-734) */
@@ -1206,6 +1210,7 @@ const chat = createChat({
   sessions: () => index.sessions,
   routes,
   now: () => Date.now(),
+  wrote: (brand) => brandDesk.refresh(brand),
 });
 
 /* ---------------------------------------------------------------- commands + http */
@@ -1352,7 +1357,10 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
-const publishBrands = (): void => broadcast({ type: 'brands', brands: loadBrands(home) });
+const publishBrands = (): void => {
+  broadcast({ type: 'brands', brands: loadBrands(home) });
+  chat.recipesChanged(); // TASK-750
+};
 
 const server = createServer((req, res) => {
   if (!allowedRequest(req.headers)) {
@@ -1392,6 +1400,7 @@ const server = createServer((req, res) => {
       try {
         const project = addProject(home, body);
         broadcast({ type: 'project', project });
+        chat.recipesChanged();
         return json(res, 201, { project });
       } catch (e) {
         return json(res, 400, { error: (e as Error).message });
@@ -1404,6 +1413,7 @@ const server = createServer((req, res) => {
       if (leaveBrand(home, pm[1])) publishBrands();
       const project = removeProject(home, pm[1])!;
       broadcast({ type: 'project', project, removed: true });
+      chat.recipesChanged();
       return json(res, 200, { project });
     }
     const bm = /^\/api\/brands(?:\/([a-z0-9-]+))?$/.exec(url.pathname);

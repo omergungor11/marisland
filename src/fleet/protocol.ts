@@ -422,6 +422,26 @@ export interface BrandKnowledge {
   costUsd?: number;
   /** What a run found, already added to today's sections. Only in the bridge's memory. */
   proposal?: BrandProposal;
+  /** TASK-747: routes of this brand that are over, newest first; unset: none. */
+  history?: BrandJob[];
+  /** `history.json` cannot be read; it is left as it is. */
+  historyBroken?: true;
+}
+
+/** TASK-747: one finished route of a brand, as code wrote it to `brands/<id>/history.json`. */
+export interface BrandJob {
+  /** `RouteRun.id`; one entry per run. */
+  run: string;
+  /** When it was over. */
+  at: number;
+  title: string;
+  islands: FleetIsland[];
+  status: 'done' | 'stopped' | 'error';
+  costUsd: number;
+  /** `costUsd` is the least it can be. */
+  costOpen?: true;
+  /** `## Özet` of the last finished step, one line, cut. Model output, may come from the web. */
+  summary?: string;
 }
 
 export interface BrandProposal {
@@ -530,6 +550,18 @@ export interface ChatAnswer {
   routeRefused?: string;
   /** The answer was not in the agreed form: only text was taken from it. Show `CHAT.plain`. */
   plain?: true;
+  /** TASK-747, a brand's chat: what the agent would add to `BRAND.md`, if the user says so. */
+  facts?: ChatFact[];
+  /** Proposed facts the bridge did not take. */
+  factsDropped?: number;
+}
+
+/** One line for a section of `BRAND.md`. Model output: text, never HTML. */
+export interface ChatFact {
+  section: BrandSectionId;
+  text: string;
+  /** Unset: not decided. `known`: it was in the file when "Ekle" was pressed. */
+  state?: 'added' | 'known' | 'skipped';
 }
 
 /** `interrupted`: the bridge went down meanwhile; it is never started again by itself. */
@@ -616,6 +648,21 @@ export interface ChatState {
   chats: FleetChat[];
   /** Approved routes, newest first (TASK-741); unset: none, or not a page. */
   routes?: RouteRun[];
+  /** Kept routes, newest first (TASK-750); unset: an older bridge, chat off, or not a page. */
+  recipes?: FleetRecipe[];
+}
+
+/** A kept route as the panel lists it (TASK-750). Its steps stay with the bridge until it is run. */
+export interface FleetRecipe {
+  id: string;
+  name: string;
+  brand?: FleetBrand['id'];
+  islands: FleetIsland[];
+  /** The run it was taken from. */
+  from: RouteRun['id'];
+  createdAt: number;
+  /** It cannot run now, in words. */
+  why?: string;
 }
 
 /** Only from a page. `new` and `send` spend quota; one turn at a time per conversation. */
@@ -630,9 +677,16 @@ export type ChatCommand = { type: 'chat' } & (
   | { op: 'remove'; id: string }
   /** The one approval of the route in that turn: starts it, once, and only with the key on its card. */
   | { op: 'approve'; id: string; turn: string; key: string }
+  /** TASK-747: fact number `n` of that turn: `add` writes it to `BRAND.md`, else it is passed over. */
+  | { op: 'fact'; id: string; turn: string; n: number; add: boolean }
   /** `run`: a `RouteRun.id`. `route-go` continues a paused or interrupted one. */
   | { op: 'route-stop'; run: string }
   | { op: 'route-go'; run: string }
+  /** TASK-750: keeps the route of a finished run. */
+  | { op: 'recipe-save'; run: string; name: string }
+  /** Opens conversation `id` with a fresh card of that route. Starts nothing, costs nothing. */
+  | { op: 'recipe-run'; recipe: string; id: string }
+  | { op: 'recipe-remove'; recipe: string }
 );
 
 /** To pages only. `chats`, `chat-turns`: answers to one connection. */
@@ -643,7 +697,9 @@ export type ChatEvent =
   | { type: 'chat'; chat: FleetChat; turn?: ChatTurn }
   | { type: 'chat-gone'; id: string }
   /** An approved route is new or changed. */
-  | { type: 'route'; run: RouteRun };
+  | { type: 'route'; run: RouteRun }
+  /** The whole list again (TASK-750). */
+  | { type: 'recipes'; recipes: FleetRecipe[] };
 
 export type FleetEvent =
   | {

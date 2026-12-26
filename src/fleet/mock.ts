@@ -482,7 +482,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
   let at = o.now;
   const schedules = createScheduleMock(o.now);
   const studio = createStudioMock();
-  const knowledge = createBrandMock();
+  const knowledge = createBrandMock(o.now);
   const chat = createChatMock(o.now, o.frozen);
   emit({
     type: 'snapshot',

@@ -2,6 +2,15 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-230: What happened is written by code, what is true by the user (TASK-747) — 2026-12-26
+
+**Decision.** Every finished route of a brand becomes one entry in `brands/<id>/history.json`: title, islands, end, cost, and the last summary cut to 300 characters. A brand's chat gets the
+newest 10 with every message, the general agent one line per brand; both as marked data, `<` and `>` replaced. The entry stays when the chat or the route is deleted.
+
+A brand's chat may propose up to 3 facts per answer, only from what the user said. Code drops what is unknown, too long, there already or looks like a key, and says how many. Only the
+user's "Ekle" writes a line, with "(sohbet, <date>)" as its source, through the brand editor's own checks. If `BRAND.md` changed since the offer, the first press is refused and says so.
+A proposal of an older answer can still be added: the line on screen is exactly what gets written.
+
 ## D-229: What a job offers, and what one press may do (TASK-745) — 2026-12-26
 
 **Decision.** `fleet/job-actions.ts` names one main button and a menu per state; nothing the bridge would refuse is offered. No single press starts paid work: a reply is typed, "Tekrar dene"

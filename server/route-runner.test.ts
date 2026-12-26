@@ -62,6 +62,8 @@ let gates: Pick<FleetGate, 'requestId' | 'status'>[] = [];
 let starts: Started[] = [];
 let events: RouteRun[] = [];
 let halted: string[] = [];
+/** What `over` was told: id, status, cost. */
+let ended: [string, string, number][] = [];
 let dropped: string[] = [];
 let requests: Record<string, string> = {};
 let known = true;
@@ -125,6 +127,7 @@ const make = (): RouteRunner =>
     },
     request: (id, status) => void (requests[id] = status),
     publish: (run) => void events.push(structuredClone(run)),
+    over: (run) => void ended.push([run.id, run.status, run.costUsd]),
   });
 
 beforeEach(() => {
@@ -135,6 +138,7 @@ beforeEach(() => {
   starts = [];
   events = [];
   halted = [];
+  ended = [];
   dropped = [];
   requests = {};
   known = true;
@@ -534,6 +538,22 @@ describe('the cost cap', () => {
     r.stop(ID);
     expect(r.grant(ID, starts[0].id, 'again')).toBeUndefined();
     expect(r.grant('another request', 'x', 'child')).toBeUndefined();
+  });
+});
+
+describe('what is told when a route is over (TASK-747)', () => {
+  it('once at its end, again when the bill changes, and for each record after a restart', () => {
+    r.approve('c', 't', TWO);
+    starts[0].enter();
+    expect(ended).toEqual([]);
+    r.stop(ID);
+    expect(ended).toEqual([[ID, 'stopped', 0]]);
+    // the stopped process says what it cost after the route is over
+    set(starts[0].id, { costUsd: 0.4 });
+    expect(ended.at(-1)).toEqual([ID, 'stopped', 0.4]);
+    ended = [];
+    reboot();
+    expect(ended).toEqual([[ID, 'stopped', 0.4]]);
   });
 });
 

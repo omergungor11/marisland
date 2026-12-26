@@ -6,8 +6,10 @@
  * own actions (and to give back a message that was refused), the conversation stays where it was
  * scrolled to unless it was at the end, and no event takes the focus. All model text is escaped.
  */
+import { BRAND } from '../content/brand.ts';
 import { CHAT, CHAT_VIEW as V } from '../content/chat.ts';
 import { FLEET_TERM } from '../content/fleet.ts';
+import { THEMES } from '../content/themes.ts';
 import {
   atEnd,
   availText,
@@ -40,6 +42,8 @@ import { createRouteCard, type RouteCard } from './route-card.ts';
 
 const NEW = 'new';
 const R = V.route;
+const F = V.facts;
+const K = V.recipes;
 
 export interface ChatTab {
   el: HTMLElement;
@@ -64,7 +68,11 @@ interface TurnNode {
 type Pending = { n: number; bridge?: BridgeInfo } & (
   | { kind: 'new' | 'send'; id: string; text: string; turns: number }
   | { kind: 'stop' | 'remove'; id: string }
+  | { kind: 'fact'; id: string; turn: string; k: number }
   | { kind: 'card'; chat: string; turn: string; was: string }
+  | { kind: 'keep'; run: string; turn: string }
+  | { kind: 'recipe'; recipe: string; id: string }
+  | { kind: 'unrecipe'; recipe: string }
 );
 
 export function createChatTab(
@@ -90,6 +98,7 @@ export function createChatTab(
       <div class="mar-chat-banner"></div>
       <div class="mar-chat-scroll" tabindex="0">
         <div class="mar-chat-start" hidden></div>
+        <div class="mar-chat-recipes" hidden></div>
         <p class="mar-chat-load" hidden>${esc(V.loading)}</p>
         <ol></ol>
       </div>
@@ -114,6 +123,7 @@ export function createChatTab(
   const banner = q<HTMLElement>('.mar-chat-banner');
   const scroller = q<HTMLElement>('.mar-chat-scroll');
   const startEl = q<HTMLElement>('.mar-chat-start');
+  const recipesEl = q<HTMLElement>('.mar-chat-recipes');
   const loadEl = q<HTMLElement>('.mar-chat-load');
   const turnsEl = q<HTMLOListElement>('.mar-chat-scroll ol');
   const noteEl = q<HTMLElement>('.mar-chat-note');
@@ -141,8 +151,15 @@ export function createChatTab(
   let pending: Pending | null = null;
   let asked: { id: string; bridge?: BridgeInfo } | null = null;
   let note = '';
+  /** What the bridge said to the last "Ekle" / "Geç", under the line it was about. */
+  let factSaid: { turn: string; k: number; text: string } | null = null;
   let confirmDel = false;
   let forceOff = false;
+  /** TASK-750: the recipe whose "Sil" was pressed once, and what the bridge said to the last press. */
+  let dropAsk = '';
+  let recipeSaid: { id: string; text: string } | null = null;
+  /** Capture only (`@ad,<id>`): that conversation's finished route as not kept yet, its name field open. */
+  let naming = '';
   /** Last turn's state, to announce its end; each card's run state, to announce a change. */
   let lastState = '';
   const runStates = new Map<string, string>();
@@ -170,7 +187,10 @@ export function createChatTab(
   const select = (id: string): void => {
     if (id !== cur) {
       note = '';
+      factSaid = null;
       confirmDel = false;
+      dropAsk = '';
+      recipeSaid = null;
     }
     cur = id;
     const key = id || NEW;
@@ -262,10 +282,34 @@ export function createChatTab(
       pending = null;
       const why = store.refusals.get('chat')?.message ?? '';
       if (p.kind === 'card') return nodes.get(p.turn)?.card?.say(why);
+      if (p.kind === 'fact') return void (factSaid = { turn: p.turn, k: p.k, text: why });
+      if (p.kind === 'keep') return nodes.get(p.turn)?.card?.say(why);
+      if (p.kind === 'recipe' || p.kind === 'unrecipe')
+        return void (recipeSaid = { id: p.recipe, text: why });
       note = why;
       giveBack(p);
     } else if (p.kind === 'card') {
       if (runMark(p.chat, p.turn) !== p.was) pending = null;
+    } else if (p.kind === 'keep') {
+      if (store.chat?.recipes?.some((r) => r.from === p.run)) pending = null;
+    } else if (p.kind === 'unrecipe') {
+      if (store.chat?.recipes?.some((r) => r.id === p.recipe)) return;
+      pending = null;
+      put(live, K.removed);
+    } else if (p.kind === 'recipe') {
+      if (!chatOf(p.id)) return;
+      pending = null;
+      // only while the start page is still what the user looks at
+      if (cur !== NEW) return;
+      select(p.id);
+      pane = 'talk';
+      left.set(p.id, 'end');
+      place = true;
+    } else if (p.kind === 'fact') {
+      const fact = store.chatTurns(p.id)?.find((t) => t.id === p.turn)?.facts?.[p.k];
+      if (!fact?.state) return;
+      pending = null;
+      put(live, F.about(F.state[fact.state], fact.text));
     } else {
       const c = chatOf(p.id);
       const done =
@@ -293,7 +337,10 @@ export function createChatTab(
     if (!t?.route) return null;
     const a = avail();
     const run = runOf(store.chat?.routes, cur, turn);
+    const kept = store.chat?.recipes;
+    const name = naming === cur ? undefined : kept?.find((r) => r.from === run?.id)?.name;
     return cardModel({
+      ...(kept ? { recipe: name === undefined ? {} : { name } } : {}),
       chat: cur,
       turn,
       route: t.route,
@@ -309,7 +356,19 @@ export function createChatTab(
       tzMin: o.tzMin(o.now()),
     });
   };
-  const cardSend = (act: Exclude<CardButton, 'job'>, m: CardModel): void => {
+  const keepRecipe = (name: string, m: CardModel): void => {
+    const { turn, run } = m.ids;
+    const a = avail();
+    const why = pending ? R.sending : a !== 'ok' ? availText[a] : '';
+    if (why) return nodes.get(turn)?.card?.say(why);
+    nodes.get(turn)?.card?.say('');
+    if (
+      !send({ type: 'chat', op: 'recipe-save', run, name }, { ...mark(), kind: 'keep', run, turn })
+    )
+      nodes.get(turn)?.card?.say(V.notSent);
+    render();
+  };
+  const cardSend = (act: Exclude<CardButton, 'job' | 'save'>, m: CardModel): void => {
     const { chat, turn, key, run } = m.ids;
     if (pending) return nodes.get(turn)?.card?.say(R.sending);
     const a = avail();
@@ -332,9 +391,50 @@ export function createChatTab(
         return { x: r.left - s.left, y: r.top - s.top + scroller.scrollTop + jumps * 1e4 };
       },
       send: cardSend,
+      save: keepRecipe,
       openJob: o.openJob,
       redraw: () => render(),
     });
+
+  // ---- facts (TASK-747) --------------------------------------------------------------------------
+  const factsHtml = (t: ChatTurn): string => {
+    const rows = (t.facts ?? []).map((f, k) => {
+      const key = `fact:${esc(t.id)}:${k}`;
+      const busy = pending?.kind === 'fact' && pending.turn === t.id && pending.k === k;
+      const act = (add: boolean): string => {
+        const label = add ? F.add : F.skip;
+        return `<button type="button" class="mar-abtn${add ? ' mar-chat-add' : ''}" data-fact="${k}" data-turn="${esc(t.id)}" data-add="${add ? 1 : 0}" data-k="${key}:${add ? 'add' : 'skip'}" aria-label="${esc(F.about(label, f.text))}"${busy ? ' aria-disabled="true"' : ''}>${esc(label)}</button>`;
+      };
+      const why = factSaid?.turn === t.id && factSaid.k === k && !f.state ? factSaid.text : '';
+      return `<li tabindex="-1" data-k="${key}"${f.state ? ` data-s="${f.state}"` : ''}><p><b>${esc(BRAND.sections[f.section].heading)}</b> ${esc(f.text)}</p>${
+        f.state
+          ? `<span class="mar-chat-done">${esc(F.state[f.state])}</span>`
+          : `<div>${act(true)}${act(false)}</div>`
+      }${why ? `<p class="mar-chat-why" role="alert">${esc(why)}</p>` : ''}</li>`;
+    });
+    const dropped = t.factsDropped
+      ? `<p class="mar-chat-dropped">${esc(F.dropped(t.factsDropped))}</p>`
+      : '';
+    return rows.length
+      ? `<div class="mar-chat-facts"><p><b>${esc(F.ask)}</b></p><ul>${rows.join('')}</ul>${dropped}</div>`
+      : dropped;
+  };
+  const decide = (b: HTMLButtonElement): void => {
+    const { turn = '', add } = b.dataset;
+    const k = Number(b.dataset.fact);
+    if (pending || !chatOf(cur)) return;
+    const a = avail();
+    factSaid = null;
+    // onto the line itself: its buttons go when the answer is there
+    focus(b.closest('li') as HTMLElement);
+    if (a !== 'ok') note = availText[a];
+    else
+      send(
+        { type: 'chat', op: 'fact', id: cur, turn, n: k, add: add === '1' },
+        { ...mark(), kind: 'fact', id: cur, turn, k },
+      );
+    render();
+  };
 
   // ---- drawing -----------------------------------------------------------------------------------
   const makeTurn = (): TurnNode => {
@@ -369,7 +469,7 @@ export function createChatTab(
       .filter(Boolean)
       .map((x) => `<p class="mar-chat-warn">${esc(x)}</p>`)
       .join('');
-    return `${reply}${question}${extra}${state}`;
+    return `${reply}${question}${factsHtml(t)}${extra}${state}`;
   };
   const renderTurns = (c: FleetChat | undefined, turns: readonly ChatTurn[]): void => {
     turnOrder = syncKeyed(
@@ -391,6 +491,7 @@ export function createChatTab(
       if (m) {
         if (!n.card) n.slot.append((n.card = makeCard(t.id)).el);
         n.card.draw(m, pending?.kind === 'card' && pending.turn === t.id);
+        if (naming === cur) n.card.name();
         const was = runStates.get(t.id);
         if (was !== undefined && was !== m.status && m.status) put(live, `${m.title}: ${m.status}`);
         runStates.set(t.id, m.status);
@@ -438,6 +539,76 @@ export function createChatTab(
       : `<p class="mar-chat-empty"><b>${esc(V.empty)}</b>${esc(V.emptyHint)}</p>`;
     return `${empty}<p>${esc(V.newHint)}</p><div role="group" aria-label="${esc(V.withLabel)}">${chip('', V.general)}${brands.map((b) => chip(b.id, b.name)).join('')}</div>`;
   };
+  // ---- recipes (TASK-750) ------------------------------------------------------------------------
+  const recipesHtml = (): string => {
+    const all = forceOff ? undefined : store.chat?.recipes;
+    if (!all) return '';
+    // "Genel" shows every one, so that none is out of reach when its brand is gone
+    const list = brandPick ? all.filter((r) => r.brand === brandPick) : all;
+    const busy = !!pending || avail() !== 'ok';
+    const items = list.map((r) => {
+      const id = esc(r.id);
+      const btn = (act: string, label: string, cls = '', off = false): string =>
+        `<button type="button" class="mar-abtn${cls}" data-recipe="${id}" data-do="${act}" data-k="recipe:${id}:${act}" aria-label="${esc(K.about(label, r.name))}"${off ? ' aria-disabled="true"' : ''}>${esc(label)}</button>`;
+      const acts =
+        dropAsk === r.id
+          ? `<b>${esc(K.removeAsk)}</b>${btn('drop', K.removeGo, ' mar-abtn-danger', busy)}${btn('keep', V.cancel)}`
+          : `${r.why ? '' : btn('run', K.run, ' mar-chat-run', busy)}${btn('ask', K.remove)}`;
+      const islands = r.islands
+        .map((i) => `<span style="--acc:${o.accents[i]}">${esc(THEMES[i].displayName)}</span>`)
+        .join('');
+      const said = recipeSaid?.id === r.id && recipeSaid.text !== r.why ? recipeSaid.text : '';
+      return `<li tabindex="-1" data-k="recipe:${id}"><p><b>${esc(r.name)}</b><small>${esc(r.brand === undefined ? K.noBrand : who(r.brand))}</small></p><p class="mar-chat-isles">${islands}</p>${r.why ? `<p class="mar-chat-warn">${esc(r.why)}</p>` : ''}<div>${acts}</div>${said ? `<p class="mar-chat-why" role="alert">${esc(said)}</p>` : ''}</li>`;
+    });
+    const body = items.length
+      ? `<ul>${items.join('')}</ul>`
+      : `<p class="mar-chat-none">${esc(all.length ? K.none : K.hint)}</p>`;
+    return `<h4>${esc(K.head)}</h4>${body}`;
+  };
+  const renderRecipes = (show: boolean): void => {
+    const html = show ? recipesHtml() : '';
+    recipesEl.hidden = !html;
+    const active = document.activeElement as HTMLElement | null;
+    const had = active && recipesEl.contains(active) ? active.dataset.k : undefined;
+    setHtml(recipesEl, html);
+    // an event redrew the list: the focus stays with the same button
+    if (had && !recipesEl.contains(document.activeElement))
+      recipesEl
+        .querySelector<HTMLElement>(`[data-k="${CSS.escape(had)}"]`)
+        ?.focus({ preventScroll: true });
+  };
+  const onRecipe = (b: HTMLButtonElement): void => {
+    const { recipe = '', do: act } = b.dataset;
+    recipeSaid = null;
+    if (act === 'ask' || act === 'keep') {
+      dropAsk = act === 'ask' ? recipe : '';
+      render();
+      // never onto "Evet, sil"
+      const next = act === 'ask' ? 'keep' : 'ask';
+      const to = recipesEl.querySelector<HTMLElement>(
+        `[data-k="recipe:${CSS.escape(recipe)}:${next}"]`,
+      );
+      if (to) focus(to);
+      return;
+    }
+    if (pending) return;
+    const a = avail();
+    // onto the recipe itself: its buttons may go when the answer is there
+    focus(b.closest('li') as HTMLElement);
+    dropAsk = '';
+    if (a !== 'ok') note = availText[a];
+    else if (act === 'drop')
+      send({ type: 'chat', op: 'recipe-remove', recipe }, { ...mark(), kind: 'unrecipe', recipe });
+    else {
+      const id = crypto.randomUUID();
+      send(
+        { type: 'chat', op: 'recipe-run', recipe, id },
+        { ...mark(), kind: 'recipe', recipe, id },
+      );
+    }
+    render();
+  };
+
   const renderTalk = (): void => {
     const c = chatOf(cur);
     const isNew = cur === NEW || cur === '';
@@ -488,6 +659,7 @@ export function createChatTab(
     }
     startEl.hidden = !isNew;
     if (isNew) setHtml(startEl, startHtml());
+    renderRecipes(isNew);
     loadEl.hidden = isNew || !!turns;
     renderTurns(c, turns ?? []);
     if (shown && (turns || isNew)) {
@@ -589,6 +761,10 @@ export function createChatTab(
       pane = 'talk';
       render();
       focus(field);
+    } else if (d.recipe !== undefined) {
+      if (b.getAttribute('aria-disabled') !== 'true') onRecipe(b);
+    } else if (d.fact !== undefined) {
+      if (b.getAttribute('aria-disabled') !== 'true') decide(b);
     } else if (d.brand !== undefined) {
       brandPick = d.brand;
       render();
@@ -658,6 +834,9 @@ export function createChatTab(
       forceOff = arg === '@off';
       brandPick = '';
       confirmDel = false;
+      dropAsk = '';
+      naming = '';
+      if (o.capture && arg.startsWith('@ad,')) arg = naming = arg.slice(4);
       if (arg === '@new') {
         select(NEW);
         pane = 'talk';
