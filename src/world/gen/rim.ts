@@ -13,7 +13,7 @@ import { bluffOf, coveness } from './heightfield.ts';
 import { Tag } from './profiles.ts';
 import { createOccupancy, type OccupancyGrid } from './scatter.ts';
 import { deriveZoneCell, type ZoneCellContext } from './zones.ts';
-import { OCC_STRUCTURE } from './settlements.ts';
+import { OCC_STRUCTURE } from './occupancy-values.ts';
 
 /**
  * Apply the rim delta (TASK-615, `RawLand.rimDelta` from the bluff pass) after the sites: each

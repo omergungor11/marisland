@@ -91,3 +91,12 @@ export const HUD = {
   /** Reduced-motion ambient amplitude scale (cute-motion skill). */
   reducedMotionScale: 0.3,
 } as const;
+
+/** Parts of the page loaded on demand (TASK-708). */
+export const LAZY_UI = {
+  /** A panel chunk not there by now: the page goes on without it and adds it when it arrives. */
+  panelWaitMs: 4000,
+  noticeMs: 6000,
+  panelFailed: 'Panel yüklenemedi. Bağlantını kontrol edip tekrar dene; olmazsa sayfayı yenile.',
+  worldFailed: 'Yeni ada yüklenemedi. Bağlantını kontrol edip tekrar dene; olmazsa sayfayı yenile.',
+} as const;

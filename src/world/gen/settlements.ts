@@ -40,6 +40,7 @@ import type {
 } from '../types.ts';
 import { heightAt, Zone } from '../types.ts';
 import { cellX, cellZ, gridRange } from './grid.ts';
+import { OCC_PATH, OCC_STRUCTURE } from './occupancy-values.ts';
 import { leewardness } from './heightfield.ts';
 import type { OccupancyGrid } from './scatter.ts';
 import {
@@ -1217,10 +1218,7 @@ export function buildSettlements(input: SettlementInput, rng: Rng): SettlementRe
   };
 }
 
-/** Occupancy value for structures (ground cover avoids these; trees avoid any non-zero). */
-export const OCC_STRUCTURE = 2;
-/** Occupancy value for footpaths. */
-export const OCC_PATH = 1;
+export { OCC_PATH, OCC_STRUCTURE };
 
 /**
  * Mark settlement obstacles (lots, landmarks, fixtures, docks, moorings,

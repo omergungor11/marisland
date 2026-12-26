@@ -30,7 +30,7 @@ import { PROP_DEFS, PROP_DEF_INDEX } from '../content/props.ts';
 import { CHUNKS_PER_SIDE, heightAt, SEABED_Y, WORLD_SIZE, type WorldData } from './types.ts';
 import { PropFlag, growPropStore, type PropStore } from './prop-store.ts';
 import { chunkIdAt, createOccupancy } from './gen/scatter.ts';
-import { OCC_STRUCTURE } from './gen/settlements.ts';
+import { OCC_STRUCTURE } from './gen/occupancy-values.ts';
 import { slopeAtCell } from './gen/zones.ts';
 import { nearestIsland } from './gen/heightfield.ts';
 import { StageHash } from './gen/hash.ts';

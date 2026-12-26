@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ThemeId, WorldData, ZoneId } from '../../world/types.ts';
 import { isStreetZone, Zone, ZONE_COUNT } from '../../world/types.ts';
-import { slopeAtCell } from '../../world/index.ts';
+import { slopeAtCell } from '../../world/data.ts';
 import { createRng } from '../../core/rng.ts';
 import { runSteps, type Steps } from '../../core/steps.ts';
 import { createNoise, type Noise } from '../../core/noise.ts';

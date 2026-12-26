@@ -11,6 +11,20 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: false,
     chunkSizeWarningLimit: 1500,
+    rolldownOptions: {
+      output: {
+        // TASK-708: the 3D libraries change far less often than the app, so after a deploy a
+        // returning visitor keeps them cached. A first visit fetches both files side by side.
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor',
+              test: /node_modules[\\/](three|postprocessing|camera-controls)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
   },
   server: { port: 5173, strictPort: false },
   test: {

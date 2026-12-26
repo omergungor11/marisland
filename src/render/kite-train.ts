@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Scope } from '../core/scope.ts';
 import { createRng } from '../core/rng.ts';
 import { SKY_CRAFT } from '../content/sky-craft.ts';
-import type { WorldData } from '../world/index.ts';
+import type { WorldData } from '../world/data.ts';
 import { col } from '../geo/kit.ts';
 import { SHARED } from './uniforms.ts';
 

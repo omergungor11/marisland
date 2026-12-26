@@ -5,7 +5,7 @@ import { createRng } from '../core/rng.ts';
 import { SKY_CRAFT } from '../content/sky-craft.ts';
 import { CULTURE_CLOCK, CULTURE_RHYTHM } from '../content/cultures/rhythm.ts';
 import { THEME_IDS, heightAt, type ThemeId } from '../world/types.ts';
-import type { WorldData } from '../world/index.ts';
+import type { WorldData } from '../world/data.ts';
 import { buildAirshipGeometry, buildFleetGeometry } from '../geo/sky-craft.ts';
 import type { CultureState } from './culture-clock.ts';
 import { createKiteTrain } from './kite-train.ts';

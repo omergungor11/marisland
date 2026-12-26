@@ -3,7 +3,7 @@ import type { Scope } from '../core/scope.ts';
 import type { Quality } from '../core/params.ts';
 import { SURFACE } from '../content/activity.ts';
 import { WATERFALL_LOOK as L } from '../content/waterfalls.ts';
-import { heightAt, type WaterfallData, type WorldData } from '../world/index.ts';
+import { heightAt, type WaterfallData, type WorldData } from '../world/data.ts';
 import { makeLitMaterial } from './materials/factory.ts';
 import { PUFF_DELTA, PUFF_MIST, type Puffs } from './particles/puffs.ts';
 import { LAVA } from '../content/lava.ts';

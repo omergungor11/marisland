@@ -1,6 +1,7 @@
 /**
  * Where a world is generated (TASK-706): in a Web Worker, so the page keeps running, or on the main
  * thread (capture, no Worker, or the worker failed). Both run `generateWorld`; the data is the same.
+ * The page loads the main-thread generator only when it needs it (TASK-708).
  *
  * One worker per world: it is terminated with its result, on abort and on `dispose`, so nothing
  * queues, no module state carries over and an idle page holds no second heap.
@@ -19,7 +20,7 @@ export interface WorldWorker {
 
 export interface WorldSourceOptions {
   /** Main-thread generation: the fallback, and the only path without `spawn`. */
-  generate: (seed: number) => WorldData;
+  generate: (seed: number) => WorldData | Promise<WorldData>;
   /** Start a worker; null = always the main thread. */
   spawn: (() => WorldWorker) | null;
   /** A worker that has not answered by then (killed, silently blocked) is given up, ms. */
