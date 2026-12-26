@@ -45,6 +45,8 @@ export interface FakeNext {
 const SCRIPT = `
 const fs = require('fs'), path = require('path');
 const dir = __dirname, args = process.argv.slice(2);
+// the bridge's title run comes at any time beside a session: it takes no answer of the plan and is not counted
+if (args[args.indexOf('--output-format') + 1] === 'json') process.exit();
 const plan = path.join(dir, 'next.json');
 const list = [JSON.parse(fs.readFileSync(plan, 'utf8'))].flat();
 const next = list[0];
