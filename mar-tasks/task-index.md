@@ -697,12 +697,12 @@ Plan `mar-plans/PHASE7.md`, briefs `phases/phase-7.md`, decision D-221.
 | ID | Task | Agent | Complexity | Status | Dependencies |
 |----|------|-------|-----------|--------|-------------|
 | TASK-737 | Private data home `fleet-private/`, projects move there, brands | engine | M | IN_PROGRESS | – |
-| TASK-738 | Brand knowledge: `BRAND.md`, "Markayı tanı", preview and approval | engine | M | PENDING | TASK-737 |
-| TASK-739 | Chat, bridge side: per brand and general, read-only | engine | L | PENDING | TASK-737 |
-| TASK-740 | Router: route schema, rules, research first, limits | engine | M | PENDING | TASK-739 |
+| TASK-738 | Brand knowledge: `BRAND.md`, "Markayı tanı", preview and approval | engine | M | IN_PROGRESS | TASK-737 |
+| TASK-739 | Chat, bridge side: per brand and general, read-only | engine | L | IN_PROGRESS | TASK-737 |
+| TASK-740 | Router: route schema, rules, research first, limits | engine | M | IN_PROGRESS | TASK-739 |
 | TASK-741 | Route runner: one approval, ordered steps, stop, recovery | engine | L | PENDING | TASK-740 |
 | TASK-742 | Limited web access for Research | engine | M | PENDING | TASK-741 |
-| TASK-743 | Chat screen and route card | general-purpose | M | PENDING | TASK-739 |
+| TASK-743 | Chat screen and route card | general-purpose | M | IN_PROGRESS | TASK-739 |
 | TASK-744 | İşler: jobs, live board, results first | general-purpose | L | IN_PROGRESS | – |
 | TASK-745 | Actions from the list: reply, stop, retry, pin, archive | general-purpose | M | PENDING | TASK-744 |
 | TASK-746 | Terminal in the dock strip | general-purpose | M | PENDING | TASK-744 |
@@ -710,4 +710,4 @@ Plan `mar-plans/PHASE7.md`, briefs `phases/phase-7.md`, decision D-221.
 | TASK-748 | Security review and panel QA (with TASK-724) | opus + qa | M | PENDING | all above |
 | TASK-749 | Route on the map (courier ships) | life | S | PENDING | TASK-741 |
 | TASK-750 | Recipes: save a route, run it again | general-purpose | S | PENDING | TASK-741 |
-| TASK-751 | Morning summary by the general agent (scheduled, off by default) | engine | S | PENDING | TASK-739 |
+| TASK-751 | Morning summary by the general agent (scheduled, off by default) | engine | S | IN_PROGRESS | TASK-739 |
