@@ -2,6 +2,27 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-219: Static vertex data leaves the JS heap once it is on the GPU (TASK-709) — 2026-12-26
+
+**Decision.** three keeps the typed array of every attribute for the life of its geometry. `render/free-after-upload.ts` nulls it after `bufferData` and frees the
+buffer at once with `ArrayBuffer.transfer(0)`: dropping the reference alone left 173 MB on medium, because V8 is slow to collect dead buffers. Used for far and near
+merges, terrain levels except the merge level, prop LOD0 no merge reads, balloons and airship. A late reader fails on null instead of drawing stale data.
+
+| MB, day flight, seed 1001 | low | medium | high |
+|---|---|---|---|
+| `heapMB` before | 168 | 184 | 175 |
+| `heapMB` after, median of 3 | 116 | 130 | 116 |
+| live after a GC, before → after | 134 → 83 | 152 → 98 | 159 → 101 |
+| budget | 120 | 180 | 250 |
+
+**Rule.** Only for world-scope geometry that is written once, read by no CPU code after the first draw, and shares no attribute with a geometry disposed earlier.
+A lost context rebuilds the world from seed and edit log, so nothing is uploaded twice. Sizes come from `attributeBytes` / `geometryBytes`, never `array.byteLength`.
+
+**Guard.** `pnpm bench` prints `liveMB` (after a GC, 1 MB spread) and `--assert` judges the median `heapMB` against `jsHeapMB`.
+
+**Open.** Low has no safe margin (one run of three read 123). What is left is boot garbage, about 1.6 GB allocated, mostly number arrays in `geo/kit.ts`. Night and
+close flights were not measured again; browsers without `transfer` wait for the GC.
+
 ## D-218: What only some visitors need is loaded on demand (TASK-708) — 2026-12-26
 
 **Decision.** Three modules left the first download: the fleet panel (`ui/fleet-ui.ts`, only with a fleet), the main-thread generator (`world/generate.ts`: capture, or
