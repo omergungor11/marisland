@@ -4,7 +4,9 @@
  * long run folds. `ui/session-log.ts` draws the blocks, keyed by their first line.
  */
 import { SESSION_VIEW as V } from '../content/session-view.ts';
+import type { FleetStore } from './client.ts';
 import type { FleetLine } from './protocol.ts';
+import { isTerminal } from './state.ts';
 
 export interface ToolCall {
   seq: number;
@@ -168,4 +170,25 @@ export function tailFrom(
     want++;
   }
   return want > end ? null : want;
+}
+
+/** Lines that came after `read` (the last one seen while following); a run of calls counts each. */
+export function unreadCount(blocks: readonly LogBlock[], read: number): number {
+  let n = 0;
+  for (let i = blocks.length - 1; i >= 0 && blocks[i].last > read; i--) {
+    const b = blocks[i];
+    n += b.kind === 'tools' ? b.calls.filter((c) => c.seq > read).length : 1;
+  }
+  return n;
+}
+
+/** Ask for the lines this client lacks (the mock answers at once, the bridge with `lines`). */
+export function askTail(
+  store: Pick<FleetStore, 'sessions' | 'linesOf' | 'send'>,
+  sessionId: string,
+): void {
+  const s = store.sessions.get(sessionId);
+  if (!s || isTerminal(s)) return;
+  const from = tailFrom(store.linesOf(sessionId), s.lastSeq);
+  if (from !== null) store.send({ type: 'tail', sessionId, from });
 }

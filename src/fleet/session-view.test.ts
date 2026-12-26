@@ -349,6 +349,8 @@ describe('prompt box (TASK-721)', () => {
     put(sess('far', { island: 'hq' }));
     expect(d.settle(store).size).toBe(0);
     put(sess('mine', { island: 'qa' }));
+    // the strip's terminal settles its own session only: the `start` stays for who sent it
+    expect(d.settle(store, 'a').size).toBe(0);
     expect(d.settle(store).get(key)).toBe('mine');
     expect(d.text(key)).toBe('');
   });

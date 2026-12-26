@@ -239,6 +239,7 @@ export const JOB_CSS = `
 .mar-job-steps>li{box-sizing:border-box;margin-left:calc(var(--depth,0) * 10px);display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:8px 10px 9px 12px;border-radius:12px;background:#3B3A5A0A;box-shadow:inset 3px 0 0 var(--acc);}
 .mar-jstep-head{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;font:700 11.5px/1.3 ${nun};color:${ink(0.25)};}
 .mar-jstep-head b{font-weight:800;color:${UI.ink};}
+.mar-jstep-acts{display:flex;flex-wrap:wrap;gap:6px;}
 .mar-jstep-title{font:800 12.5px/1.35 ${nun};}
 .mar-jtext{font:600 12.5px/1.45 ${nun};white-space:pre-line;}
 .mar-jnext{padding:6px 9px;border-radius:9px;background:#4FC3C922;}

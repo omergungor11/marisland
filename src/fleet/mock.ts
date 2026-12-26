@@ -152,7 +152,12 @@ const resultText = (turns: number, cost: number, s: number): string =>
  * The replayed history of a snapshot session (pure, own stream per id): init, the prompt, a few
  * steps; a finished one ends with its result bar, a failed one with stderr.
  */
-export function mockHistory(seed: number, s: FleetSession): FleetLine[] {
+export function mockHistory(
+  seed: number,
+  s: FleetSession,
+  /** At least this many lines (TASK-746: the long session). */
+  min = 0,
+): FleetLine[] {
   if (s.status === 'queued') return [];
   const rng = createRng(seed).fork('fleet-mock').fork(`history:${s.id}`);
   const raw: Array<Omit<FleetLine, 'sessionId' | 'seq' | 'at'>> = [
@@ -161,6 +166,7 @@ export function mockHistory(seed: number, s: FleetSession): FleetLine[] {
   ];
   const n = rng.int(M.historySteps[0], M.historySteps[1]);
   for (let i = 0; i < n; i++) raw.push(...poolLines(rng.pick(linesOf(s.island)), rng));
+  while (raw.length < min) raw.push(...poolLines(rng.pick(linesOf(s.island)), rng));
   if (s.status === 'error') raw.push({ kind: 'stderr', text: M.errorLine });
   else if (s.status === 'done')
     raw.push({
@@ -437,7 +443,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
         ? { web: { opened: [...MOCK_WEB.opened] }, report: MOCK_REPORTS.research }
         : {}),
     };
-    const h = mockHistory(o.seed, s);
+    const h = mockHistory(o.seed, s, s.id === M.long.id ? M.long.lines : 0);
     lines.set(s.id, h);
     state.set(s.id, h.length ? { ...s, lastSeq: h.length - 1 } : s);
   }

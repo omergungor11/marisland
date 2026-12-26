@@ -44,8 +44,11 @@ export interface Drafts {
     project?: string,
   ): boolean;
   stop(store: Store, sessionId: string): boolean;
-  /** Match sent prompts with what the store says now; the new session's id per finished `start`. */
-  settle(store: Store): Map<string, string>;
+  /**
+   * Match sent prompts with what the store says now; the new session's id per finished `start`.
+   * `only`: one session's commands, so that a second view leaves the `start`s to who sent them.
+   */
+  settle(store: Store, only?: string): Map<string, string>;
   sentAt(key: string): number | null;
   /** Why the last command of this box was not taken ('' none). */
   problem(key: string): string;
@@ -103,9 +106,10 @@ export function createDrafts(): Drafts {
       if (!ok) stops.delete(sessionId);
       return ok;
     },
-    settle(store) {
+    settle(store, only) {
       const started = new Map<string, string>();
       for (const [key, m] of sent) {
+        if (only !== undefined && key !== only) continue;
         const type = m.island ? 'start' : 'send';
         let id = '';
         if (m.island) {

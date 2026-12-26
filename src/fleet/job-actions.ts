@@ -11,6 +11,7 @@ export type JobAct =
   | 'decide'
   | 'ask'
   | 'route'
+  | 'term'
   | 'reply'
   | 'stop'
   | 'retry'
@@ -49,9 +50,22 @@ export const replyTarget = (job: Job): FleetSession | null =>
 /** The session "Tekrar dene" copies: the one the user's request started. Not for a route, it has several. */
 export const retryTarget = (job: Job): FleetSession | null => own(job)[0] ?? null;
 
+/** The session "Terminalde aç" shows: the one at work, else the one that waits, else the latest. */
+export function termTarget(job: Job): FleetSession | null {
+  const all = job.steps.flatMap((x) => (x.session ? [x.session] : []));
+  return (
+    all.find((s) => s.status === 'running') ??
+    all.find((s) => s.status === 'waiting') ??
+    replyTarget(job) ??
+    all.at(-1) ??
+    null
+  );
+}
+
 export function jobActions(
   job: Job,
-  c: { connected: boolean; pinned: boolean; archived: boolean },
+  /** `term`: the dock strip is on screen (TASK-746). */
+  c: { connected: boolean; pinned: boolean; archived: boolean; term?: boolean },
 ): JobActions {
   const open = routeOpen(job.route);
   const bridge = c.connected && !job.terminal && !open;
@@ -81,6 +95,7 @@ export function jobActions(
     reply && 'reply',
     retry && 'retry',
     stop && 'stop',
+    !!c.term && termTarget(job) !== null && 'term',
     c.pinned ? 'unpin' : 'pin',
     done && (c.archived ? 'unarchive' : 'archive'),
   ];

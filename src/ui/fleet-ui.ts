@@ -134,6 +134,7 @@ export function createFleetUi(d: FleetUiDeps): FleetUi {
       preset.fleetOpen === 'running' ? dk.inspector.firstLive(wallNow()) : preset.fleetOpen;
     dk.inspector.open({ kind: 'session', id });
   }
+  if (preset?.fleetTerm) dk.openTerminal(preset.fleetTerm);
   if (preset?.fleetCard) cc.show(preset.fleetCard);
   const tip = createFleetTip(h.el);
   scope.defer(() => tip.dispose());
