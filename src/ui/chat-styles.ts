@@ -105,6 +105,8 @@ li[data-s="added"] .mar-chat-done{color:#2F6B3B;}
 .mar-route-save label{flex:1 1 200px;display:flex;flex-direction:column;gap:2px;font:800 11px/1.3 ${nun};color:${ink(0.3)};}
 .mar-route-save input{box-sizing:border-box;width:100%;border:1.5px solid #3B3A5A33;border-radius:10px;padding:6px 9px;font:700 13px/1.3 ${nun};color:${UI.ink};background:#FFFFFF;}
 .mar-route-save input:focus-visible{outline:2.5px solid ${UI.ink};outline-offset:-1px;}
+.mar-route-acts:has(+.mar-route-save:not([hidden])) [data-act="save"]{display:none;}
+.mar-admin-narrow .mar-route-save label{flex-basis:100%;}
 .mar-route .mar-route-keep{background:${UI.ink};color:#FFFFFF;}
 .mar-route .mar-route-keep:hover{background:${UI.ink};filter:brightness(1.15);}
 /* route card */
