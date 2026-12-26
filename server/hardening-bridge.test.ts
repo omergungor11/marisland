@@ -185,3 +185,22 @@ describe('a bridge that goes down', () => {
     other.kill();
   }, 60_000);
 });
+
+describe('a session', () => {
+  it('stopped after its process has gone and before its result is settled is stopped', async () => {
+    const calls = fake.calls().length;
+    const s = await start('Broşür', { ...report('Bitti.'), waits: true });
+    await until(() => fake.calls().length > calls && now(s).status === 'running');
+    const { pid } = fake.calls().at(-1)!;
+    switchFile('hold', true);
+    switchFile('go', true);
+    await until(() => !alive(pid));
+    await quiet(300);
+    send({ type: 'stop', sessionId: s.id });
+    await quiet(300);
+    switchFile('hold', false);
+    switchFile('go', false);
+    await until(() => now(s).status === 'stopped', 4000);
+    expect(state.requests.get(s.requestId)?.status).toBe('stopped');
+  }, 40_000);
+});

@@ -188,6 +188,8 @@ interface Run {
   proc?: ChildProcess;
   /** Of `proc`: it is gone; the check after it (`checkPolicy`) is through. */
   closed?: Promise<unknown>;
+  /** `endRun` has been through: no event of `proc` will come any more. */
+  over?: boolean;
   checked?: Promise<void>;
   stream: StreamState;
   mem: FleetLine[];
@@ -874,6 +876,7 @@ function attachProc(run: Run, argv: string[], cwd: string, webEnv?: WebSpawn['en
   children.track(proc);
   run.proc = proc;
   run.checked = undefined;
+  run.over = false;
   run.closed = new Promise((ok) => proc.once('close', ok));
 
   const guard = <T extends unknown[]>(fn: (...a: T) => void) => onlyCurrent(run, proc, fn);
@@ -1019,6 +1022,7 @@ async function sendSession(
 }
 
 function endRun(run: Run, code: number | null, detail?: string): void {
+  run.over = true;
   if (run.buf.trim()) handleStdoutLine(run, run.buf);
   run.buf = '';
   // a run without a `result` ends with its process
@@ -1031,8 +1035,7 @@ function endRun(run: Run, code: number | null, detail?: string): void {
   }
   const now = Date.now();
   if (run.stopRequested) {
-    publishSession(run, { status: 'stopped', endedAt: now, reason: 'stopped by user' });
-    finishRequest(run, 'stopped');
+    endStopped(run);
   } else if (!run.gotResult && run.nudgeBefore !== undefined) {
     // the nudge turn died without a result: settle on the report we already have
     run.finalText = run.nudgeBefore;
@@ -1042,6 +1045,11 @@ function endRun(run: Run, code: number | null, detail?: string): void {
     publishSession(run, { status: 'error', endedAt: now, reason });
     finishRequest(run, 'error');
   }
+}
+
+function endStopped(run: Run): void {
+  publishSession(run, { status: 'stopped', endedAt: Date.now(), reason: 'stopped by user' });
+  finishRequest(run, 'stopped');
 }
 
 /** `down`: the bridge is shutting down, which ends processes and nothing that waits for the user. */
@@ -1056,6 +1064,11 @@ function stopSession(id: string, down = false): boolean {
   }
   if (!run || !run.proc || !isLive(run.session)) return false;
   run.stopRequested = true;
+  if (run.over) {
+    // its result is in, but not settled yet (`settleOk`): nobody else would end it any more
+    endStopped(run);
+    return true;
+  }
   // SIGINT: Claude still writes a result, with the cost a route has to count
   run.proc.kill(routes.has(run.session.requestId) ? 'SIGINT' : 'SIGTERM');
   const timer = setTimeout(() => run.proc?.kill('SIGKILL'), KILL_GRACE_MS);
