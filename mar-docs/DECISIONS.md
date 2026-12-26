@@ -2,6 +2,20 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-218: What only some visitors need is loaded on demand (TASK-708) — 2026-12-26
+
+**Decision.** Three modules left the first download: the fleet panel (`ui/fleet-ui.ts`, only with a fleet), the main-thread generator (`world/generate.ts`: capture, or
+no worker) and the shot presets (`?shot=`). three.js, postprocessing and camera-controls are a `vendor` chunk, so a returning visitor keeps them after a deploy.
+First visit to the public page: 1,140 → 983 kB gzip of JavaScript. App code imports `world/data.ts`; `world/index.ts` stays the full surface for worker, scripts, tests.
+
+Nothing is preloaded on hover or idle: a fleet page asks for the panel at boot, a public page never needs it. Capture waits for its modules without a limit and
+fails without them. A failed load shows a Turkish notice and the button tries again. `scripts/bundle-size.test.ts` guards the size (`BUNDLE.initialGzipKB` 1050).
+
+**Accepted.** If the worker file cannot be fetched (offline, or an old page after a deploy), "new seed" shows the notice instead of falling back to a built-in
+generator: that copy cost every visitor 109 kB gzip.
+
+**Left in.** Edit mode (~10 kB gzip, autosave needs it at boot) and the app's own 741 kB: geometry fabrics, content and render code of the scene itself.
+
 ## D-217: The bridge writes agent and skill files, from an allowlist, on approval (TASK-734) — 2026-12-26
 
 **Decision.** Such a file is executable policy. The panel sends fields; `src/fleet/studio-file.ts` (pure) renders and checks them. An agent has name, description, tools,

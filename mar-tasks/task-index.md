@@ -667,8 +667,8 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 | TASK-705 | Hitch hunt and fixes (D-208) | engine | L | COMPLETED | TASK-704 |
 | TASK-706 | World generation in a Web Worker | engine | L | COMPLETED (D-214) | TASK-705 |
 | TASK-707 | GPU cost per pass, two cheaper | shader | M | COMPLETED (D-211) | TASK-704 |
-| TASK-708 | Bundle split | devops | M | IN_PROGRESS | TASK-720 |
-| TASK-709 | JS heap to budget | engine | M | PENDING | TASK-705 |
+| TASK-708 | Bundle split | devops | M | COMPLETED (D-218) | TASK-720 |
+| TASK-709 | JS heap to budget | engine | M | IN_PROGRESS | TASK-705 |
 | TASK-711 | Sea floor patches (D-204) | shader | S | COMPLETED | – |
 | TASK-712 | Ground pattern scale and contact shading; paving edge at the water; steep dune (absorbs TASK-697) (D-210) | shader | M | COMPLETED | TASK-713 |
 | TASK-713 | Coast remnants (D-205) | worldgen | M | COMPLETED | – |
