@@ -478,23 +478,42 @@ function planDeliveryLine(all: Site): DeliveryLine | null {
   const s = siteNear(all, yard, C.end.to + (D.stages.length - 1) * C.span.to + D.w + D.d);
   const nDecks = D.stages.length;
   const up = bearing(yard, crater);
-  // distance to the nearest obstacle edge and to the nearest footpath's edge on a half-u raster: the
-  // search reads these, the winner is tested on the exact shapes
-  const field = new Map<number, { solid: number; walk: number }>();
-  const room = (p: XZ): { solid: number; walk: number } => {
-    const ix = Math.round(p.x * 2);
-    const iz = Math.round(p.z * 2);
-    const key = iz * 4096 + ix;
-    let v = field.get(key);
-    if (!v) {
-      const q = { x: ix / 2, z: iz / 2 };
-      v = { solid: 99, walk: 99 };
-      for (const o of s.solid) v.solid = Math.min(v.solid, shapeDist(o, q.x, q.z));
-      for (const g of s.lines) v.solid = Math.min(v.solid, segDist(q, g.a, g.b) - g.r);
-      for (const g of s.walks) v.walk = Math.min(v.walk, segDist(q, g.a, g.b) - g.r);
-      field.set(key, v);
+  // Distance to the nearest obstacle edge and to the nearest footpath's edge on a half-u raster: the
+  // search reads these, the winner is tested on the exact shapes. No test asks for more than `far`,
+  // so a cell only looks at the obstacles its 8 u tile can have that near.
+  const far = Math.max(D.d / 2, CHUTE.half * 1.5) + Math.max(C.clear, C.pathGap) + 0.01;
+  const span = Math.ceil((C.end.to + (D.stages.length - 1) * C.span.to + D.w + D.d) * 2);
+  const cx = Math.round(yard.x * 2) - span;
+  const cz = Math.round(yard.z * 2) - span;
+  const side = 2 * span + 1;
+  const solidAt = new Float64Array(side * side).fill(NaN);
+  const walkAt = new Float64Array(side * side);
+  const tiles = new Map<number, Pick<Site, 'solid' | 'lines' | 'walks'>>();
+  /** Raster cell of a point, measured on first use. */
+  const cellOf = (x: number, z: number): number => {
+    const ix = Math.min(side - 1, Math.max(0, Math.round(x * 2) - cx));
+    const iz = Math.min(side - 1, Math.max(0, Math.round(z * 2) - cz));
+    const i = iz * side + ix;
+    if (!Number.isNaN(solidAt[i])) return i;
+    const q = { x: (ix + cx) / 2, z: (iz + cz) / 2 };
+    const tile = (iz >> 4) * side + (ix >> 4);
+    let t = tiles.get(tile);
+    if (!t) {
+      const mid = { x: ((ix | 15) - 7 + cx) / 2, z: ((iz | 15) - 7 + cz) / 2 };
+      tiles.set(tile, (t = siteNear(s, mid, far + 6)));
     }
-    return v;
+    let a = 99;
+    let b = 99;
+    for (const o of t.solid) a = Math.min(a, shapeDist(o, q.x, q.z));
+    for (const g of t.lines) a = Math.min(a, segDist(q, g.a, g.b) - g.r);
+    for (const g of t.walks) b = Math.min(b, segDist(q, g.a, g.b) - g.r);
+    solidAt[i] = a;
+    walkAt[i] = b;
+    return i;
+  };
+  const room = (p: XZ): { solid: number; walk: number } => {
+    const i = cellOf(p.x, p.z);
+    return { solid: solidAt[i], walk: walkAt[i] };
   };
   /** Probe points of a deck (along, across) and the radius of the slab round each. */
   const probes = [
@@ -505,11 +524,11 @@ function planDeliveryLine(all: Site): DeliveryLine | null {
   ];
   const okDeck = (p: XZ, d: XZ): boolean => {
     if (!owned(s, p) || shore(s, p) < C.minShore) return false;
-    const n = perp(d);
-    return probes.every(([u, v, r]) => {
-      const q = room(add(add(p, d, u), n, v));
-      return q.solid >= r + C.clear && q.walk >= r + C.pathGap;
-    });
+    for (const [u, v, r] of probes) {
+      const i = cellOf(p.x + d.x * u - d.z * v, p.z + d.z * u + d.x * v);
+      if (solidAt[i] < r + C.clear || walkAt[i] < r + C.pathGap) return false;
+    }
+    return true;
   };
   const exact = (stops: readonly Stop[], rotY: number, d: XZ): boolean =>
     stops.every((q, k) => {
@@ -580,13 +599,13 @@ function planDeliveryLine(all: Site): DeliveryLine | null {
       for (let at = -C.aim.turn; at <= C.aim.turn; at += C.aim.turnStep) {
         const rotY = norm(toRim + at * DEG + Math.PI);
         const d = dirOf(rotY);
+        if (!okDeck(end, d)) continue;
         // the highest ground a top deck can reach on this heading bounds its score
         let high = -Infinity;
         for (let u = (nDecks - 1) * C.span.from; u <= (nDecks - 1) * C.span.to; u += 0.5)
           high = Math.max(high, H(s, add(end, d, -u)) + 0.5);
         const floor = W.yard * er - W.top * high;
         if (high - H(s, end) < C.minDrop || (found[0] && floor >= found[0].score)) continue;
-        if (!okDeck(end, d)) continue;
         // every place a deck fits, by its distance up the line
         const stops = new Map<number, Stop | null>();
         const stop = (u: number): Stop | null => {
