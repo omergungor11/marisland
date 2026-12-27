@@ -273,30 +273,6 @@ export function shoreZone(world: WorldData, ix: number, iz: number): number {
 }
 
 /**
- * Pad fill (TASK-716), render data only: a painted strip one sample wide breaks into separate
- * blobs where it runs across the grid, so a vegetation sample with two 4-neighbours of a zone that
- * has a pad edge (`GroundSpec.edge`) is drawn as that zone; -1 = none. Neighbours count by their
- * world zone, so a sub-rect refill equals the full build.
- */
-export function padZone(world: WorldData, ix: number, iz: number): number {
-  const n = world.height.n;
-  const i = iz * n + ix;
-  if (world.height.data[i] <= 0 || zoneClass(world.zone[i]) !== TerrainClass.veg) return -1;
-  let found = 0;
-  let zone = -1;
-  for (let d = 0; d < 4; d++) {
-    const jx = ix + DIRS[d][0];
-    const jz = iz + DIRS[d][1];
-    if (jx < 0 || jz < 0 || jx >= n || jz >= n) continue;
-    const j = jz * n + jx;
-    if (world.height.data[j] <= 0 || !themeSpec(world, j, world.zone[j])?.edge) continue;
-    found++;
-    zone = world.zone[j];
-  }
-  return found >= 2 ? zone : -1;
-}
-
-/**
  * Zone texel of sample (ix, iz) for the material's zone texture: plateau lips as their vegetation
  * (`lipZone`, flagged), water samples at the coast as the ground beside them (`shoreZone`).
  */
@@ -304,9 +280,7 @@ export function zoneTexel(world: WorldData, ix: number, iz: number): number {
   const shore = shoreZone(world, ix, iz);
   if (shore >= 0) return shore;
   const lip = lipZone(world, ix, iz);
-  if (lip >= 0) return lip + LIP_ZONE_FLAG;
-  const pad = padZone(world, ix, iz);
-  return pad >= 0 ? pad : world.zone[iz * world.height.n + ix];
+  return lip >= 0 ? lip + LIP_ZONE_FLAG : world.zone[iz * world.height.n + ix];
 }
 
 const DIRS = [
@@ -790,11 +764,9 @@ function rawAlbedo(world: WorldData, ix: number, iz: number): number {
   const M = GROUND_MACRO;
   const i = iz * n + ix;
   const y = h.data[i];
-  const pad = padZone(world, ix, iz);
-  const z = pad >= 0 ? pad : world.zone[i];
+  const z = world.zone[i];
   const cls = classOf(z, y);
   shadeAt(world, ix, iz, cls);
-  // a filled pad sample takes its theme base below (a flat zone, so this colour is replaced)
   const col = zoneColor(world, i, ix, iz, _shade.concavity);
   const spec = y > 0 ? themeSpec(world, i, z) : null;
   if (spec) {

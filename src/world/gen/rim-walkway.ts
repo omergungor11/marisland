@@ -276,6 +276,27 @@ const pathNear = (paths: readonly Polyline[], id: number, p: XZ, r: number): boo
   return false;
 };
 
+/** Give painted patches (4-connected) under `min` samples their old zone back; returns how many. */
+function dropCrumbs(ctx: SiteCtx, was: ReadonlyMap<number, number>, min: number): number {
+  const seen = new Set<number>();
+  let dropped = 0;
+  for (const i of was.keys()) {
+    if (seen.has(i)) continue;
+    const patch = [i];
+    seen.add(i);
+    for (let q = 0; q < patch.length; q++)
+      for (const j of [patch[q] - 1, patch[q] + 1, patch[q] - ctx.n, patch[q] + ctx.n])
+        if (was.has(j) && !seen.has(j)) {
+          seen.add(j);
+          patch.push(j);
+        }
+    if (patch.length >= min) continue;
+    for (const j of patch) ctx.zone[j] = was.get(j) as number;
+    dropped += patch.length;
+  }
+  return dropped;
+}
+
 /**
  * Build the island's rim walkway: find the lip, take the SDF iso-line `inset` u inland of it, keep
  * the samples that are rim (drop test), flat, high and clear of obstacles, paint them in
@@ -334,20 +355,25 @@ export function rimWalkway(
   }
 
   // paint (never over paths / plaza / streets / cliffs: only `paintOver` zones, flat samples)
-  for (const r of res.runs) {
+  const was = new Map<number, number>();
+  const half = spec.paint?.half ?? spec.halfWidth;
+  for (const run of res.runs) {
+    const r = spec.paint ? resample(run, 1, spec.paint.smooth) : run;
     const m = r.pts.length;
     const segs = r.closed ? m : m - 1;
     for (let k = 0; k < segs; k++)
-      forSamplesNearSegment(ctx.h, r.pts[k], r.pts[(k + 1) % m], spec.halfWidth, (i) => {
+      forSamplesNearSegment(ctx.h, r.pts[k], r.pts[(k + 1) % m], half, (i) => {
         if (ctx.islandMap[i] !== isl.id + 1 || ctx.sdf[i] <= 0 || ctx.h.data[i] <= 0) return;
         if (ctx.zone[i] === spec.zone || !spec.paintOver.includes(ctx.zone[i])) return;
         const x = cellX(i % ctx.n);
         const z = cellZ(Math.floor(i / ctx.n));
         if (slopeAtXZ(ctx, x, z) > spec.maxSlope) return;
+        was.set(i, ctx.zone[i]);
         ctx.zone[i] = spec.zone;
         res.painted++;
       });
   }
+  if (spec.paint) res.painted -= dropCrumbs(ctx, was, spec.paint.minPatch);
 
   // posts: on the offset line (seaward of the walk), chord-spaced, gapped at paths / obstacles
   const P = spec.posts;
