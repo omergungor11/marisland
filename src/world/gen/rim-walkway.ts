@@ -276,10 +276,17 @@ const pathNear = (paths: readonly Polyline[], id: number, p: XZ, r: number): boo
   return false;
 };
 
-/** Give painted patches (4-connected) under `min` samples their old zone back; returns how many. */
-function dropCrumbs(ctx: SiteCtx, was: ReadonlyMap<number, number>, min: number): number {
+/**
+ * Give painted patches (4-connected) their old zone back when they are crumbs (`minPatch`) or small
+ * and cut off from the rest of the walk (`loner`); returns how many samples.
+ */
+function dropCrumbs(
+  ctx: SiteCtx,
+  was: ReadonlyMap<number, number>,
+  spec: NonNullable<RimWalkwaySpec['paint']>,
+): number {
   const seen = new Set<number>();
-  let dropped = 0;
+  const patches: number[][] = [];
   for (const i of was.keys()) {
     if (seen.has(i)) continue;
     const patch = [i];
@@ -290,7 +297,21 @@ function dropCrumbs(ctx: SiteCtx, was: ReadonlyMap<number, number>, min: number)
           seen.add(j);
           patch.push(j);
         }
-    if (patch.length >= min) continue;
+    patches.push(patch);
+  }
+  // largest first: a piece is measured against the pieces that stay
+  patches.sort((a, b) => b.length - a.length || a[0] - b[0]);
+  const at = (i: number): XZ => ({ x: cellX(i % ctx.n), z: cellZ(Math.floor(i / ctx.n)) });
+  const kept: XZ[] = [];
+  let dropped = 0;
+  for (const patch of patches) {
+    const pts = patch.map(at);
+    const alone = (): boolean =>
+      kept.length > 0 && !pts.some((p) => kept.some((q) => dist(p, q) <= spec.loner.gap));
+    if (patch.length >= spec.minPatch && (patch.length >= spec.loner.size || !alone())) {
+      kept.push(...pts);
+      continue;
+    }
     for (const j of patch) ctx.zone[j] = was.get(j) as number;
     dropped += patch.length;
   }
@@ -373,7 +394,7 @@ export function rimWalkway(
         res.painted++;
       });
   }
-  if (spec.paint) res.painted -= dropCrumbs(ctx, was, spec.paint.minPatch);
+  if (spec.paint) res.painted -= dropCrumbs(ctx, was, spec.paint);
 
   // posts: on the offset line (seaward of the walk), chord-spaced, gapped at paths / obstacles
   const P = spec.posts;
