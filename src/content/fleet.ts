@@ -800,7 +800,8 @@ export const ADMIN = {
   kb: {
     loading: 'Yükleniyor…',
     offline: 'Bridge bağlı değil',
-    offlineHint: 'Bilgi tabanı bridge üzerinden okunur: `pnpm bridge` ile başlat.',
+    offlineHint:
+      'Bilgi tabanı bridge üzerinden okunur: `pnpm bridge` ile başlat, yazdığı bağlantıyı aç.',
     noFiles: 'Bu kaynakta dosya yok',
     pick: 'Soldan bir dosya seç',
     allSources: 'Tümü',

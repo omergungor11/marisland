@@ -185,7 +185,7 @@ export const CHAT_VIEW = {
   removeGo: 'Evet, sil',
   cancel: 'Vazgeç',
   answered: 'Cevap geldi.',
-  offline: 'Bridge’e bağlanılamıyor. Bridge’i başlat; bağlanınca sohbet kendiliğinden gelir.',
+  offline: 'Bridge’e bağlanılamıyor. Bridge’i başlat ve terminalde yazan bağlantıyı aç.',
   old: 'Bu bridge sohbeti bilmiyor. Güncel kodla yeniden başlat.',
   off: 'Sohbet kapalı. Açmak için bridge’i FLEET_CHAT=1 ile yeniden başlat.',
   empty: 'Henüz sohbet yok',
