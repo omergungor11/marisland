@@ -681,7 +681,7 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 | TASK-721 | Session view in the inspector (D-209) | engine | M | COMPLETED | TASK-720 |
 | TASK-722 | "Seni bekliyor" inbox; a held Enter must not open and approve a gate (D-209) | engine | S | COMPLETED | TASK-721 |
 | TASK-723 | Cost / time counters, KB follow-ups | devops + engine | M | COMPLETED (D-213) | TASK-721 |
-| TASK-724 | Panel QA | qa | S | IN_PROGRESS | TASK-722, TASK-723 |
+| TASK-724 | Panel QA | qa | S | DONE | TASK-722, TASK-723 |
 | TASK-730 | Terminal bridge, server side; bridge answers local pages only (D-207) | devops | M | COMPLETED | TASK-720 |
 | TASK-731 | Terminal bots, Research resident bot | life | M | COMPLETED (D-212) | TASK-730 |
 | TASK-732 | Reports | engine + devops | M | COMPLETED (D-215) | TASK-730 |
@@ -707,7 +707,7 @@ Plan `mar-plans/PHASE7.md`, briefs `phases/phase-7.md`, decision D-221.
 | TASK-745 | Actions from the list: reply, stop, retry, pin, archive | general-purpose | M | DONE | TASK-744 |
 | TASK-746 | Terminal in the dock strip | general-purpose | M | DONE | TASK-744 |
 | TASK-747 | Learning: job history, approved facts | general-purpose | M | DONE | TASK-738, TASK-741 |
-| TASK-748 | Security review and panel QA (with TASK-724) | opus + qa | M | IN_PROGRESS | all above |
+| TASK-748 | Security review and panel QA (with TASK-724) | opus + qa | M | DONE | all above |
 | TASK-749 | Route on the map (courier ships) | life | S | DONE | TASK-741 |
 | TASK-750 | Recipes: save a route, run it again | general-purpose | S | DONE | TASK-741 |
 | TASK-751 | Morning summary by the general agent (scheduled, off by default) | engine | S | DONE | TASK-739 |

@@ -202,17 +202,14 @@ The general agent can write a short summary each morning. It is off until the us
 - The panel: on/off, time, last run and its cost, in Zamanlanmış. Turning it on is the approval for the daily run; the text says "en çok $X, her gün".
 - Tests with the fake `claude`: off by default, not twice a day, bridge restart, nothing new, over the cap, two pages. Mock and shots.
 
-## Kept for TASK-748
+## Left over from Phase 7
 
-- The amber button says "3 iş seni bekliyor" where the board shows two jobs: one job waits for two decisions. Count one thing, or name it.
-- Money is written "$0.31" and "0.18 $". One form everywhere.
 - Allowed commands can read `fleet-private/`; `Grep` denies are best effort; no deny rule was tried with the real CLI (D-223).
 - HQ can read raw web pages in `fleet/runs/` and may write below `fleet/` (D-228). Rebinding, redirects on one host, `Grep` over a directory with uncommitted files.
 - `leaks()` with key-like text and an address with `user:pass@` have no test of their own (`keyLike` itself has).
-- On a phone the open menu half hides the card's main button. In an opened job that waits, "…" stands alone under the box.
 - The İşler tab has no DOM tests; the two-press "Durdur" was checked by hand in a browser.
-- Terminal strip: raw `##` marks, no copying of long ranges, "Durdur" of the session view still stops at one press while the strip and the board ask twice.
-- Route on the map: pressing the ship was not tried in a browser; a gate takes the ship back in the middle of a voyage; close up the dashes look like a rope.
+- Terminal strip: raw `##` marks, no copying of long ranges.
+- Route on the map: a gate takes the ship back in the middle of a voyage; close up the dashes look like a rope.
 - Morning summary: an unread one slips below newer conversations; on a day with three automatic starts it is skipped; on a phone the older summary is cut at the top. `ANTHROPIC_DEFAULT_HAIKU_MODEL` could point `haiku` at a dearer model, which only the cap would notice.
 
 Open after the security review (D-235):
@@ -221,4 +218,4 @@ Open after the security review (D-235):
 - Sandbox with denyRead, `--strict-mcp-config` and `--setting-sources project` for islands: after the first real run.
 - The gate card does not show the parent's summary and the request title, which the child gets too. Show them folded.
 - An unreadable `projects.json` or `brands.json` still looks like an empty list.
-- Live attacks on the HTTP and WebSocket interface (odd messages, huge frames, path traversal) were not run; the git history and the published site were not searched for private names.
+- Live attacks on the HTTP and WebSocket interface (odd messages, huge frames, path traversal) were not run. The git history was searched for the registered projects: only Marisland was ever in it.

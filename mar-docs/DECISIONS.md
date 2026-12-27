@@ -2,6 +2,17 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-236: Panel QA: one word, one number, one way out (TASK-724) — 2026-12-27
+
+**Context.** A first pass by keyboard and touch scored consistency and keyboard 5/10: Esc closed the whole panel over an open question, focus fell to the page, durations and money came in
+two forms each, and the amber button counted decisions while the board counted jobs.
+
+**Decision.** Esc closes the innermost question or goes back one level and returns to the button that asked; a form with typed text is not thrown away. "Durdur" takes two presses everywhere,
+with "Vazgeç" in focus (`fleet/sure.ts`). Durations read "5 sa 49 dk" and money "$0.31" (`money`). A job shows work time, a session its span "(bekleme dahil)". Both counters count
+jobs (`waitingJobs`). A route that stands still is listed in the inbox, after the approvals: nothing runs meanwhile. Tabs are one Tab stop and walk with the arrows.
+
+**Left.** Whole-dollar caps in the approval texts ("en çok $4"). The map's HUD is still English. On a phone an open menu covers part of its card.
+
 ## D-235: What the security review changed, and what it left open (TASK-748) — 2026-12-27
 
 **Closed.** The dev server handed out `fleet-private/` and the session logs to any page on this machine; `vite.config.ts` denies them. A bridge that goes down starts nothing any more and ends its
