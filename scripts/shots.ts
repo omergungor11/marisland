@@ -897,9 +897,15 @@ async function main(): Promise<void> {
   try {
     for (const [i, p] of list.entries()) {
       console.log(`[${i + 1}/${list.length}] ${p.id} ${p.title}`);
-      const out = p.ladder
-        ? await runLadder(browser, base, p, i === 0)
-        : await runShot(browser, base, p, i === 0);
+      const run = (): Promise<Awaited<ReturnType<typeof runShot>>> =>
+        p.ladder ? runLadder(browser, base, p, i === 0) : runShot(browser, base, p, i === 0);
+      // a software-rendered CI frame can hang in the capture itself: a fresh page, once. What a
+      // frame measures (budgets, pops, console) is a result, not a throw, and is never tried again
+      const out = await run().catch((e: unknown) => {
+        if (!(e instanceof Error && e.name === 'TimeoutError')) throw e;
+        console.warn(`[retry] ${p.id}: ${e.message.split('\n')[0]}`);
+        return run();
+      });
       results.push(out.r);
       if (out.deterministic !== undefined) deterministic = out.deterministic;
       renderer = out.r.renderer ?? renderer;
