@@ -789,6 +789,37 @@ const RESEARCH_M28_SHOTS: readonly ShotPreset[] = RESEARCH_M28_CAMS.map(
     sets: ['dev' as const],
   }),
 );
+/**
+ * TASK-714 (D-239): the hillside works on seeds 1001 and 42: signal ring, delivery line, Star Stair
+ * cypresses. Raw cameras; re-pin when the layout moves.
+ */
+const HILLWORKS_SHOTS: readonly ShotPreset[] = (
+  [
+    ['D-hill-ring', 1001, '-6,37,30,26,16,-1', 10],
+    ['D-hill-ring-night', 1001, '-6,37,30,26,16,-1', 21],
+    ['D-hill-mast', 1001, '3,20.5,3,15,18.6,-4', 10],
+    ['D-hill-mast-night', 1001, '3,20.5,3,15,18.6,-4', 21],
+    ['D-hill-line', 1001, '232,38,24,203,19,-15', 14],
+    ['D-hill-line-night', 1001, '232,38,24,203,19,-15', 21],
+    ['D-hill-stage', 1001, '216,38,-6,206,31,-19', 14],
+    ['D-hill-stage-night', 1001, '216,38,-6,206,31,-19', 21],
+    ['D-hill-release', 1001, '206,17,10,197,10,-5', 14],
+    ['D-hill-stair', 1001, '104,17,82,116,10,98', 16],
+    ['D-hill-ring-42', 42, '-4,37,48,-36,16,18', 10],
+    ['D-hill-line-42', 42, '66,36,-178,45,18,-210', 14],
+    ['D-hill-line-42-night', 42, '66,36,-178,45,18,-210', 21],
+    ['D-hill-stair-42', 42, '-150,20,68,-164,10,83', 16],
+  ] as const
+).map(([id, seed, cam, time]) => ({
+  id,
+  title: `Hillside works ${id.slice(7)}`,
+  seed,
+  cam,
+  time,
+  simt: 6,
+  quality: 'medium' as const,
+  sets: ['dev' as const],
+}));
 const DEVOPS_M25_SHOTS: readonly ShotPreset[] = DEVOPS_M25_CAMS.map(
   ([id, title, cam, time, simt]) => ({
     id,
@@ -3567,6 +3598,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
   ...MARKETING_M27_SHOTS,
   ...DEVOPS_M25_SHOTS,
   ...RESEARCH_M28_SHOTS,
+  ...HILLWORKS_SHOTS,
   // ---- TASK-526 (D-107): the Research M28 wow presets (study W-star-stair-night / W-meridian-noon)
   {
     id: 'W-star-stair-night',
