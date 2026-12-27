@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { CHUTE, SIGNAL_MAST, STAGE_DECK } from '../../content/hillworks.ts';
 import { THEME_IDS } from '../../world/types.ts';
 import { qEuler, type Acc } from '../kit.ts';
-import { baseBox, bevBox, cylB, jitterAcc, put, tubeAlong, V } from '../parts.ts';
+import { bevBox, cylB, jitterAcc, put, tubeAlong, V } from '../parts.ts';
 import type { BuildOpts, PropGeoDef } from '../types.ts';
 import { cutSlab, hangingFlag } from './culture-hq.ts';
 import { addGlyph, GLYPH_OF_THEME } from './glyphs.ts';
@@ -21,6 +21,14 @@ import { ACCENT_OF_THEME, PENNANT_CUTS } from './signage.ts';
 const flat = { aoAmt: 0 } as const;
 const lit = { emissive: 1, aoAmt: 0, ao: () => 1 } as const;
 const box = (w: number, h: number, d: number): THREE.BoxGeometry => new THREE.BoxGeometry(w, h, d);
+/** An upright box without its top and bottom (both lie inside other parts). */
+const shaft = (w: number, h: number, d: number): THREE.BoxGeometry => {
+  const g = box(w, h, d);
+  // BoxGeometry's faces: ±x, ±y, ±z, two triangles each
+  const ix = [...g.index!.array];
+  g.setIndex([...ix.slice(0, 12), ...ix.slice(24)]);
+  return g;
+};
 
 /* -------------------------------- signalMast -------------------------------- */
 
@@ -120,7 +128,7 @@ function stageMachine(acc: Acc, stage: number, c: string, hi: boolean): void {
       put(acc, cylB(0.36, 0.36, 0.2, 7), [x + 0.1, 3.7, z - 0.2], C.rail, flat);
       put(acc, bevBox(1.45, 0.2, 1.75, 0.06), [x, 1.52, z], C.rail, flat);
       // the anvil across the line
-      put(acc, bevBox(0.4, 0.45, 0.4, 0.05), [-1.7, 0.22, z], C.dark, flat);
+      put(acc, shaft(0.4, 0.45, 0.4), [-1.7, 0.22, z], C.dark, flat);
       put(acc, bevBox(0.5, 0.2, 0.95, 0.05), [-1.7, 0.54, z], C.machine, flat);
     }
   } else if (stage === 1) {
@@ -128,7 +136,7 @@ function stageMachine(acc: Acc, stage: number, c: string, hi: boolean): void {
     put(acc, hi ? bevBox(1.2, 0.8, 1.1, 0.1) : box(1.2, 0.8, 1.1), [x, 0.4, z], C.machine, flat);
     put(
       acc,
-      new THREE.TorusGeometry(0.72, 0.13, hi ? 5 : 3, hi ? 12 : 6),
+      new THREE.TorusGeometry(0.72, 0.13, hi ? 4 : 3, hi ? 11 : 6),
       [x, 1.68, z],
       C.rail,
       flat,
@@ -136,7 +144,7 @@ function stageMachine(acc: Acc, stage: number, c: string, hi: boolean): void {
     if (hi) {
       addGlyph(acc, 'check', V(x, 1.68, z - 0.05), { size: 1, color: c, depth: 0.1, emissive: 1 });
       put(acc, box(0.7, 0.3, 0.06), [x, 0.46, z + 0.56], c, lit);
-      put(acc, cylB(0.09, 0.07, 1.1, 5), [-1.8, 0, z], C.beam, flat);
+      put(acc, cylB(0.09, 0.07, 1.1, 5, true), [-1.8, 0, z], C.beam, flat);
       put(acc, bevBox(0.5, 0.36, 0.3, 0.05), [-1.8, 1.2, z], C.dark, {
         q: qEuler(-0.3, 0, 0),
         aoAmt: 0,
@@ -155,7 +163,7 @@ function stageMachine(acc: Acc, stage: number, c: string, hi: boolean): void {
     );
     if (hi) {
       for (let k = 0; k < 4; k++)
-        put(acc, cylB(0.13, 0.17, 1.8, 5), [x + 0.44, 0.4, z - 0.72 + k * 0.48], c, flat);
+        put(acc, cylB(0.13, 0.17, 1.8, 5, true), [x + 0.44, 0.4, z - 0.72 + k * 0.48], c, flat);
       for (const s of [-1, 1]) {
         put(acc, cylB(0.05, 0.05, 1.7, 4), [-1.8, 0, z + s * 0.55], C.beam, flat);
         put(acc, new THREE.IcosahedronGeometry(0.2, 0), [-1.8, 1.8, z + s * 0.55], C.board, lit);
@@ -176,6 +184,10 @@ function stageMachine(acc: Acc, stage: number, c: string, hi: boolean): void {
   }
 }
 
+/**
+ * LOD0 stays under NEAR_MERGE.maxVertsShadowed (666 triangles), so the near merge takes the four
+ * stages: past it each one costs two draw calls of its own (colour + shadow).
+ */
 function stageDeck({ rng, lod, variant }: BuildOpts): THREE.BufferGeometry {
   const D = STAGE_DECK;
   const C = D.colors;
@@ -184,24 +196,21 @@ function stageDeck({ rng, lod, variant }: BuildOpts): THREE.BufferGeometry {
   const c = D.stages[variant].lamp;
   const acc = jitterAcc(rng, 0.004);
   // floor (its top is the pivot), beams, legs down into the slope
-  put(
-    acc,
-    hi ? bevBox(D.w, D.slab, D.d, 0.07) : box(D.w, D.slab, D.d),
-    [0, -D.slab / 2, 0],
-    C.floor,
-    flat,
-  );
+  put(acc, box(D.w, D.slab, D.d), [0, -D.slab / 2, 0], C.floor, flat);
   for (const x of [-D.legX, D.legX])
     for (const z of [-D.legZ, D.legZ])
-      put(acc, box(0.34, D.leg, 0.34), [x, -D.leg / 2 - 0.02, z], C.leg, flat);
+      put(acc, shaft(0.34, D.leg, 0.34), [x, -D.leg / 2 - 0.02, z], C.leg, flat);
   if (hi) {
     for (let k = 0; k < 4; k++)
-      put(acc, box(D.w - 0.1, 0.03, 0.08), [0, 0.005, -1.5 + k], C.plank, flat);
+      put(acc, new THREE.PlaneGeometry(D.w - 0.1, 0.08), [0, 0.02, -1.5 + k], C.plank, {
+        q: qEuler(-Math.PI / 2, 0, 0),
+        aoAmt: 0,
+      });
     for (const z of [-D.legZ, D.legZ]) {
       put(acc, box(D.w - 0.2, 0.3, 0.24), [0, -D.slab - 0.14, z], C.beam, flat);
       // cross brace under the floor
       for (const s of [-1, 1])
-        put(acc, box(0.15, 5.4, 0.12), [0, -2.45, z + s * 0.08], C.leg, {
+        put(acc, shaft(0.15, 5.4, 0.12), [0, -2.45, z + s * 0.08], C.leg, {
           q: qEuler(0, 0, s * 0.9),
           aoAmt: 0,
         });
@@ -210,10 +219,10 @@ function stageDeck({ rng, lod, variant }: BuildOpts): THREE.BufferGeometry {
     for (const s of [-1, 1]) {
       const x = s * (D.w / 2 - 0.12);
       put(acc, box(0.12, 0.12, D.d - 0.1), [x, 1.02, 0], C.rail, flat);
-      for (const z of [-1.86, 0, 1.86]) put(acc, baseBox(0.12, 1, 0.12), [x, 0, z], C.rail, flat);
+      for (const z of [-1.86, 0, 1.86]) put(acc, shaft(0.12, 1, 0.12), [x, 0.5, z], C.rail, flat);
       for (const z of [-1.86, 1.86]) {
         put(acc, box(1.35, 0.12, 0.12), [s * 1.72, 1.02, z], C.rail, flat);
-        put(acc, baseBox(0.12, 1, 0.12), [s * 1.05, 0, z], C.rail, flat);
+        put(acc, shaft(0.12, 1, 0.12), [s * 1.05, 0.5, z], C.rail, flat);
       }
     }
   }
@@ -222,17 +231,10 @@ function stageDeck({ rng, lod, variant }: BuildOpts): THREE.BufferGeometry {
   if (hi) {
     for (const s of [-1, 1])
       put(acc, box(0.14, 0.3, D.d), [s * 0.66, 0.15, 0], CHUTE.colors.side, flat);
-    put(acc, bevBox(0.66, 0.42, 0.9, 0.06), [0, 0.33, -0.7], CHUTE.colors.load, lit);
+    put(acc, box(0.66, 0.42, 0.9), [0, 0.33, -0.7], CHUTE.colors.load, lit);
   }
   // the gate in the stage colour
-  for (const s of [-1, 1])
-    put(
-      acc,
-      hi ? bevBox(0.42, G.y, 0.5, 0.06) : box(0.42, G.y, 0.5),
-      [s * G.x, G.y / 2, G.z],
-      C.pillar,
-      flat,
-    );
+  for (const s of [-1, 1]) put(acc, shaft(0.42, G.y, 0.5), [s * G.x, G.y / 2, G.z], C.pillar, flat);
   put(
     acc,
     hi ? bevBox(3.5, 0.8, 0.62, 0.1) : box(3.5, 0.8, 0.62),
@@ -243,7 +245,7 @@ function stageDeck({ rng, lod, variant }: BuildOpts): THREE.BufferGeometry {
   put(acc, box(2.8, 0.42, 0.74), [0, G.y + 0.3, G.z], c, lit);
   put(acc, new THREE.IcosahedronGeometry(0.4, 0), [0, G.y + 1.05, G.z], c, lit);
   if (hi) {
-    put(acc, cylB(0.3, 0.24, 0.16, 7), [0, G.y + 0.68, G.z], C.dark, flat);
+    put(acc, cylB(0.3, 0.24, 0.16, 7, true), [0, G.y + 0.68, G.z], C.dark, flat);
     // a lit strip down the inside of each pillar
     for (const s of [-1, 1])
       put(acc, box(0.08, G.y - 0.9, 0.2), [s * (G.x - 0.2), G.y / 2 + 0.1, G.z], c, lit);

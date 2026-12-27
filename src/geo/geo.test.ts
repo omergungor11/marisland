@@ -2,6 +2,7 @@ import { WHARF_GEO as F, WHARF_VARIANTS as WV } from '../content/themes/design-h
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BLINK } from '../content/activity.ts';
+import { NEAR_MERGE } from '../content/budgets.ts';
 import { MATERIAL_CLASS_COUNT, decodeSurface, emissiveBase } from '../content/materials.ts';
 import { CHUTE, SIGNAL_MAST, STAGE_DECK } from '../content/hillworks.ts';
 import { STAIR_FLIGHT } from '../content/stairs.ts';
@@ -518,4 +519,15 @@ describe('LOD1 keeps the LOD0 colours (TASK-378, D-031)', () => {
       });
     }
   }
+});
+
+describe('hillside works stay in the near merge (TASK-714)', () => {
+  it('every stage deck and mast has at most NEAR_MERGE.maxVertsShadowed vertices at LOD0', () => {
+    for (const id of ['stageDeck', 'signalMast'])
+      for (let v = 0; v < PROP_GEO[id].variants; v++) {
+        const g = buildProp(id, 1, v, 0);
+        const n = (g.index ?? g.getAttribute('position')).count;
+        expect(n, `${id} v${v}`).toBeLessThanOrEqual(NEAR_MERGE.maxVertsShadowed);
+      }
+  });
 });
