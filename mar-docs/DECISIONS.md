@@ -2,6 +2,12 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-239: What goes on the empty slopes (TASK-714) — 2026-12-27
+
+**Decision (user).** From `mar-plans/study/phase7/714-secenekler.html`: HQ's east hill gets **B, seven signal masts** on a ring walk, one per island with its own pennant; the south face of
+the DevOps mountain gets **A, the delivery line**, a chute from the summit to the container quay with four lit stages; the grass gets **version 1, close tones**. The cypress pairs of the
+Star Stair (D-201 b) stand where the page shows them. Not chosen: olive terraces, belfry and fold, ember veins, backup vaults, one-tone meadow.
+
 ## D-238: The QA island gets three greens, clay paths and a kerbed rim walk (TASK-716) — 2026-12-27
 
 **Context.** The QA lawn and its light teal dry patches washed out to one pale yellow-green, the paths were off-white, and the dark rim walk broke into smeared blobs: it is about one
