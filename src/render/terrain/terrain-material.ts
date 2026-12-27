@@ -3,6 +3,7 @@ import type { Quality } from '../../core/params.ts';
 import type { WorldData } from '../../world/types.ts';
 import { heightAt, Zone, ZONE_COUNT } from '../../world/types.ts';
 import { CRATER_GLOW, TERRAIN_FX, TERRAIN_MASK } from '../../content/terrain.ts';
+import { NIGHT_FAR } from '../../content/lighting.ts';
 import {
   DETAIL_LAYER_IDS,
   DETAIL_LAYERS,
@@ -1031,6 +1032,7 @@ function groundLightUniforms(): Record<string, THREE.IUniform> {
   return {
     uSunDir: SHARED.uSunDir,
     uShadowTint: SHARED.uShadowTint,
+    uNightFar: SHARED.uNightFar,
     uGroundRimColor: { value: new THREE.Color(GL.rimColor) },
   };
 }
@@ -1038,7 +1040,8 @@ function groundLightUniforms(): Record<string, THREE.IUniform> {
 // uSunColor is declared by the ground-art pars (same shared uniform)
 const GROUND_LIGHT_PARS_GLSL = /* glsl */ `uniform vec3 uSunDir;
 uniform vec3 uShadowTint;
-uniform vec3 uGroundRimColor;`;
+uniform vec3 uGroundRimColor;
+uniform float uNightFar;`;
 
 /**
  * Sun rim (GROUND_LIGHT.rim): grazing view × facing the key light → warm cream × sun colour on the
@@ -1050,7 +1053,7 @@ const GROUND_RIM_GLSL = /* glsl */ `  {
     float marRs = smoothstep(${g(GL.rimFacing[0])}, ${g(GL.rimFacing[1])}, dot(marRn, normalize(uSunDir)));
     float marRd = mix(1.0, ${g(GL.rimFar)}, smoothstep(${g(GL.rimFarDist[0])}, ${g(GL.rimFarDist[1])}, length(vViewPosition)));
     totalEmissiveRadiance += uGroundRimColor * uSunColor * (${g(GL.rim)} * marRd * marRf * marRs
-      * step(0.0, vMarWorld.y) * (1.0 - uNight) * (1.0 - uDebugMask));
+      * step(0.0, vMarWorld.y) * (1.0 - uNight + ${g(NIGHT_FAR.rim)} * uNightFar) * (1.0 - uDebugMask));
   }`;
 
 /**

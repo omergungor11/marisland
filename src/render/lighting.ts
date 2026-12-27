@@ -3,8 +3,9 @@ import type { Scope } from '../core/scope.ts';
 import type { EnvState } from '../env/env-state.ts';
 import type { Quality } from '../core/params.ts';
 import { QUALITY_PRESETS } from '../core/quality.ts';
-import { LIGHT_RIG, SHADOW, SOFT_SHADOW } from '../content/lighting.ts';
+import { LIGHT_RIG, NIGHT_FAR, SHADOW, SOFT_SHADOW } from '../content/lighting.ts';
 import { setSurfaceQuality } from './shaders/chunks/surface.glsl.ts';
+import { SHARED } from './uniforms.ts';
 import { fitShadow, type ShadowFit } from './shadows.ts';
 
 /**
@@ -77,11 +78,13 @@ export function createLightRig(quality: Quality, scope: Scope): LightRig {
     fit,
     update(env, camera, focus) {
       const night = env.night;
+      const far = SHARED.uNightFar.value;
       sun.color.setRGB(env.sunColor.r, env.sunColor.g, env.sunColor.b);
       const golden = env.golden * (1 - night);
       sun.intensity =
         env.sunIntensity *
         THREE.MathUtils.lerp(LIGHT_RIG.sunScale, LIGHT_RIG.moonScale, night) *
+        THREE.MathUtils.lerp(1, NIGHT_FAR.moon, far) *
         THREE.MathUtils.lerp(1, LIGHT_RIG.goldenSun, golden) *
         // dim through the sun ↔ moon handover so the direction swing reads as a soft fade
         (1 - LIGHT_RIG.handoverDip * 4 * env.keyBlend * (1 - env.keyBlend));
@@ -89,6 +92,7 @@ export function createLightRig(quality: Quality, scope: Scope): LightRig {
       hemi.groundColor.setRGB(env.hemiGround.r, env.hemiGround.g, env.hemiGround.b);
       hemi.intensity =
         THREE.MathUtils.lerp(LIGHT_RIG.hemiDay, LIGHT_RIG.hemiNight, night) *
+        THREE.MathUtils.lerp(1, NIGHT_FAR.hemi, far) *
         THREE.MathUtils.lerp(1, LIGHT_RIG.goldenHemi, golden);
       _dir.set(env.sunDir.x, env.sunDir.y, env.sunDir.z).normalize();
       if (preset.shadows) {

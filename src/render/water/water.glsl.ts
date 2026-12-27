@@ -5,6 +5,7 @@ import { MIST_GLSL } from '../shaders/chunks/mist.glsl.ts';
 import { MORNING_MIST, RIPPLES } from '../../content/weather.ts';
 import { GRID_SAMPLE_GLSL } from '../world-textures.ts';
 import { WATER_SHADER as W } from '../../content/water.ts';
+import { NIGHT_FAR } from '../../content/lighting.ts';
 import { bandDefines, glslFloat as f } from './water-bands.ts';
 
 /**
@@ -54,6 +55,7 @@ export function waterDefines(): string {
     `#define MAR_BAND_JITTER ${f(W.bandJitter)}`,
     `#define MAR_SUN_TINT ${f(W.light.sunTint)}`,
     `#define MAR_NIGHT_TINT ${f(W.light.nightTint)}`,
+    `#define MAR_NIGHTFAR vec3(${f(NIGHT_FAR.water.ring - 1)}, ${f(NIGHT_FAR.water.mid - 1)}, ${f(NIGHT_FAR.water.deep - 1)})`,
     `#define MAR_VIEW_HAZE_POW ${f(W.viewHazePow)}`,
     `#define MAR_LOWSUN_Y0 ${f(W.lowSun.y[0])}`,
     `#define MAR_LOWSUN_Y1 ${f(W.lowSun.y[1])}`,
@@ -207,6 +209,7 @@ uniform vec3 uFogColor;
 uniform float uFogDensity;
 uniform vec3 uCameraPos;
 uniform float uNight;
+uniform float uNightFar;
 uniform float uGolden;
 uniform float uDebugMask;
 uniform vec3 uMoonDir;
@@ -435,6 +438,8 @@ void main() {
   // is violet at dusk and would turn the sea magenta)
   float hemiL = dot(uHemiSky, vec3(0.2126, 0.7152, 0.0722));
   vec3 nightLight = mix(vec3(hemiL), uHemiSky, MAR_NIGHT_TINT) * 0.9 + 0.04;
+  // far night look (TASK-715): lit shallow ring round the coasts, darker open sea
+  nightLight *= 1.0 + uNightFar * mix(mix(MAR_NIGHTFAR.x, MAR_NIGHTFAR.y, s2), MAR_NIGHTFAR.z, s3);
   vec3 light = mix(dayLight, nightLight, uNight);
   col *= light;
 

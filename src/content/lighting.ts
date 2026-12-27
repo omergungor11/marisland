@@ -519,6 +519,33 @@ export const POST = {
 } as const;
 
 /**
+ * Far night look (TASK-715). Seen from the map or the postcard, moonlit land, sea and sky fell
+ * into one navy tone: the lamps are specks there, and the night grade (blue at kept luminance)
+ * took every island's own hue. From far the moon does what the lamps do close up, so these values
+ * blend in with the camera → orbit target distance (`dist` u, smoothstep) and with the night grade
+ * ramp (POST.nightFrom): close views, day and the dusk / dawn keys keep their look exactly.
+ */
+export const NIGHT_FAR = {
+  dist: [80, 300] as const,
+  /** Grade: hue shift toward POST.nightTint (near: nightMix) and blue lift (near: nightLift). */
+  gradeMix: 0.2,
+  gradeLift: 0.004,
+  /** Whole-frame saturation added in the grade. */
+  saturation: 0.2,
+  /** Light rig: × moon key, × hemisphere fill (land and props only; the water has its own gains). */
+  moon: 1.6,
+  hemi: 1.35,
+  /** Moon rim on coast and cliff edges: share of the day's sun rim (GROUND_LIGHT.rim). */
+  rim: 0.2,
+  /** × lantern-pool light on ground, props and water: the warm quarters carry to the map view. */
+  pools: 1.4,
+  /** Moonlit haze: horizon and distance fog lean to this colour (less under an overcast veil). */
+  haze: { color: '#3F5590', mix: 0.3 },
+  /** × water light per band: shallow ring (and its foam), mid, deep sea. */
+  water: { ring: 1.3, mid: 0.95, deep: 0.85 },
+} as const;
+
+/**
  * Zoom blur (TASK-586): the tilt-shift band / blur and the DOF bokeh follow the orbit distance
  * (camera → orbit target, u), linear between the knots, so no tier flip jumps and the hysteresis
  * cannot make a blur stick. The blur only weakens as you zoom in (detail sharpens smoothly);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createEnvState, hexToLinear, luminance, sampleEnv } from './env-state.ts';
-import { MOON } from '../content/lighting.ts';
+import { createEnvState, hexToLinear, luminance, nightFar, sampleEnv } from './env-state.ts';
+import { MOON, NIGHT_FAR } from '../content/lighting.ts';
 
 describe('env state', () => {
   it('samples the bible keys exactly at key hours', () => {
@@ -33,6 +33,32 @@ describe('env state', () => {
   it('hex → linear and luminance', () => {
     expect(luminance(hexToLinear('#FFFFFF'))).toBeCloseTo(1);
     expect(luminance(hexToLinear('#000000'))).toBe(0);
+  });
+});
+
+describe('far night look (TASK-715)', () => {
+  const [near, far] = NIGHT_FAR.dist;
+  it('is exactly 0 by day, at the dusk and dawn keys and in close views', () => {
+    for (const h of [5.5, 7, 12, 17.5, 19.25])
+      expect(nightFar(sampleEnv(h, createEnvState()).night, 1000)).toBe(0);
+    expect(nightFar(1, near)).toBe(0);
+    expect(nightFar(1, far)).toBe(1);
+  });
+  it('fades in and out without a jump, over the hours and over the zoom', () => {
+    let prev = nightFar(sampleEnv(0, createEnvState()).night, far);
+    // 0.005 h = 1/8 s real time; dawn is the fast one (≈ 6 s, the night grade's own ramp)
+    for (let h = 0.005; h < 24; h += 0.005) {
+      const k = nightFar(sampleEnv(h, createEnvState()).night, far);
+      expect(Math.abs(k - prev)).toBeLessThan(0.05);
+      prev = k;
+    }
+    prev = 0;
+    for (let d = near; d <= far; d += 2) {
+      const k = nightFar(1, d);
+      expect(k).toBeGreaterThanOrEqual(prev);
+      expect(k - prev).toBeLessThan(0.02);
+      prev = k;
+    }
   });
 });
 

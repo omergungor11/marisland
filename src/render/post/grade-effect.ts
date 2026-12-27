@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Effect } from 'postprocessing';
 import { LIGHTING } from '../../content/palette.ts';
-import { POST } from '../../content/lighting.ts';
+import { NIGHT_FAR, POST } from '../../content/lighting.ts';
 
 /**
  * One merged grade effect (ART_BIBLE §3 "Grade", "Vignette"), applied in linear
@@ -111,15 +111,15 @@ export class MarGradeEffect extends Effect {
     (this.uniforms.get('uGoldenLift') as THREE.Uniform<number>).value = g * POST.goldenLift;
   }
 
-  /** EnvState.night 0..1 → night grade strength. */
-  setNight(n: number): void {
+  /** EnvState.night 0..1 → night grade strength; `far` = SHARED.uNightFar (content NIGHT_FAR). */
+  setNight(n: number, far = 0): void {
     const t = Math.min(1, Math.max(0, (n - POST.nightFrom) / (1 - POST.nightFrom)));
     this.nightK = t * t * (3 - 2 * t);
     this.updateWarm();
     (this.uniforms.get('uNight') as THREE.Uniform<number>).value =
-      t * t * (3 - 2 * t) * POST.nightMix;
+      this.nightK * (POST.nightMix + (NIGHT_FAR.gradeMix - POST.nightMix) * far);
     (this.uniforms.get('uNightLift') as THREE.Uniform<number>).value =
-      t * t * (3 - 2 * t) * POST.nightLift;
+      this.nightK * (POST.nightLift + (NIGHT_FAR.gradeLift - POST.nightLift) * far);
   }
 
   /** Weather saturation delta (SHARED.uWeatherGrade, e.g. −0.2 in rain). */

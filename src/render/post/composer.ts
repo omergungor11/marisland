@@ -14,7 +14,7 @@ import {
 import type { Scope } from '../../core/scope.ts';
 import type { EnvState } from '../../env/env-state.ts';
 import { LIGHTING } from '../../content/palette.ts';
-import { NIGHT, POST } from '../../content/lighting.ts';
+import { NIGHT, NIGHT_FAR, POST } from '../../content/lighting.ts';
 import { SHARED } from '../uniforms.ts';
 import { MarAOEffect } from './ao-effect.ts';
 import { MarGradeEffect } from './grade-effect.ts';
@@ -199,9 +199,10 @@ export function createPostChain(
       // self-driving from the shared uniforms (written by world-view each frame)
       chain.setTier(SHARED.uTier.value);
       grade.setGolden(SHARED.uGolden.value);
-      grade.setNight(SHARED.uNight.value);
+      const far = SHARED.uNightFar.value;
+      grade.setNight(SHARED.uNight.value, far);
       grade.setMask(SHARED.uDebugMask.value > 0.5);
-      grade.setWeatherSaturation(SHARED.uWeatherGrade.value);
+      grade.setWeatherSaturation(SHARED.uWeatherGrade.value + NIGHT_FAR.saturation * far);
       const nb = SHARED.uSkyNight.value.z;
       if (nb !== bloomNight) {
         bloomNight = nb;

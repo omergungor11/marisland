@@ -31,6 +31,8 @@ export const SHARED = {
   uShadowTint: { value: new THREE.Color(0.35, 0.4, 0.7) },
   uNight: { value: 0 },
   uGolden: { value: 0 },
+  /** Far night look 0..1 (`nightFar`): water bands, moon rim; light rig and grade read it in JS. */
+  uNightFar: { value: 0 },
   /** xy = wind direction unit vector, z = strength, w = gust wavelength. */
   uWind: { value: new THREE.Vector4(1, 0, GUST.strength, GUST.wavelength) },
   uGustSpeed: { value: GUST.speed },
