@@ -88,6 +88,15 @@ export const FLEET_STATUS = {
 /** Money as the panel writes it, everywhere ("$0.31"). */
 export const money = (usd: number): string => `$${usd.toFixed(2)}`;
 
+/** TASK-752: there is a bridge, but it does not know this page. Stands in the panel's place. */
+export const FLEET_KEY_CARD = {
+  title: 'Panel için bağlantı gerekli',
+  lines: [
+    'Bridge çalışıyor ama bu sayfada anahtarı yok ya da anahtar eski.',
+    'Bridge’i başlattığın terminalde yazan bağlantıyı aç. Bridge her başladığında yeni bir bağlantı yazar.',
+  ],
+} as const;
+
 /** Session view (M41, `ui/fleet-term.ts`): buttons, result bar; its states and copy are in `content/session-view.ts`. */
 export const FLEET_TERM = {
   newTitle: 'Bu adada yeni session',

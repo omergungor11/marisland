@@ -66,6 +66,7 @@ import { runEditSelftest, testBrush } from './render/rebuild-testing.ts';
 import { staticEditBinding } from './ui/edit-panel.ts';
 import { EDIT_PANEL } from './content/edit-ui.ts';
 import { createFleetClient, fleetModeOf } from './fleet/client.ts';
+import { createFleetKey } from './fleet/key.ts';
 import { FLEET_PORT, FLEET_WS_PATH, type RouteRun } from './fleet/protocol.ts';
 import { inboxItems, waitingJobs } from './fleet/inbox.ts';
 import { ChunkError, lazyModule } from './core/lazy.ts';
@@ -145,6 +146,9 @@ const editStorage = (): StorageLike | null => {
 };
 
 export async function boot(): Promise<void> {
+  // first of all: the bridge's secret leaves the address bar
+  const fleetKey = createFleetKey(window);
+  fleetKey.take();
   const root = document.getElementById('app');
   if (!root) throw new Error('#app missing');
   injectStyles();
@@ -237,8 +241,15 @@ export async function boot(): Promise<void> {
       frozen: params.freeze || params.simt > 0,
       chain: shot?.fleetChain ?? 'pending',
       url: fleetUrl,
+      key: () => fleetKey.get(),
     });
     appScope.defer(() => fleet.dispose());
+    // TASK-752: a newer link of the bridge, opened in this tab, changes the fragment only
+    const onKey = (): void => {
+      if (fleetKey.take()) fleet.reconnect();
+    };
+    window.addEventListener('hashchange', onKey);
+    appScope.defer(() => window.removeEventListener('hashchange', onKey));
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, 1, 0.5, 3000);
     camera.position.set(0, 200, 300);
@@ -1076,6 +1087,7 @@ export async function boot(): Promise<void> {
             hud: h,
             fleet,
             fleetUrl,
+            fleetKey: () => fleetKey.get(),
             seed: params.seed,
             capture: params.freeze,
             now: wallNow,

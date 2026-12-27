@@ -1,5 +1,5 @@
 import { DESK } from '../content/desk.ts';
-import { ADMIN, FLEET_CARD } from '../content/fleet.ts';
+import { ADMIN, FLEET_CARD, FLEET_KEY_CARD } from '../content/fleet.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import type { KbApi } from '../fleet/kb.ts';
 import { createDrafts } from '../fleet/composer.ts';
@@ -23,7 +23,8 @@ import { createTimelineDock } from './timeline-dock.ts';
  *             `update` only compares two numbers on every other frame
  *
  * Without a fleet snapshot (no bridge) there is no dock and the HUD stays as it was; the public
- * page (fleet off) never creates the desk.
+ * page (fleet off) never creates the desk. A bridge that refuses this page (TASK-752): the cards make
+ * room for one that says what to do, and are as they were once it lets the page in.
  */
 export interface Desk {
   readonly inspector: Inspector;
@@ -74,6 +75,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
   let last = -Infinity;
   let rendering = false;
   let ready = false;
+  let refused = false;
   let waiting = -1;
   let board = false;
 
@@ -202,9 +204,25 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
   dock.setFace(mark.face);
   // Tab order: the dock comes first, then the card it opens
   root.insertBefore(dock.el, inspector.el);
+  const keyCard = document.createElement('div');
+  keyCard.className = 'mar-key';
+  keyCard.tabIndex = -1;
+  keyCard.setAttribute('role', 'status');
+  keyCard.hidden = true;
+  root.appendChild(keyCard);
+  function showKeyCard(on: boolean): void {
+    keyCard.hidden = !on;
+    const K = FLEET_KEY_CARD;
+    keyCard.innerHTML = on
+      ? `<div class="mar-astate"><b>${K.title}</b>${K.lines.map((l) => `<p>${l}</p>`).join('')}</div>`
+      : '';
+    root.classList.toggle('mar-nokey', on);
+  }
 
   function relayout(): void {
-    layout = deskLayout(window.innerWidth, window.innerHeight, inspector.mode, store.ready);
+    const shut = store.refused;
+    const mode = shut ? 'closed' : inspector.mode;
+    layout = deskLayout(window.innerWidth, window.innerHeight, mode, store.ready && !shut);
     covered = coveredBoxes(layout);
     const b = layout.bar;
     root.classList.toggle('mar-desk', b !== null);
@@ -217,8 +235,8 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     o.onLayout(layout);
   }
   const state = (): void => {
-    const n = waitingJobs(inboxItems(store));
-    const wide = inspector.mode === 'wide';
+    const n = store.refused ? 0 : waitingJobs(inboxItems(store));
+    const wide = !store.refused && inspector.mode === 'wide';
     if (n === waiting && wide === board) return;
     waiting = n;
     board = wide;
@@ -232,8 +250,9 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     rendering = true;
     dirty = false;
     last = o.now();
-    if (store.ready !== ready) {
+    if (store.ready !== ready || store.refused !== refused) {
       ready = store.ready;
+      if (store.refused !== refused) showKeyCard((refused = store.refused));
       relayout();
     }
     dock.setSelected(inspector.sessionId);
@@ -285,6 +304,10 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
       return layout.dock ? DESK.layout.margin : FLEET_CARD.bottomClear;
     },
     setBoardOpen(open) {
+      if (store.refused) {
+        if (open) keyCard.focus({ preventScroll: true });
+        return;
+      }
       if (open) {
         const byKey = !!document.activeElement?.matches(':focus-visible');
         if (inspector.mode !== 'wide') inspector.open({ kind: 'board' }, byKey);
@@ -301,6 +324,8 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     dispose() {
       unsub();
       window.removeEventListener('resize', onResize);
+      keyCard.remove();
+      root.classList.remove('mar-nokey');
       term.dispose();
       dock.dispose();
       inspector.dispose();

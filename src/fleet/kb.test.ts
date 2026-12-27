@@ -139,6 +139,31 @@ describe('kb helpers (TASK-585)', () => {
     expect(r).toEqual({ frontmatter: { name: 'a', 'metadata.type': 'user' }, body: 'body' });
   });
 
+  it('createKbApi: every request has the key in its header and nowhere else (TASK-752)', async () => {
+    const seen: [string, RequestInit | undefined][] = [];
+    const f = (async (url: string, init?: RequestInit) => {
+      seen.push([url, init]);
+      return new Response('{}');
+    }) as unknown as typeof fetch;
+    let key = 'anahtar';
+    const api = createKbApi('http://h:1', f, () => key);
+    await api.tree();
+    await api.doc('a');
+    await api.search('a');
+    await api.addProject({ name: 'a', dir: '/b' });
+    await api.removeProject('a');
+    await api.saveBrand({ name: 'a' });
+    await api.saveBrand({ name: 'a' }, 'a');
+    expect(seen).toHaveLength(7);
+    for (const [url, init] of seen) {
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer anahtar');
+      expect(url + String(init?.body)).not.toContain(key);
+    }
+    key = '';
+    await api.tree();
+    expect(new Headers(seen.at(-1)![1]?.headers).has('authorization')).toBe(false);
+  });
+
   it('createKbApi: routes, 404 → null, 400 → error, unreachable → offline', async () => {
     const f = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       const u = String(url);

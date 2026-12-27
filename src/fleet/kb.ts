@@ -51,7 +51,23 @@ export function httpBaseOf(wsUrl: string): string {
   return `${u.protocol === 'wss:' ? 'https:' : 'http:'}//${u.host}`;
 }
 
-export function createKbApi(httpBase: string, f: typeof fetch = (...a) => fetch(...a)): KbApi {
+/** `key`: the bridge's, as this tab has it now (TASK-752). */
+export function createKbApi(
+  httpBase: string,
+  send: typeof fetch = (...a) => fetch(...a),
+  key: () => string = () => '',
+): KbApi {
+  const f = (url: string, init: { method?: string; json?: object } = {}): Promise<Response> => {
+    const k = key();
+    return send(url, {
+      ...(init.method ? { method: init.method } : {}),
+      headers: {
+        ...(k ? { authorization: `Bearer ${k}` } : {}),
+        ...(init.json ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(init.json ? { body: JSON.stringify(init.json) } : {}),
+    });
+  };
   const get = async <T>(path: string): Promise<T> => {
     const r = await f(`${httpBase}${path}`);
     if (!r.ok) throw new Error(`kb ${path}: ${r.status}`);
@@ -71,8 +87,7 @@ export function createKbApi(httpBase: string, f: typeof fetch = (...a) => fetch(
       try {
         const r = await f(`${httpBase}/api/projects`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(input),
+          json: input,
         });
         const body = (await r.json().catch(() => ({}))) as {
           project?: FleetProject;
@@ -88,8 +103,7 @@ export function createKbApi(httpBase: string, f: typeof fetch = (...a) => fetch(
       try {
         const r = await f(`${httpBase}/api/brands${id ? `/${encodeURIComponent(id)}` : ''}`, {
           method: id ? 'PATCH' : 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(input),
+          json: input,
         });
         const body = (await r.json().catch(() => ({}))) as {
           brands?: FleetBrand[];
@@ -119,10 +133,10 @@ export function createKbApi(httpBase: string, f: typeof fetch = (...a) => fetch(
 /** The KB the window reads: the bridge (live), the deterministic mock (mock), null (off). */
 export function createKb(
   mode: FleetMode,
-  o: { httpBase: string; seed: number; now: number },
+  o: { httpBase: string; seed: number; now: number; key?: () => string },
 ): KbApi | null {
   if (mode === 'mock') return createKbMock(o.seed, o.now);
-  if (mode === 'live') return createKbApi(o.httpBase);
+  if (mode === 'live') return createKbApi(o.httpBase, undefined, o.key);
   return null;
 }
 

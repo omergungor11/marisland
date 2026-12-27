@@ -24,6 +24,16 @@ export const DESK_CSS = `
 .mar-hud-on.mar-panel-photo .mar-tl,.mar-hud-on.mar-panel-edit .mar-tl,.mar-hud-on.mar-panel-photo .mar-insp,.mar-hud-on.mar-panel-edit .mar-insp{opacity:0;visibility:hidden;pointer-events:none;}
 .mar-tl[hidden],.mar-tl [hidden],.mar-insp>[hidden],.mar-insp-nav>[hidden]{display:none!important;}
 .mar-tl :focus-visible,.mar-insp button:focus-visible,.mar-insp select:focus-visible,.mar-insp-title:focus-visible{${ring}}
+/* TASK-752: the bridge does not know this page: a card says so where the panel would be */
+.mar-key{position:absolute;z-index:4;left:50%;top:16px;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:min(400px,calc(100% - 24px));padding:6px;background:${UI.surface};border-radius:18px;box-shadow:${soft};visibility:hidden;outline-offset:1.5px;}
+.mar-hud-on .mar-key{visibility:visible;pointer-events:auto;}
+.mar-key[hidden]{display:none;}
+.mar-key:focus{${ring}}
+.mar-key .mar-astate{max-width:none;}
+.mar-key .mar-astate p+p{margin-top:6px;}
+.mar-hud-on.mar-panel-photo .mar-key,.mar-hud-on.mar-panel-edit .mar-key{visibility:hidden;pointer-events:none;}
+.mar-hud.mar-nokey .mar-insp.mar-insp-on{opacity:0;visibility:hidden;pointer-events:none;}
+@media (max-width:760px){.mar-key{top:56px;}}
 
 /* HUD row over the dock: top left under the wordmark, wraps into the free width */
 .mar-desk .mar-dock{left:${L.bar.left}px;top:${L.bar.top}px;bottom:auto;transform:none;width:var(--mar-bar-w);max-width:none;gap:${L.bar.gap}px;justify-content:flex-start;}

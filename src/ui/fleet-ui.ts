@@ -30,6 +30,8 @@ export interface FleetUiDeps {
   hud: Hud;
   fleet: FleetStore;
   fleetUrl: string;
+  /** The bridge's key as this tab has it now (TASK-752). */
+  fleetKey(): string;
   seed: number;
   capture: boolean;
   /** Fleet clock (ms; fixed under capture). */
@@ -64,7 +66,12 @@ export function createFleetUi(d: FleetUiDeps): FleetUi {
   // created before the courier card: its capture-phase Esc runs first
   const dk = createDesk(h.el, {
     store: fleet,
-    kb: createKb(fleet.mode, { httpBase: httpBaseOf(d.fleetUrl), seed: d.seed, now: wallNow() }),
+    kb: createKb(fleet.mode, {
+      httpBase: httpBaseOf(d.fleetUrl),
+      seed: d.seed,
+      now: wallNow(),
+      key: d.fleetKey,
+    }),
     accents: THEME_ACCENTS,
     iconFor: (t) => themeIcon(THEMES[t].icon, 15),
     islandName: isleOf,
@@ -174,7 +181,7 @@ export function createFleetUi(d: FleetUiDeps): FleetUi {
         dk.setFocusIsland(cam.tier >= 1 ? focusTheme : null);
       }
       dk.update(wallNow(), on);
-      cc.update(d.couriers()?.nowMs ?? wallNow(), on && fleet.ready);
+      cc.update(d.couriers()?.nowMs ?? wallNow(), on && fleet.ready && !fleet.refused);
     },
   };
 }

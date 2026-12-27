@@ -8,7 +8,9 @@ import { applyKnowledge, type KnowledgeView } from './brand-view.ts';
 import { createFleetMock, type FleetChain, type FleetMock } from './mock.ts';
 import {
   FLEET_PORT,
+  FLEET_REFUSED,
   FLEET_WS_PATH,
+  FLEET_WS_PROTOCOL,
   type BridgeInfo,
   type ChatEvent,
   type ChatState,
@@ -39,8 +41,13 @@ export type FleetMode = 'live' | 'mock' | 'off';
 
 export interface FleetStore {
   readonly mode: FleetMode;
-  /** The socket is open (mock: always true). */
+  /** The bridge talks to this page (mock: always true). */
   readonly connected: boolean;
+  /**
+   * TASK-752: there is a bridge, and it does not take this page: no key, or that of an earlier start. Only
+   * another link helps, so nothing is tried again until `reconnect`.
+   */
+  readonly refused: boolean;
   /** A snapshot has arrived at least once (mock: at once): the panel may show. */
   readonly ready: boolean;
   readonly sessions: ReadonlyMap<string, FleetSession>;
@@ -76,6 +83,8 @@ export interface FleetStore {
   subscribe(cb: () => void): () => void;
   /** Send a command to the bridge (mock: answered offline); false when it cannot (off, socket closed). */
   send(cmd: FleetCommand): boolean;
+  /** Live: this tab has a new key; opens the socket again with it. */
+  reconnect(): void;
   dispose(): void;
 }
 
@@ -271,6 +280,8 @@ export interface FleetClientOptions {
   chain?: FleetChain;
   /** Live: socket URL (default `ws://localhost:5174/ws`). */
   url?: string;
+  /** Live: the bridge's key as this tab has it now (`fleet/key.ts`), '' without one. */
+  key?: () => string;
 }
 
 export function createFleetClient(o: FleetClientOptions): FleetStore {
@@ -284,6 +295,8 @@ export function createFleetClient(o: FleetClientOptions): FleetStore {
     notify();
   };
   let connected = o.mode === 'mock';
+  let refused = false;
+  let reconnect = (): void => {};
   let ws: WebSocket | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
@@ -318,20 +331,20 @@ export function createFleetClient(o: FleetClientOptions): FleetStore {
       retry = null;
       let sock: WebSocket;
       try {
-        sock = new WebSocket(url);
+        const key = o.key?.();
+        sock = new WebSocket(url, key ? [FLEET_WS_PROTOCOL, key] : [FLEET_WS_PROTOCOL]);
       } catch {
         fail();
         return;
       }
       ws = sock;
-      sock.onopen = () => {
-        everOpen = true;
-        failures = 0;
-        wait = R.firstMs;
-        connected = true;
-        notify();
-      };
       sock.onmessage = (e) => {
+        // not at `onopen`: a socket that is refused opens, too
+        if (!connected) {
+          everOpen = connected = true;
+          failures = 0;
+          wait = R.firstMs;
+        }
         let ev: FleetEvent;
         try {
           ev = JSON.parse(String(e.data)) as FleetEvent;
@@ -340,7 +353,26 @@ export function createFleetClient(o: FleetClientOptions): FleetStore {
         }
         apply(ev);
       };
-      sock.onclose = fail;
+      sock.onclose = (e) => {
+        if (e.code !== FLEET_REFUSED) return fail();
+        ws = null;
+        connected = false;
+        refused = true;
+        notify();
+      };
+    };
+    reconnect = () => {
+      if (disposed) return;
+      if (retry) clearTimeout(retry);
+      if (ws) {
+        ws.onclose = ws.onmessage = null;
+        ws.close();
+      }
+      connected = refused = false;
+      failures = 0;
+      wait = R.firstMs;
+      connect();
+      notify();
     };
     connect();
   }
@@ -350,6 +382,10 @@ export function createFleetClient(o: FleetClientOptions): FleetStore {
     get connected() {
       return connected;
     },
+    get refused() {
+      return refused;
+    },
+    reconnect: () => reconnect(),
     get ready() {
       return st.ready;
     },
