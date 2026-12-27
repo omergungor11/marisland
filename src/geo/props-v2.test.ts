@@ -18,6 +18,7 @@ import {
   themeVariants,
 } from '../content/biomes.ts';
 import { PROP_DEFS, PROP_DEF_INDEX } from '../content/props.ts';
+import { HILLWORKS_PROP_DEFS } from '../content/props-themes/hillworks.ts';
 import { PROP_GEO, buildProp } from './index.ts';
 
 const tris = (g: THREE.BufferGeometry): number => g.getAttribute('position').count / 3;
@@ -70,9 +71,10 @@ describe('vegetation, rock and boat v2 (TASK-599 / TASK-601)', () => {
       expect(PROP_DEFS[PROP_DEF_INDEX[id]].variants, id).toBe(n);
       expect(PROP_GEO[id].variants, id).toBe(n);
     }
-    const last = PROP_DEFS.length - 1;
-    // the v2 defs are the tail of the list: no defId shifts
-    for (const id of V2_IDS) expect(PROP_DEF_INDEX[id], id).toBeGreaterThan(last - V2_IDS.length);
+    // the tail of the list, in this order: v2 defs, hillside works (TASK-714); no defId shifts
+    const tail = PROP_DEFS.slice(-(V2_IDS.length + HILLWORKS_PROP_DEFS.length)).map((d) => d.id);
+    expect(tail.slice(0, V2_IDS.length).sort()).toEqual([...V2_IDS].sort());
+    expect(tail.slice(V2_IDS.length)).toEqual(HILLWORKS_PROP_DEFS.map((d) => d.id));
   });
 
   it('prop defs and geometry agree on variant counts, rolls stay inside the neutral block', () => {

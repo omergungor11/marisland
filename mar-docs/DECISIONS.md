@@ -12,6 +12,7 @@ rule from terrain, paths and buildings, and leaves a feature out whole where it 
 Quay houses, ferry office and pennant lines carry `grounded` (D-210). HQ and DevOps grass has close tones: colour only, not in the hashes.
 
 **Test rules changed.** The Star Stair has 4 lanterns and 6 cypresses, or a lantern on every station (was 6–8 lanterns, D-201 b). Two Research tests know exactly these cypresses.
+The three new prop defs are the end of the list, after the v2 defs; no older defId moved.
 
 **Cost.** W15c, the tight frame, 932,198 of 950,000 triangles (was 925,728); W16 329 of 350 calls. Generation +44 ms on seeds 1001 and 1, −2 ms on seed 42 (median of 9, loaded machine).
 
