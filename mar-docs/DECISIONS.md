@@ -2,6 +2,19 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-237: From far the moon does what the lamps do close up (TASK-715) — 2026-12-27
+
+**Context.** In W15 land, sea and sky were one hue (OKLab h 258–267) and land stood 2.6 % luminance above the deep sea. The cause was the medium / high night grade, which mixes half of
+every colour toward one blue. Close views were fine: the lamps carry them.
+
+**Decision.** `NIGHT_FAR` in `content/lighting.ts`, variant A of two (`mar-plans/study/phase7/715-variants.jpg`): between 80 and 300 u from the target the grade lets go of the hue, land
+gets more moon, the shallow ring glows over a darker sea and a haze parts sea and sky. Exactly 0 by day, at the dusk and dawn keys and up to 80 u, so those frames are byte-identical.
+Land over deep sea is now 7.1 %, the mean difference between islands dE 7.8 (was 5.3). Variant B, a silver sea, made the grass look like snow.
+
+**Cost.** One float uniform in two programs, a few ALU per water and terrain fragment. No pass, program, texture or draw call. GPU time not measured.
+
+**Open.** DevOps' basalt reads by its ring and lava, not by value. Clouds are now darker than the sky behind them.
+
 ## D-236: Panel QA: one word, one number, one way out (TASK-724) — 2026-12-27
 
 **Context.** A first pass by keyboard and touch scored consistency and keyboard 5/10: Esc closed the whole panel over an open question, focus fell to the page, durations and money came in
