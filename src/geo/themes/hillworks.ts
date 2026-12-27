@@ -85,11 +85,13 @@ function signalMast({ rng, lod, variant }: BuildOpts): THREE.BufferGeometry {
   const gy = y - S.flag.h * (cut === 'kite' ? 0.36 : cut === 'star' ? 0.34 : 0.38);
   const size = cut === 'streamer' ? 0.75 : cut === 'star' ? 0.7 : 0.95;
   for (const s of [1, -1])
-    addGlyph(acc, GLYPH_OF_THEME[theme], V(0, gy, at.z + s * 0.045), {
+    addGlyph(acc, GLYPH_OF_THEME[theme], V(0, gy, at.z + s * 0.08), {
       q: qEuler(0, s > 0 ? 0 : Math.PI, 0),
       size,
       color: C.mast,
-      depth: 0.03,
+      depth: 0.05,
+      // sways with the cloth (`hangingFlag`'s weight), a little proud of it: the cloth bends
+      windAbs: (p) => 0.12 + 0.88 * Math.min(1, Math.max(0, (at.y - p.y) / fh)),
     });
   // name plate toward the island, lamp in its cage on the mast head
   put(acc, bevBox(0.8, 0.42, 0.12, 0.04), [0, 0.98, 0.72], accent, {

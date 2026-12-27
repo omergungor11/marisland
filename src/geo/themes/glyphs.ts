@@ -225,6 +225,8 @@ export interface GlyphOpts {
   /** Extrusion depth in u (0.12 keeps the kit's minimum thickness). */
   depth?: number;
   emissive?: number;
+  /** Sway weight: the flag's own, so the icon moves with the cloth it lies on. */
+  windAbs?: (p: THREE.Vector3) => number;
 }
 
 /** Add glyph `id` centred on `at`, its front face pointing +z (turned by `q`). */
@@ -238,6 +240,7 @@ export function addGlyph(acc: Acc, id: GlyphId, at: THREE.Vector3, o: GlyphOpts)
       aoAmt: 0,
       emissive: o.emissive,
       ao: o.emissive ? () => 1 : undefined,
+      windAbs: o.windAbs,
     });
   }
 }
