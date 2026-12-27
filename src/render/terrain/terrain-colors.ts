@@ -752,12 +752,13 @@ function topVariation(
     const id = world.islandMap[ix + iz * n];
     const theme = id > 0 ? world.islands[id - 1]?.theme : undefined;
     const L = M.themeLean[theme ?? 'default'];
-    if (dry > 0) col.lerp(linOf(L.lean), L.mix * dry).multiplyScalar(1 + B.dryLight * dry);
+    const K = L.blotch ?? 1;
+    if (dry > 0) col.lerp(linOf(L.lean), L.mix * dry).multiplyScalar(1 + B.dryLight * K * dry);
     if (moist > 0) {
-      const k = 1 - B.moistDark * moist;
-      col.r *= k * (1 - B.moistCool * moist);
+      const k = 1 - B.moistDark * K * moist;
+      col.r *= k * (1 - B.moistCool * K * moist);
       col.g *= k;
-      col.b *= k * (1 + B.moistCool * moist);
+      col.b *= k * (1 + B.moistCool * K * moist);
       if (L.moist) col.lerp(linOf(L.moist.tone), L.moist.mix * moist);
     }
     if (dPave <= M.worn.reach) {

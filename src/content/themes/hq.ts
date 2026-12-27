@@ -95,13 +95,20 @@ export const HQ_THEME: ThemeDef = {
   workers: { weight: 1.4, cap: 12, deskShare: 0.5 },
   accessory: 0,
   ground: {
-    [Zone.grass]: { material: 'lawn', base: LAWN, layer: { mow: { amplitude: 0.03, period: 3 } } },
+    // close tones (D-239): meadow and forest floor stand near the lawn, no camouflage patches
+    [Zone.grass]: {
+      material: 'lawn',
+      base: LAWN,
+      ramp: 0.8,
+      layer: { mow: { amplitude: 0.03, period: 3 } },
+    },
     [Zone.meadow]: {
       material: 'meadow',
-      base: '#B8DC6A',
+      base: '#9FD265',
+      ramp: 0.8,
       layer: { speckle: ['#FF8A70', '#FFFFFF'] },
     },
-    [Zone.forest]: { material: 'forest', base: '#5E9E4A' },
+    [Zone.forest]: { material: 'forest', base: '#7BB958', ramp: 0.8 },
     [Zone.sandDry]: { material: 'sand', base: '#F3DDB0' },
     [Zone.sandWet]: { material: 'sand', base: '#DDB884' },
     [Zone.rock]: { material: 'rock', base: '#A3A7B2' },
