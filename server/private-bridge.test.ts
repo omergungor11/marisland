@@ -22,6 +22,7 @@ import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import type { FleetBrand, FleetEvent, FleetSession } from '../src/fleet/protocol.ts';
+import { auth, keyIn, protocols } from './fixtures/bridge-key.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const SYSTEM = ['/usr/bin', '/bin'];
@@ -31,6 +32,7 @@ type Snapshot = Extract<FleetEvent, { type: 'snapshot' }>;
 let dir = '';
 let repo = '';
 let port = 0;
+let log = '';
 let bridge: ChildProcess | undefined;
 let ws: WebSocket;
 let events: FleetEvent[] = [];
@@ -43,7 +45,7 @@ async function until(what: () => boolean, ms = 20_000): Promise<void> {
   }
 }
 async function boot(env: Record<string, string> = {}): Promise<string> {
-  let log = '';
+  log = '';
   bridge = spawn(process.execPath, ['--import', 'tsx', 'server/bridge.ts'], {
     cwd: repo,
     env: {
@@ -61,7 +63,9 @@ async function boot(env: Record<string, string> = {}): Promise<string> {
   bridge.stderr!.on('data', (d: Buffer) => (log += d.toString()));
   await until(() => log.includes('fleet bridge:'));
   events = [];
-  ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { origin: PAGE });
+  ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, protocols(keyIn(log)), {
+    origin: PAGE,
+  });
   ws.on('message', (d) => events.push(JSON.parse(d.toString()) as FleetEvent));
   await until(() => events.length > 0);
   return log;
@@ -83,11 +87,16 @@ const http = (
   origin = PAGE,
 ): Promise<{ status: number; body: { brands: FleetBrand[]; brand: FleetBrand; error: string } }> =>
   new Promise((ok, no) => {
-    const r = request({ host: '127.0.0.1', port, method, path, headers: { origin } }, (res) => {
-      let text = '';
-      res.on('data', (d: Buffer) => (text += d.toString()));
-      res.on('end', () => ok({ status: res.statusCode!, body: JSON.parse(text || '{}') as never }));
-    });
+    const r = request(
+      { host: '127.0.0.1', port, method, path, headers: { origin, ...auth(keyIn(log)) } },
+      (res) => {
+        let text = '';
+        res.on('data', (d: Buffer) => (text += d.toString()));
+        res.on('end', () =>
+          ok({ status: res.statusCode!, body: JSON.parse(text || '{}') as never }),
+        );
+      },
+    );
     r.on('error', no);
     if (body === undefined) return void r.end();
     // cut inside the first letter of two bytes, as a long body is on its way

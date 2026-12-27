@@ -24,6 +24,7 @@ import { WebSocket } from 'ws';
 import { BRAND } from '../src/content/brand.ts';
 import { CHAT } from '../src/content/chat.ts';
 import type { ChatTurn, FleetEvent } from '../src/fleet/protocol.ts';
+import { keyIn, protocols } from './fixtures/bridge-key.ts';
 import { fakeClaude } from './fixtures/fake-claude.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -53,7 +54,11 @@ async function until(what: () => boolean, ms = 20_000): Promise<void> {
   }
 }
 async function connect(origin?: string): Promise<Peer> {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, origin ? { origin } : {});
+  const ws = new WebSocket(
+    `ws://127.0.0.1:${port}/ws`,
+    protocols(keyIn(log)),
+    origin ? { origin } : {},
+  );
   const events: FleetEvent[] = [];
   ws.on('message', (d) => events.push(JSON.parse(d.toString()) as FleetEvent));
   await until(() => events.length > 0);

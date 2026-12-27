@@ -23,6 +23,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { BRAND } from '../src/content/brand.ts';
 import type { BrandKnowledge, BrandPreview, FleetEvent } from '../src/fleet/protocol.ts';
+import { keyIn, protocols } from './fixtures/bridge-key.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const SYSTEM = ['/usr/bin', '/bin'];
@@ -55,7 +56,11 @@ async function until(what: () => boolean, ms = 20_000): Promise<void> {
 }
 const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 async function connect(origin?: string): Promise<Peer> {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, origin ? { origin } : {});
+  const ws = new WebSocket(
+    `ws://127.0.0.1:${port}/ws`,
+    protocols(keyIn(log)),
+    origin ? { origin } : {},
+  );
   const events: FleetEvent[] = [];
   ws.on('message', (d) => events.push(JSON.parse(d.toString()) as FleetEvent));
   await until(() => events.length > 0);

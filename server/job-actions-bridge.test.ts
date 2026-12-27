@@ -21,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { applyFleetEvent, emptyFleetState, type FleetState } from '../src/fleet/client.ts';
 import { PROMPT_KEEP, type FleetGate, type FleetSession } from '../src/fleet/protocol.ts';
+import { keyIn, protocols } from './fixtures/bridge-key.ts';
 import { fakeClaude, type FakeNext } from './fixtures/fake-claude.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -63,7 +64,9 @@ async function boot(): Promise<void> {
   bridge.stderr!.on('data', (d: Buffer) => (log += d.toString()));
   await until(() => log.includes('fleet bridge:'));
   state = emptyFleetState();
-  ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { origin: PAGE });
+  ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, protocols(keyIn(log)), {
+    origin: PAGE,
+  });
   ws.on('message', (d) => applyFleetEvent(state, JSON.parse(d.toString())));
   await until(() => state.ready);
 }

@@ -20,6 +20,7 @@ import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import type { FleetEvent, FleetSession, ScheduleState } from '../src/fleet/protocol.ts';
+import { keyIn, protocols } from './fixtures/bridge-key.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const SYSTEM = ['/usr/bin', '/bin'];
@@ -30,6 +31,7 @@ const local = (day: number, h: number, m: number, s = 0): number =>
 
 let dir = '';
 let port = 0;
+let log = '';
 let bridge: ChildProcess | undefined;
 let ws: WebSocket | undefined;
 let events: FleetEvent[] = [];
@@ -51,13 +53,17 @@ async function until(what: () => boolean, ms = 20_000): Promise<void> {
 }
 const open = (origin?: string): Promise<WebSocket> =>
   new Promise((ok, no) => {
-    const c = new WebSocket(`ws://127.0.0.1:${port}/ws`, origin ? { origin } : {});
+    const c = new WebSocket(
+      `ws://127.0.0.1:${port}/ws`,
+      protocols(keyIn(log)),
+      origin ? { origin } : {},
+    );
     c.on('open', () => ok(c));
     c.on('error', no);
   });
 
 async function boot(env: Record<string, string>): Promise<void> {
-  let log = '';
+  log = '';
   bridge = spawn(
     process.execPath,
     ['--import', 'tsx', '--import', pathToFileURL(join(dir, 'clock.mjs')).href, 'server/bridge.ts'],
@@ -80,7 +86,7 @@ async function boot(env: Record<string, string>): Promise<void> {
   bridge.stderr!.on('data', (d: Buffer) => (log += d.toString()));
   await until(() => log.includes('fleet bridge:'));
   events = [];
-  ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, protocols(keyIn(log)));
   ws.on('message', (d) => events.push(JSON.parse(d.toString()) as FleetEvent));
   await until(() => events.length > 0);
 }

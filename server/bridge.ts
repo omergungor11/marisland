@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import {
   appendFileSync,
   existsSync,
+  fstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -21,7 +22,9 @@ import { basename, join, resolve } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
   FLEET_PROTOCOL_VERSION,
+  FLEET_REFUSED,
   FLEET_WS_PATH,
+  FLEET_WS_PROTOCOL,
   draftTitle,
   isLive,
   PROMPT_KEEP,
@@ -82,6 +85,7 @@ import {
   onlyCurrent,
 } from './resume.ts';
 import { allowedRequest } from './origin.ts';
+import { createKey, requestKey, socketKey } from './key.ts';
 import { createScheduler, offState } from './scheduler.ts';
 import { createStudio, type StudioClient } from './studio.ts';
 import { createChat } from './chat.ts';
@@ -135,11 +139,16 @@ const RUNS = resolve(ROOT, process.env.FLEET_RUNS_DIR ?? 'fleet/runs');
 const CONFIG_PATH = resolve(ROOT, 'fleet/fleet.config.json');
 const MEM_LINES = 2000;
 const KILL_GRACE_MS = 5000;
-/** Loopback only, and only for local pages (`origin.ts`): the feed carries the user's work. */
+/** Loopback only, for local pages (`origin.ts`) that have the key: the feed carries the user's work. */
 const HOST = '127.0.0.1';
 /** One HTTP body or WebSocket message (bytes). */
 const MAX_BODY = 1_000_000;
+/** Refused sockets: how many may be on their way out, and how long each has to answer the close. */
+const REFUSED_MAX = 8;
+const REFUSED_MS = 1000;
 const VIEW_ONLY = 'terminal session is view-only';
+/** The user pasted what the terminal shows: it would end in a prompt, a log and on an island. */
+const KEY_QUOTED = 'Bu metinde panelin gizli bağlantısı var. Onu çıkarıp yeniden gönder.';
 /** Partial-message `lastLine` updates are broadcast at most this often. */
 const LAST_LINE_MS = 300;
 
@@ -179,6 +188,10 @@ for (const s of index.sessions) {
   if (s.lastSeq === undefined && existsSync(f))
     s.lastSeq = reduceJsonl(readFileSync(f, 'utf8'), s.id, s.startedAt).length - 1;
 }
+
+const key = createKey();
+// this signal opens Node's debugger to every local program, and with it the memory that holds the key
+process.on('SIGUSR1', () => {});
 
 const children = createChildren(join(RUNS, 'pids.json'));
 /** The bridge is going down: no process starts any more, whatever ends now would have led to. */
@@ -1304,6 +1317,13 @@ function handleCommand(ws: WebSocket, raw: string, client: StudioClient): void {
   }
   if (!isObj(v) || typeof v.type !== 'string')
     return reply({ type: 'error', message: 'command needs a "type"' });
+  if (key.quotedIn(raw))
+    return reply({
+      type: 'error',
+      message: KEY_QUOTED,
+      command: v.type as FleetCommand['type'],
+      ...(typeof v.sessionId === 'string' ? { sessionId: v.sessionId } : {}),
+    });
   switch (v.type) {
     case 'start': {
       const cmd = parseStart(v);
@@ -1397,7 +1417,7 @@ function handleCommand(ws: WebSocket, raw: string, client: StudioClient): void {
 const CORS = {
   vary: 'origin',
   'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-  'access-control-allow-headers': 'content-type',
+  'access-control-allow-headers': 'authorization, content-type',
 };
 
 function json(res: ServerResponse, status: number, body: unknown): void {
@@ -1415,10 +1435,14 @@ function readBody(req: IncomingMessage): Promise<string> {
         req.destroy();
       }
     });
-    req.on('end', () => ok(s));
+    req.on('end', () => (key.quotedIn(s) ? fail(new Error(KEY_QUOTED)) : ok(s)));
     req.on('error', fail);
   });
 }
+
+const badBody = (e: unknown): { error: string } => ({
+  error: (e as Error).message === KEY_QUOTED ? KEY_QUOTED : 'malformed JSON',
+});
 
 const publishBrands = (): void => {
   broadcast({ type: 'brands', brands: loadBrands(home) });
@@ -1437,6 +1461,9 @@ const server = createServer((req, res) => {
       res.writeHead(204, CORS);
       return res.end();
     }
+    // the body is not read; the connection goes with it
+    if (!key.matches(requestKey(req.headers)))
+      return res.writeHead(401, { ...CORS, connection: 'close' }).end();
     if (req.method === 'GET' && url.pathname === '/api/sessions')
       return json(res, 200, { sessions: allSessions(), requests: index.requests });
     if (req.method === 'GET' && url.pathname === '/api/gates')
@@ -1457,8 +1484,8 @@ const server = createServer((req, res) => {
       let body: unknown;
       try {
         body = JSON.parse(await readBody(req));
-      } catch {
-        return json(res, 400, { error: 'malformed JSON' });
+      } catch (e) {
+        return json(res, 400, badBody(e));
       }
       try {
         const project = addProject(home, body);
@@ -1485,8 +1512,8 @@ const server = createServer((req, res) => {
       let body: unknown;
       try {
         body = JSON.parse(await readBody(req));
-      } catch {
-        return json(res, 400, { error: 'malformed JSON' });
+      } catch (e) {
+        return json(res, 400, badBody(e));
       }
       try {
         const brand = saveBrand(home, body, bm[1]);
@@ -1513,8 +1540,8 @@ const server = createServer((req, res) => {
       let body: unknown;
       try {
         body = JSON.parse(await readBody(req));
-      } catch {
-        return json(res, 400, { error: 'malformed JSON' });
+      } catch (e) {
+        return json(res, 400, badBody(e));
       }
       const prompt = isObj(body) && typeof body.prompt === 'string' ? body.prompt : '';
       try {
@@ -1527,8 +1554,8 @@ const server = createServer((req, res) => {
       let body: unknown;
       try {
         body = JSON.parse(await readBody(req));
-      } catch {
-        return json(res, 400, { error: 'malformed JSON' });
+      } catch (e) {
+        return json(res, 400, badBody(e));
       }
       const cmd = parseStart(body);
       if (typeof cmd === 'string') return json(res, 400, { error: cmd });
@@ -1547,8 +1574,24 @@ const wss = new WebSocketServer({
   maxPayload: MAX_BODY,
   path: FLEET_WS_PATH,
   verifyClient: ({ req }: { req: IncomingMessage }) => !closing && allowedRequest(req.headers),
+  // never the key, which is offered beside it
+  handleProtocols: (offered) => offered.has(FLEET_WS_PROTOCOL) && FLEET_WS_PROTOCOL,
 });
+let refused = 0;
+/** A page cannot see why a handshake failed, so the socket opens and is closed with a code of its own. */
+function refuse(ws: WebSocket): void {
+  ws.on('error', () => {});
+  if (refused >= REFUSED_MAX) return ws.terminate();
+  refused++;
+  const timer = setTimeout(() => ws.terminate(), REFUSED_MS);
+  ws.on('close', () => {
+    refused--;
+    clearTimeout(timer);
+  });
+  ws.close(FLEET_REFUSED);
+}
 wss.on('connection', (ws, req) => {
+  if (!key.matches(socketKey(req.headers))) return refuse(ws);
   clients.add(ws);
   const client: StudioClient = {
     page: req.headers.origin !== undefined,
@@ -1588,7 +1631,28 @@ wss.on('connection', (ws, req) => {
 });
 
 server.listen(cfg.port, HOST, () => {
-  console.info(`fleet bridge: http://localhost:${cfg.port}  ws ${FLEET_WS_PATH}`);
+  const toFile = ((): boolean => {
+    try {
+      return fstatSync(1).isFile();
+    } catch {
+      return false;
+    }
+  })();
+  console.info(
+    [
+      `fleet bridge: port ${cfg.port}`,
+      ...(toFile
+        ? [
+            'Panel bağlantısı yazılmadı: bu çıktı bir dosyaya gidiyor, onu adalar da okuyabilir.',
+            'Bridge’i bir terminal penceresinde `pnpm bridge` ile başlat.',
+          ]
+        : [
+            'Paneli bu bağlantıyla aç (yalnız bu başlatma için geçerli, kimseyle paylaşma):',
+            `  ${key.link(cfg.port)}`,
+            'Sayfa `pnpm dev` ile açılıyorsa bağlantıda 4173 yerine 5173 yaz.',
+          ]),
+    ].join('\n'),
+  );
   // only now: a second bridge that could not take the port must not start or write anything
   writeIndex();
   home.sweep();
