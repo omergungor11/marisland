@@ -1,5 +1,5 @@
 import { ENV_KEYS, type EnvKey } from '../content/palette.ts';
-import { BEAM, MOON, NIGHT } from '../content/lighting.ts';
+import { BEAM, MOON, NIGHT, NIGHT_FAR, POST } from '../content/lighting.ts';
 
 /**
  * EnvState (ARCHITECTURE §7): one sampled object per frame from the bible's
@@ -239,6 +239,13 @@ export function nightLights(
   out.beam = evening
     ? smoothstep(BEAM.on[0], BEAM.on[1], h)
     : 1 - smoothstep(BEAM.off[0], BEAM.off[1], h);
+}
+
+/** Far night look 0..1 (content NIGHT_FAR): the night grade's ramp × camera distance `dist` (u). */
+export function nightFar(night: number, dist: number): number {
+  return (
+    smoothstep(POST.nightFrom, 1, night) * smoothstep(NIGHT_FAR.dist[0], NIGHT_FAR.dist[1], dist)
+  );
 }
 
 /** 0 = sun is the key light, 1 = moon (smoothstep over MOON.keyDusk / keyDawn hours). */

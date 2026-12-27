@@ -73,6 +73,7 @@ Night stays cozy:
 - All windows glow `#FFC870`; lanterns `#FFB347`.
 - Fireflies are on.
 - Moon glitter streak on the water.
+- From far the moon does what the lamps do close up (TASK-715, `NIGHT_FAR`): between 80 and 300 u from the target the land gets more moonlight and keeps its own hue, the shallow ring glows turquoise over a darker open sea, and a moonlit haze parts sea and sky. Close views, dusk and dawn keep their look.
 
 **Rules**
 - Large areas ≤ 75 % HSL saturation. Accents covering < 2 % of the screen may go up to 90 %.

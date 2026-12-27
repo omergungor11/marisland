@@ -12,9 +12,9 @@ import { createSky, type SkyView } from './sky/sky.ts';
 import { createLightRig, type LightRig } from './lighting.ts';
 import { createClouds, type CloudsView } from './clouds/clouds.ts';
 import { createLife, type LifeSystem } from '../life/index.ts';
-import { createEnvState, sampleEnv, type EnvState } from '../env/env-state.ts';
+import { createEnvState, nightFar, sampleEnv, type EnvState } from '../env/env-state.ts';
 import { SHARED, setWind, writeEnvUniforms, writeWeatherUniforms } from './uniforms.ts';
-import { AERIAL, FOG, FOG_T0_SCALE } from '../content/lighting.ts';
+import { AERIAL, FOG, FOG_T0_SCALE, NIGHT_FAR, POOLS } from '../content/lighting.ts';
 import {
   WeatherFsm,
   applyWeather,
@@ -165,6 +165,8 @@ const _camDir = new THREE.Vector3();
 const _view = new THREE.Frustum();
 const _viewPV = new THREE.Matrix4();
 const _aerial = new THREE.Color(AERIAL.color);
+const _pool = new THREE.Color(POOLS.color);
+const _haze = new THREE.Color(NIGHT_FAR.haze.color);
 
 /**
  * The view of a generated `world` (which it owns from here on), built in steps (TASK-706). Nothing may
@@ -404,6 +406,7 @@ export function* worldViewSteps(world: WorldData, d: WorldViewDeps): Steps<World
   timings.build = d.now() - t1;
 
   const env = createEnvState();
+  const hazed = [env.fog, env.horizon];
   const shadowSkip = createShadowSkip([props.group, terrain.group]);
   let lastTier = -1;
   const culture = createCultureClock(world.islands, d.getHour(), d.getTime());
@@ -475,6 +478,16 @@ export function* worldViewSteps(world: WorldData, d: WorldViewDeps): Steps<World
     _focus.set(0, 0, -1).applyQuaternion(d.camera.quaternion);
     const t = _focus.y < -1e-3 ? -_camPos.y / _focus.y : 300;
     _focus.multiplyScalar(Math.min(t, 1500)).add(_camPos);
+    // far night look (TASK-715): the moonlit haze separates sea and sky from far
+    const far = nightFar(env.night, _camPos.distanceTo(d.getCameraTarget ? _camTarget : _focus));
+    SHARED.uNightFar.value = far;
+    SHARED.uPoolColor.value.copy(_pool).multiplyScalar(1 + (NIGHT_FAR.pools - 1) * far);
+    const hk = NIGHT_FAR.haze.mix * far * (1 - fx.veil);
+    for (const c of hazed) {
+      c.r += (_haze.r - c.r) * hk;
+      c.g += (_haze.g - c.g) * hk;
+      c.b += (_haze.b - c.b) * hk;
+    }
     const tier = d.getTier();
     writeEnvUniforms(env, time, _camPos, tier);
     writeWeatherUniforms(fx, env, world.windDir, time);
