@@ -19,7 +19,7 @@ export const MARKETING_MARINA_PROP_DEFS: readonly PropDef[] = [
     variants: 7,
     rollVariants: 1,
     footprint: 2.6,
-    flags: windy,
+    flags: grounded | windy,
   },
   // 0-2 café terraces, 3-5 market stalls (fish, fruit, postcards)
   {

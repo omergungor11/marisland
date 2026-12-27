@@ -63,6 +63,8 @@ export interface PropDef {
   rollVariants?: number;
   /** Footprint radius in u (occupancy + contact blob). */
   footprint: number;
+  /** Contact shade half sizes (local x, z) where a disc of the footprint is wrong (a row of poles). */
+  contact?: readonly [x: number, z: number];
   flags: number;
   /** Distance fade (u) for the per-instance dither: [near, far]. Defaults by tier. */
   fade?: [number, number];

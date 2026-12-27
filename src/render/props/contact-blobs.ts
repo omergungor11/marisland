@@ -170,6 +170,8 @@ export function makeBlobs(
   radii: Float32Array,
   aAppear: THREE.InstancedBufferAttribute,
   capacity = mesh.count,
+  /** z / x of the disc (PropDef `contact`). */
+  squash = 1,
 ): THREE.InstancedMesh {
   const g = new THREE.InstancedBufferGeometry();
   const base = blobGeometry();
@@ -184,7 +186,7 @@ export function makeBlobs(
     _m.decompose(_p, _q, _s);
     const r = radii[i] > 0 ? radii[i] + CS.pad : 0;
     _p.y += CS.lift;
-    _m.compose(_p, _q, _s.set(r, 1, r));
+    _m.compose(_p, _q, _s.set(r, 1, r * squash));
     blobs.setMatrixAt(i, _m);
   }
   blobs.instanceMatrix.needsUpdate = true;
@@ -207,11 +209,12 @@ export function writeBlobMatrix(
   z: number,
   rotY: number,
   r: number,
+  squash = 1,
 ): void {
   const rr = r > 0 ? r + CS.pad : 0;
   _p.set(x, y + CS.lift, z);
   _q.setFromAxisAngle(_up, rotY);
-  _m.compose(_p, _q, _s.set(rr, 1, rr));
+  _m.compose(_p, _q, _s.set(rr, 1, rr * squash));
   blobs.setMatrixAt(k, _m);
   blobs.instanceMatrix.addUpdateRange(k * 16, 16);
   blobs.instanceMatrix.needsUpdate = true;

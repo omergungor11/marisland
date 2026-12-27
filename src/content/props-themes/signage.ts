@@ -10,8 +10,16 @@ import type { PropDef } from '../props.ts';
 const { grounded, windy } = PropFlag;
 
 export const SIGNAGE_PROP_DEFS: readonly PropDef[] = [
-  // two poles 6 u apart: footprint = half the span, no contact blob (poles are thin)
-  { id: 'pennantLine', geo: 'pennantLine', tier: 2, variants: 7, footprint: 3.2, flags: windy },
+  // two poles 6 u apart: footprint = half the span, the contact shade a strip under the line
+  {
+    id: 'pennantLine',
+    geo: 'pennantLine',
+    tier: 2,
+    variants: 7,
+    footprint: 3.2,
+    contact: [3.7, 0.5],
+    flags: grounded | windy,
+  },
   {
     id: 'pierSignpost',
     geo: 'pierSignpost',
