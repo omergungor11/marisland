@@ -393,6 +393,10 @@ export const POOLS = {
     // DevOps lava lanterns (M22 TASK-482): warm pools, so the D12 switchback roads draw an orange
     // zigzag on the dark cone at night from T1 (the lantern props themselves are tier 2)
     lavaLantern: { radius: 5.5, intensity: 1.3, offset: 0 },
+    // the delivery line's four gates and the signal ring (TASK-714): each stage lights its slope, the
+    // masts only their plinth
+    stageDeck: { radius: 5.5, intensity: 0.8, offset: 0.7, variants: { 2: { hue: 0.6 } } },
+    signalMast: { radius: 3.2, intensity: 0.45, offset: 0 },
     // Coding fairy-light grove (TASK-479 C13): a soft warm pool under each wreathed quad-end tree
     fairyWreath: { radius: 4.2, intensity: 0.55, offset: 0 },
     // Horseshoe Harbour (M52 TASK-662): a pool in front of every quay house (the lit shop front /

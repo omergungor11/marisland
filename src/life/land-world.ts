@@ -3,6 +3,7 @@
  * `Math.random` — every choice comes from a label-forked `Rng`, so a seed always yields the same
  * flocks, homes and spawn points.
  */
+import { CHUTE, STAGE_DECK } from '../content/hillworks.ts';
 import { CATS, CRABS, LAND, SHEEP, VILLAGERS, lifeWeight } from '../content/life.ts';
 import { DESIGN_CULTURE_SITE } from '../content/cultures/design.ts';
 import { PROP_DEFS } from '../content/props.ts';
@@ -126,6 +127,22 @@ export function buildSolids(
     const r = FIXTURE_VARIANT_RADIUS[f.defId]?.[f.variant ?? -1] ?? FIXTURE_RADIUS[f.defId] ?? 0.6;
     sol.disc(f.x, f.z, r + margins.solid, k + 1);
   });
+  // the hillside works (TASK-714); a chute over a footpath leaves the way under it open
+  for (const f of w.hillworks ?? []) {
+    if (f.defId === 'stageDeck')
+      sol.rect(
+        f.x,
+        f.z,
+        f.rotY,
+        STAGE_DECK.d + 2 * margins.solid,
+        STAGE_DECK.w + 2 * margins.solid,
+      );
+    else if (f.defId === 'chute') {
+      if ((f.variant ?? 0) >= CHUTE.variants) continue;
+      const m = (CHUTE.run / 2) * (f.scale ?? 1);
+      sol.disc(f.x + Math.cos(f.rotY) * m, f.z + Math.sin(f.rotY) * m, CHUTE.half + margins.solid);
+    } else sol.disc(f.x, f.z, (FIXTURE_RADIUS[f.defId] ?? 0.6) + margins.solid);
+  }
   for (const d of w.docks ?? []) {
     const len = d.segments * 2;
     sol.rect(

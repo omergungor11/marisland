@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FIXTURE_RADIUS, FLATTEN } from '../content/settlements.ts';
+import { HILLWORKS } from '../content/hillworks.ts';
 import { STAIR_FLIGHT } from '../content/stairs.ts';
 import { RESEARCH_ANCHORS as R } from '../content/themes/research-anchors.ts';
 import { RESEARCH_SITE } from '../content/themes/research.ts';
@@ -22,6 +23,7 @@ import {
 /** Research M28 anchors (TASK-524, D-105): Star Stair, meridian terrace, rim decks — 30 seeds. */
 const SEEDS = Array.from({ length: 30 }, (_, k) => 1000 + k * 263);
 const ST = R.stair;
+const CYPRESS = HILLWORKS.stairCypress;
 const O = RESEARCH_SITE.observatory;
 const cache = new Map<number, WorldData>();
 const world = (seed: number): WorldData => {
@@ -368,15 +370,32 @@ describe('Research M28 kit on the anchors (TASK-526)', { timeout: 300_000 }, () 
     }
   });
 
-  it('6–8 teal lanterns stand beside the flights on the lamp stations (one variant: one group)', () => {
+  // D-201 b / D-239 (TASK-714): six cypresses took the place of some lanterns; a stair without room
+  // for all three pairs keeps a lantern on every station
+  it('4 teal lanterns and 6 cypresses dress the flights, or a lantern on every station', () => {
+    let dressed = 0;
     for (const seed of KIT_SEEDS) {
-      const { isl, kit, stairPath, H } = research(seed);
+      const { w, isl, kit, stairPath, H } = research(seed);
       const ctx = `seed ${seed}`;
       const st = stairOf(isl);
       const lamps = kit.filter((f) => f.defId === 'lanternPost');
-      expect(lamps.length, `${ctx} lamps`).toBeGreaterThanOrEqual(6);
-      expect(lamps.length, `${ctx} lamps`).toBeLessThanOrEqual(8);
-      expect(lamps.length, `${ctx} one per station`).toBe(anchorPoints(isl, 'starLamp').length);
+      const stations = anchorPoints(isl, 'starLamp');
+      const trees = [...w.fixtures, ...w.hillworks].filter(
+        (f) => f.islandId === isl.id && f.defId === CYPRESS.def,
+      );
+      if (trees.length) dressed++;
+      expect(trees.length, `${ctx} cypresses`).toBe(trees.length ? 6 : 0);
+      expect(lamps.length, `${ctx} lamps`).toBe(trees.length ? 4 : stations.length);
+      for (const t of trees) {
+        expect(t.variant, `${ctx} cypress`).toBe(CYPRESS.variant);
+        expect(polyDist(t, st), `${ctx} trunk off the steps`).toBeGreaterThanOrEqual(
+          CYPRESS.stairGap - 1e-6,
+        );
+        expect(
+          Math.min(...[st[0], st[1], st[3]].map((v) => dist(t, v))),
+          `${ctx} at the foot, the switchback or the landing`,
+        ).toBeLessThanOrEqual(CYPRESS.ring.to + 1e-6);
+      }
       const half = STAIR_FLIGHT.looks[STAIR_FLIGHT.byTheme.research].width / 2;
       for (const l of lamps) {
         expect(l.variant, `${ctx} teal stair lantern`).toBe(KS.stair.lamp.variant);
@@ -399,6 +418,7 @@ describe('Research M28 kit on the anchors (TASK-526)', { timeout: 300_000 }, () 
         expect(level, `${ctx} lamp level with the steps beside it`).toBe(true);
       }
     }
+    expect(dressed, 'the rule places them').toBeGreaterThan(KIT_SEEDS.length / 2);
   });
 
   it('the sundial gnomon casts its real 12:00 shadow onto the brass noon line (±3°)', () => {

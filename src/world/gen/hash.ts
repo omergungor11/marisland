@@ -103,6 +103,13 @@ export function hashSeamarks(marks: readonly FixtureData[]): string {
   return h.hex();
 }
 
+/** Hillside works (TASK-714): like the seamarks, plus the planned pivot height and scale. */
+export function hashHillworks(pieces: readonly FixtureData[]): string {
+  const h = new StageHash().str(hashSeamarks(pieces));
+  for (const f of pieces) h.float(f.y ?? 0).float(f.scale ?? 1);
+  return h.hex();
+}
+
 export function hashSites(w: WorldData): string {
   const h = new StageHash();
   h.u32(w.settlements.length);
