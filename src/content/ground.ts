@@ -450,12 +450,13 @@ export const GROUND_MACRO = {
   /**
    * Theme lean of the dry patches (linear lerp toward `lean` by `mix` × the patch weight): the
    * plateau top's own hue per island, so two islands read apart by their ground alone. `moist`
-   * (unset = darkening only) also leans the hollows toward a tone of their own.
+   * (unset = darkening only) also leans the hollows toward a tone of their own; `blotch` (default 1)
+   * scales the light and dark of this theme's patches (`dryLight`, `moistDark`, `moistCool`).
    */
   themeLean: {
     default: { lean: GRASS[0], mix: 0.3 },
-    // Hearthholm: warm yellow-green
-    hq: { lean: GRASS[0], mix: 0.42 },
+    // Hearthholm: warm yellow-green, close tones (D-239)
+    hq: { lean: GRASS[0], mix: 0.21, blotch: 0.5 },
     // Coding: cool blue-green under the slate walls
     coding: { lean: FOLIAGE.deciduous[1], mix: 0.4 },
     // Beacon Rock: dry straw
@@ -464,14 +465,14 @@ export const GROUND_MACRO = {
     qa: { lean: '#C9DE72', mix: 0.55, moist: { tone: '#3E9A6A', mix: 0.45 } },
     // Design: a pink-tinged meadow
     design: { lean: FLOWERS[0], mix: 0.1 },
-    // Emberpeak: ash-green
-    devops: { lean: ROCK[0], mix: 0.3 },
+    // Emberpeak: ash-green, close tones (D-239)
+    devops: { lean: ROCK[0], mix: 0.15, blotch: 0.5 },
     // Lonely Palm: warm olive (straw over the green)
     research: { lean: HAY, mix: 0.36 },
   } as Readonly<
     Record<
       ThemeId | 'default',
-      { lean: string; mix: number; moist?: { tone: string; mix: number } }
+      { lean: string; mix: number; blotch?: number; moist?: { tone: string; mix: number } }
     >
   >,
   /**

@@ -156,6 +156,12 @@ export const FIXTURE_RADIUS: Readonly<Record<string, number>> = {
   tidePool: 1,
   messageBottle: 0.3,
   telescope: 0.8,
+  // hillside works (TASK-714)
+  signalMast: 1.3,
+  stageDeck: 2.6,
+  chute: 0.7,
+  // the Star Stair cypresses in the lanterns' place
+  canopyTree: 0.5,
   // HQ
   ferryOffice: 2.2,
   banner: 0.4,

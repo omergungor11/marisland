@@ -9,7 +9,14 @@ const { grounded, windy, noShadow } = PropFlag;
 
 export const HQ_PROP_DEFS: readonly PropDef[] = [
   // T0 like every structure >= 3 u (D-031): stands in shallow water at the pier, pivot = water level
-  { id: 'ferryOffice', geo: 'ferryOffice', tier: 0, variants: 2, footprint: 2.2, flags: windy },
+  {
+    id: 'ferryOffice',
+    geo: 'ferryOffice',
+    tier: 0,
+    variants: 2,
+    footprint: 2.2,
+    flags: grounded | windy,
+  },
   { id: 'banner', geo: 'banner', tier: 1, variants: 2, footprint: 0.5, flags: grounded | windy },
   // also the Design island's decor bed (themes/design.ts decor list): v1 = wildflower mix
   {

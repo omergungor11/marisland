@@ -598,7 +598,7 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
         place(k, tmp);
         radii[k] = blobRadius(members[k] >= 0 ? defOf(members[k]) : def, tmp.scale);
       }
-      blobs = makeBlobs(mesh, radii, aAppear, capacity);
+      blobs = makeBlobs(mesh, radii, aAppear, capacity, blobSquash(def));
       blobs.visible = false;
       // contact blobs draw through one merged mesh per LOD (see blobMerge)
     }
@@ -928,6 +928,7 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
         store.z[i],
         store.rotY[i],
         zero ? 0 : blobRadius(defOf(i), store.scale[i]),
+        blobSquash(defOf(i)),
       );
     touched.add(g);
   };
@@ -1024,6 +1025,7 @@ export function* propBatcherSteps(store: PropStore, d: BatcherDeps): Steps<PropB
           store.z[i],
           store.rotY[i],
           removedIdx.has(i) ? 0 : blobRadius(defOf(i), store.scale[i]),
+          blobSquash(defOf(i)),
         );
       }
       blobs.visible = oldBlobs.visible;
@@ -1739,5 +1741,6 @@ function sameGeometry(a: THREE.BufferGeometry, b: THREE.BufferGeometry): boolean
 
 /** Contact-blob radius under a prop (ART_BIBLE §1: 0.6 × footprint, ×1.6 for the soft edge). */
 function blobRadius(def: PropDef, scale: number): number {
-  return def.footprint * scale * 0.6 * 1.6;
+  return (def.contact ? def.contact[0] : def.footprint * 0.6 * 1.6) * scale;
 }
+const blobSquash = (def: PropDef): number => (def.contact ? def.contact[1] / def.contact[0] : 1);

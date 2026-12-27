@@ -44,13 +44,15 @@ export const DEVOPS_THEME: ThemeDef = {
     [sandBlack]: { material: 'blackSand', base: '#5B5566' },
     [sandWet]: { material: 'blackSand', base: '#4E4958' },
     // lower slopes: dry scrub instead of lawn green
-    [grass]: { material: 'grass', base: '#8FA05A' },
+    // close tones (D-239), as on HQ
+    [grass]: { material: 'grass', base: '#8FA05A', ramp: 0.3 },
     [meadow]: {
       material: 'meadow',
-      base: '#98A863',
+      base: '#93A35E',
+      ramp: 0.3,
       layer: { speckle: ['#D9C27A', '#B8A06A'] },
     },
-    [forest]: { material: 'forest', base: '#3F6B45' },
+    [forest]: { material: 'forest', base: '#6F8B52', ramp: 0.3 },
     // basalt with cracks (rock), darker walls (rim, notch); lifted from the bible's #4F4C57, which
     // read as a black hole over the whole cone
     [rock]: {

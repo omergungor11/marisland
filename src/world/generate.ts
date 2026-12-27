@@ -37,8 +37,9 @@ import { placeMarina } from './gen/marina.ts';
 import { planWaterfalls } from './gen/waterfalls.ts';
 import { createOccupancy, scatterProps } from './gen/scatter.ts';
 import { applyRim, raiseOutcrops } from './gen/rim.ts';
+import { applyHillworks } from './gen/hillworks.ts';
 import { compactPropStore, createPropStore } from './prop-store.ts';
-import { hashPolylines, hashProps, hashSeamarks, hashSites } from './gen/hash.ts';
+import { hashHillworks, hashPolylines, hashProps, hashSeamarks, hashSites } from './gen/hash.ts';
 import { EDIT_PROPS } from '../content/edit.ts';
 import { THEMES } from '../content/themes/index.ts';
 
@@ -65,6 +66,7 @@ export const STAGE_HASH_KEYS = [
   'routes',
   'seamarks',
   'marina',
+  'hillworks',
   'props',
 ] as const;
 
@@ -262,6 +264,7 @@ export function generateWorld(seed: number, opts: GenerateOptions = {}): WorldDa
     fixtures: sites.fixtures,
     seamarks,
     marina: marina.fixtures,
+    hillworks: [],
     reefs,
     reefWeight,
     fences: sites.fences,
@@ -289,7 +292,10 @@ export function generateWorld(seed: number, opts: GenerateOptions = {}): WorldDa
   // the falls read terrain only; placed before the scatter so the coast pass rims their feet (TASK-603)
   world.waterfalls = pickFalls(world);
   // spare slots for Phase 2 edits; hashes and consumers only read `count` entries
-  world.props = compactPropStore(scatterProps(world, occupancy).props, EDIT_PROPS.propHeadroom);
+  world.props = scatterProps(world, occupancy).props;
+  // hillside works on the finished world (TASK-714): the scatter's streams never see them
+  applyHillworks(world);
+  world.props = compactPropStore(world.props, EDIT_PROPS.propHeadroom);
   world.props.editBase = world.props.count;
   lap('props');
 
@@ -304,6 +310,7 @@ export function generateWorld(seed: number, opts: GenerateOptions = {}): WorldDa
   hashes.routes = hashPolylines(boatRoutes);
   hashes.seamarks = hashSeamarks(seamarks);
   hashes.marina = hashSeamarks(marina.fixtures);
+  hashes.hillworks = hashHillworks(world.hillworks);
   hashes.props = hashProps(world.props);
   hashes.world = combineHashes(hashes, STAGE_HASH_KEYS);
   lap('hash');

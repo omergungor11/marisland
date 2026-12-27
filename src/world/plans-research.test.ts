@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RESEARCH_CULTURE_SITES as CS } from '../content/cultures/research.ts';
+import { HILLWORKS } from '../content/hillworks.ts';
 import { PROP_DEFS } from '../content/props.ts';
 import { RESEARCH_CULTURE_PROP_DEFS, RESEARCH_M22 } from '../content/props-themes/research.ts';
 import { MAZE, mazeOf } from '../content/props-themes/research-maze.ts';
@@ -137,6 +138,12 @@ function spread(w: WorldData, x: number, z: number, r: number): number {
   return hi - lo;
 }
 
+/** A cypress of the Star Stair in a lantern's slot (D-239): exactly its own variant and sizes. */
+const stairCypress = (f: FixtureData): boolean =>
+  f.defId === HILLWORKS.stairCypress.def &&
+  f.variant === HILLWORKS.stairCypress.variant &&
+  HILLWORKS.stairCypress.pairs.some((x) => x.scale === f.scale);
+
 describe('Research Observatory University plan (TASK-402b) — 30 seeds', () => {
   it('every campus: observatory, quad + fountain, library, ≥ 2 faculty halls, a parterre garden; no lots or landmarks', () => {
     let n = 0;
@@ -152,7 +159,8 @@ describe('Research Observatory University plan (TASK-402b) — 30 seeds', () => 
       const ctx = `seed ${seed}`;
       expect(d.lots, ctx).toEqual([]);
       expect(d.landmarks, ctx).toEqual([]);
-      for (const f of d.fixtures) expect(PLAN_DEFS, ctx).toContain(f.defId);
+      // (and the cypresses of the Star Stair, D-239)
+      for (const f of d.fixtures) if (!stairCypress(f)) expect(PLAN_DEFS, ctx).toContain(f.defId);
       expect(d.observatory, ctx).toBeDefined();
       expect(d.of('fountain').length, ctx).toBe(1);
       expect(d.of('libraryRotunda').length, ctx).toBe(1);
@@ -539,8 +547,15 @@ describe('Research M22 quick wins (TASK-483) — 30 seeds', { timeout: 300_000 }
       if (plates.length >= 3 && species.size >= 3) ok++;
       // (and the big dish, smaller on a tight headland: TASK-526)
       // (the Tide-Lab pier's dock pieces, TASK-534: scaled to its deck)
+      // (the cypresses of the Star Stair, D-239: exactly their own variant and sizes)
+      // (each takes the slot of a lantern: of 6–8 on the stair 4 stay)
+      expect(d.fixtures.filter(stairCypress).length, `seed ${d.w.seed}`).toBeLessThanOrEqual(4);
       for (const f of d.fixtures.filter(
-        (q) => q.scale !== undefined && q.defId !== 'radioDish' && q.defId !== 'dock',
+        (q) =>
+          q.scale !== undefined &&
+          q.defId !== 'radioDish' &&
+          q.defId !== 'dock' &&
+          !stairCypress(q),
       ))
         expect(f.defId, `seed ${d.w.seed}`).toBe('roundTree');
     }

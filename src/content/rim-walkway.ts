@@ -25,6 +25,19 @@ export interface RimWalkwaySpec {
   inset: number;
   halfWidth: number;
   /**
+   * Painted wider than the walk (TASK-714): ± `half` u round the centreline after `smooth` more
+   * smoothing passes. On the 2 u grid a band under ± √2 u breaks into blobs where it runs across the
+   * grid; from there on every step along it shares a side. Patches under `minPatch` samples (crumbs
+   * where a footpath cuts the walk) stay unpainted, and so do patches under `loner.size` samples more
+   * than `loner.gap` u from every other piece. Default: ± `halfWidth` round the line, all of it.
+   */
+  paint?: {
+    half: number;
+    smooth: number;
+    minPatch: number;
+    loner: { size: number; gap: number };
+  };
+  /**
    * Lip detection over shore-distance bands of `band` u (island land only, ≤ `maxSdf` inland): the
    * lip is the first band, walking inland, whose mean grid slope drops below `flat` after a band
    * steeper than `steep` (the bluff face). No steep band → no bluff → no walkway.

@@ -20,6 +20,7 @@ export const QA_RIM_WALK: RimWalkwaySpec = {
   zone: Zone.streetQa,
   inset: 2,
   halfWidth: 1.15,
+  paint: { half: 1.5, smooth: 10, minPatch: 4, loner: { size: 9, gap: 6 } },
   lip: { band: 0.5, steep: 0.8, flat: 0.32, maxSdf: 16 },
   drop: { shore: 1, min: 3 },
   maxSlope: 0.4,

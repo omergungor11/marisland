@@ -213,6 +213,12 @@ export interface WorldData {
    */
   marina: FixtureData[];
   /**
+   * Hillside works (TASK-714; gen/hillworks.ts): HQ's signal ring and bank mast, the DevOps delivery
+   * line, the Star Stair cypresses. Planned after the scatter; variants pinned, so no decor rolls.
+   * Hashed as `hashes.hillworks`.
+   */
+  hillworks: FixtureData[];
+  /**
    * Reef shoals + shared-shelf sills (TASK-488, `W:D1` / `W:K3`; gen/reefs.ts): raised seabed
    * between islands, always under water, already baked into `height` (and so into its hash).
    */

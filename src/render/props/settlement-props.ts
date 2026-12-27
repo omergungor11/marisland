@@ -529,6 +529,11 @@ export function appendSettlementProps(world: WorldData): {
     const yaw = Math.atan2(Math.cos(fx.rotY), Math.sin(fx.rotY));
     push(fx.defId, fx.x, fx.z, yaw, fx.scale ?? 1, fx.islandId, 0, fx.variant ?? 0);
   }
+  // the hillside works (TASK-714), the same way: pinned variants, own floor heights, no decor rolls
+  for (const fx of world.hillworks ?? []) {
+    const yaw = Math.atan2(Math.cos(fx.rotY), Math.sin(fx.rotY));
+    push(fx.defId, fx.x, fx.z, yaw, fx.scale ?? 1, fx.islandId, fx.y, fx.variant ?? 0);
+  }
   // districts (M14b): lattice props over the district rectangle (e.g. solar rows). Last, from
   // their own RNG fork, so every earlier store index and the decor stream stay unchanged.
   const districtOf = perIsland('settlement-districts');

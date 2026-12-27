@@ -2,7 +2,9 @@ import { WHARF_GEO as F, WHARF_VARIANTS as WV } from '../content/themes/design-h
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BLINK } from '../content/activity.ts';
+import { NEAR_MERGE } from '../content/budgets.ts';
 import { MATERIAL_CLASS_COUNT, decodeSurface, emissiveBase } from '../content/materials.ts';
+import { CHUTE, SIGNAL_MAST, STAGE_DECK } from '../content/hillworks.ts';
 import { STAIR_FLIGHT } from '../content/stairs.ts';
 import { OFFICE_DEFS, OFFICE_INTERIOR_SHELLS, WORK_SPOTS } from '../content/offices.ts';
 import { PROP_GEO, buildProp } from './index.ts';
@@ -313,7 +315,14 @@ describe('prop geometry', () => {
                                           : def.id === 'stairFlight'
                                             ? -Math.max(...STAIR_FLIGHT.looks.map((L) => L.skirt)) -
                                               0.05
-                                            : -0.05;
+                                            : // TASK-714: deck legs and trestles reach the slope, the mast's plinth has a skirt
+                                              def.id === 'stageDeck'
+                                              ? -STAGE_DECK.leg - 0.1
+                                              : def.id === 'chute'
+                                                ? -CHUTE.leg
+                                                : def.id === 'signalMast'
+                                                  ? -SIGNAL_MAST.skirt - 0.05
+                                                  : -0.05;
           expect(bb.min.y).toBeGreaterThanOrEqual(below);
           const h = def.heights?.[v] ?? def.height;
           expect(bb.max.y).toBeGreaterThanOrEqual(h * 0.65);
@@ -510,4 +519,15 @@ describe('LOD1 keeps the LOD0 colours (TASK-378, D-031)', () => {
       });
     }
   }
+});
+
+describe('hillside works stay in the near merge (TASK-714)', () => {
+  it('every stage deck and mast has at most NEAR_MERGE.maxVertsShadowed vertices at LOD0', () => {
+    for (const id of ['stageDeck', 'signalMast'])
+      for (let v = 0; v < PROP_GEO[id].variants; v++) {
+        const g = buildProp(id, 1, v, 0);
+        const n = (g.index ?? g.getAttribute('position')).count;
+        expect(n, `${id} v${v}`).toBeLessThanOrEqual(NEAR_MERGE.maxVertsShadowed);
+      }
+  });
 });

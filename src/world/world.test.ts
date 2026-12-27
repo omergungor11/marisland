@@ -48,12 +48,14 @@ describe('generateWorld — determinism', () => {
     // TASK-603: coast micro-landscapes (props stage only), re-pinned
     // TASK-635: falls ranked on the pre-rim lip, picked on the final terrain (props), re-pinned
     // TASK-695: nothing on a fall sheet, ledge shrubs at the wall top (props), re-pinned
+    // TASK-714: the new `hillworks` stage (empty on the one-island world), re-pinned
     expect(snap).toMatchInlineSnapshot(`
       {
         "1": {
           "chunks": "87a628cc5d3a2131",
           "fields": "fde62d37a0223454",
           "height": "80e6a7c749847172",
+          "hillworks": "bce34e94222f0da8",
           "islandMap": "684e9e3500384b14",
           "layout": "ec97224b9dcc8315",
           "marina": "1343615c9ef89fa8",
@@ -62,13 +64,14 @@ describe('generateWorld — determinism', () => {
           "sdf": "d2891de7f2c7cfa2",
           "seamarks": "c932570e632a8768",
           "sites": "92a39e8e93a523e5",
-          "world": "a90c37767ac085f9",
+          "world": "62915520d0a0dad4",
           "zone": "9c62682927f431ac",
         },
         "1001": {
           "chunks": "2308622b7f481c60",
           "fields": "fde62d37a0223454",
           "height": "bb0ef8787a366ac6",
+          "hillworks": "bce34e94222f0da8",
           "islandMap": "ba527487134ebd21",
           "layout": "833741d3e076ff8e",
           "marina": "8b4af76d8d9adaa9",
@@ -77,13 +80,14 @@ describe('generateWorld — determinism', () => {
           "sdf": "2a1ea7952a200f76",
           "seamarks": "0d7eafafa2581373",
           "sites": "01928339536af183",
-          "world": "3144de066b818800",
+          "world": "7257671da1ff7a17",
           "zone": "9e88bb17fccd1405",
         },
         "42": {
           "chunks": "4a2f6ca6294e6b92",
           "fields": "fde62d37a0223454",
           "height": "4877d16f24ce42b7",
+          "hillworks": "bce34e94222f0da8",
           "islandMap": "1d62ec4b1284772f",
           "layout": "b960bfa440f8e205",
           "marina": "39ff5177b745af6a",
@@ -92,7 +96,7 @@ describe('generateWorld — determinism', () => {
           "sdf": "136183ead0ceb2fa",
           "seamarks": "bfe51c4b8f7d446c",
           "sites": "25b2db6290d7246e",
-          "world": "e9b3783fcf44d5db",
+          "world": "ed84a05093b48bde",
           "zone": "7801c71e45d188e4",
         },
       }
