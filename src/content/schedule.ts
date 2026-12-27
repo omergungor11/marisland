@@ -90,7 +90,7 @@ export const SCHEDULE = {
   },
   askDel: {
     title: 'Bu görev silinsin mi?',
-    text: 'Prompt’u da silinir. Başlattığı session’lar ve kayıttaki satırları kalır.',
+    text: 'Yazdığın iş de silinir. Başlattığı session’lar ve kayıttaki satırları kalır.',
     go: 'Görevi sil',
   },
   cost: {
@@ -111,13 +111,13 @@ export const SCHEDULE = {
     prompt: 'Ne yapılsın?',
     promptHint: 'Örnek: Dünden beri değişen dosyaları gözden geçir, sorunları raporla.',
     time: 'Saat',
-    timeHint: '09:00',
+    timeHint: 'örn. 09:00',
     days: 'Günler',
     save: 'Kaydet',
     savedOff: 'Kaydedilen görev kapalı durur; açmadan önce sorulur.',
   },
   errors: {
-    prompt: 'Prompt boş olamaz.',
+    prompt: 'Ne yapılacağını yaz.',
     time: 'Saati 09:00 biçiminde yaz.',
     days: 'En az bir gün seç.',
   },

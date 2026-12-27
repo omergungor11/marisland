@@ -5,6 +5,7 @@ import { SCHEDULE as S } from '../content/schedule.ts';
 import { STUDIO } from '../content/studio.ts';
 import { adminSpec } from '../core/params.ts';
 import { hasUnread } from '../fleet/chat-view.ts';
+import { tabStep } from '../fleet/rows.ts';
 import { needsLook } from '../fleet/schedule-view.ts';
 import { createChatTab } from './board-chat.ts';
 import type { BoardContext } from './board-context.ts';
@@ -27,7 +28,7 @@ export interface Board {
   el: HTMLElement;
   /** `<tab>[:<arg>]` (`admin=`): a KB tab opens the `KbFile.path`, `sessionlar` searches the arg. */
   show(spec: string): void;
-  /** Esc inside the card: true when a tab stepped back itself (the open job). */
+  /** Esc inside the card: true when a tab closed a question or stepped back a level itself. */
   back(): boolean;
   /** TASK-749: the open conversation's id, '' when another tab is open, null: no conversation. */
   mapFocus(): string | null;
@@ -130,8 +131,11 @@ export function createBoard(o: BoardContext): Board {
     else chatTab.removeAttribute('title');
   };
   function render(): void {
-    for (const b of tabsEl.querySelectorAll<HTMLButtonElement>('[data-tab]'))
+    for (const b of tabsEl.querySelectorAll<HTMLButtonElement>('[data-tab]')) {
       b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+      // one Tab stop for the row; the arrows walk it
+      b.tabIndex = b.dataset.tab === tab ? 0 : -1;
+    }
     chat.el.hidden = tab !== 'sohbet';
     projects.el.hidden = tab !== 'projeler';
     jobs.el.hidden = tab !== 'sessionlar' || sessView !== 'liste';
@@ -197,6 +201,16 @@ export function createBoard(o: BoardContext): Board {
       AdminTab | undefined;
     if (t) setTab(t);
   };
+  const onTabKey = (e: KeyboardEvent): void => {
+    const all = [...tabsEl.querySelectorAll<HTMLButtonElement>('[data-tab]')];
+    const to = tabStep(e.key, all.indexOf(e.target as HTMLButtonElement), all.length);
+    if (to === null || e.ctrlKey || e.metaKey || e.altKey) return;
+    // the camera uses the arrows too
+    e.preventDefault();
+    e.stopPropagation();
+    all[to].focus();
+    setTab(all[to].dataset.tab as AdminTab);
+  };
   const onSearch = (): void => {
     if (tab === 'sessionlar') {
       jobs.query = search.value;
@@ -231,6 +245,7 @@ export function createBoard(o: BoardContext): Board {
   viewsEl.addEventListener('click', onViews);
   sessViewsEl.addEventListener('click', onSessViews);
   tabsEl.addEventListener('click', onTabs);
+  tabsEl.addEventListener('keydown', onTabKey);
   search.addEventListener('input', onSearch);
   syncSearch();
 
@@ -274,7 +289,11 @@ export function createBoard(o: BoardContext): Board {
     // TASK-749: the conversation whose route the map shows; '' on another tab
     mapFocus: () => (tab === 'sohbet' ? chat.current() || null : ''),
     back: () =>
-      tab === 'sohbet' ? chat.back() : tab === 'sessionlar' && sessView === 'liste' && jobs.back(),
+      tab === 'sohbet'
+        ? chat.back()
+        : tab === 'projeler'
+          ? projects.back()
+          : tab === 'sessionlar' && sessionViews[sessView].back(),
     refresh() {
       if (tab === 'sohbet' || tab === 'projeler' || tab === 'sessionlar' || summary()) render();
       else {
@@ -286,6 +305,7 @@ export function createBoard(o: BoardContext): Board {
     dispose() {
       if (searchTimer) clearTimeout(searchTimer);
       tabsEl.removeEventListener('click', onTabs);
+      tabsEl.removeEventListener('keydown', onTabKey);
       viewsEl.removeEventListener('click', onViews);
       sessViewsEl.removeEventListener('click', onSessViews);
       report.dispose();

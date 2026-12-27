@@ -64,9 +64,19 @@ export function logBlocks(lines: readonly FleetLine[]): LogBlock[] {
     const kind = (
       { system: 'note', user: 'prompt', assistant: 'say', result: 'end', stderr: 'err' } as const
     )[l.kind];
-    if (kind) out.push({ kind, key: l.seq, last: l.seq, line: l });
+    if (kind) out.push({ kind, key: l.seq, last: l.seq, line: said(l) });
   }
   return out;
+}
+
+/** A run's first line is the bridge's English ("init · opus · 18 tools · …"). */
+function said(l: FleetLine): FleetLine {
+  if (l.kind !== 'system') return l;
+  const text = l.text.replace(
+    /^init · (.*?) · (\d+) tools\b/,
+    (_, model: string, n: string) => `${V.log.init} · ${model} · ${V.log.toolCount(n)}`,
+  );
+  return text === l.text ? l : { ...l, text };
 }
 
 export interface RunView {

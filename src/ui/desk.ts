@@ -3,7 +3,7 @@ import { ADMIN, FLEET_CARD } from '../content/fleet.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import type { KbApi } from '../fleet/kb.ts';
 import { createDrafts } from '../fleet/composer.ts';
-import { waitingItems } from '../fleet/inbox.ts';
+import { inboxItems, waitingJobs } from '../fleet/inbox.ts';
 import { gatedSessions, parseDockMark, termSession, type DockFace } from '../fleet/term.ts';
 import type { ThemeId } from '../world/types.ts';
 import { DOCK_TERM } from '../content/dock-term.ts';
@@ -217,7 +217,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     o.onLayout(layout);
   }
   const state = (): void => {
-    const n = waitingItems(store).length;
+    const n = waitingJobs(inboxItems(store));
     const wide = inspector.mode === 'wide';
     if (n === waiting && wide === board) return;
     waiting = n;

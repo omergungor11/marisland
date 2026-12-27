@@ -28,7 +28,7 @@ import { relTime } from '../fleet/sessions.ts';
 import { stateGlyph, workState } from '../fleet/state.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import type { BoardContext } from './board-context.ts';
-import { put, setHtml } from './dom.ts';
+import { put, setHtml, typedIn } from './dom.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
@@ -41,6 +41,8 @@ import { escHtml as esc } from './md.ts';
 export interface ScheduleView {
   el: HTMLElement;
   render(): void;
+  /** Esc: the open question or the form closes, the focus goes back to what opened it. */
+  back(): boolean;
   /**
    * `new`, `on,<n>`, `run,<n>`, `del,<n>` (n-th schedule), `sabah` (the question before the morning
    * summary); with the mock also `off`, `empty`, `sabah-sohbet`, `sabah-sinir`.
@@ -234,32 +236,47 @@ export function createScheduleView(
     asking = null;
     morningAsk.innerHTML = '';
   };
-  /** The one press that approves a run a day. */
-  const approveMorning = (e: MouseEvent): void => {
-    if (!asking || e.detail > 1 || e.timeStamp - asking.at < INBOX.armMs) return;
+  /** The time in the question; one that is no time is said so, under it. */
+  const morningTime = (): string | null => {
     const time = parseTime(
       morningAsk.querySelector<HTMLInputElement>('[data-f="m-time"]')?.value ?? '',
     );
-    if (!time) {
-      const err = morningAsk.querySelector<HTMLElement>('.mar-aerr')!;
-      put(err, S.errors.time);
-      err.hidden = false;
-      return focusOn('[data-f="m-time"]');
-    }
+    const err = morningAsk.querySelector<HTMLElement>('.mar-aerr')!;
+    put(err, time ? '' : S.errors.time);
+    err.hidden = !!time;
+    return time;
+  };
+  /** The one press that approves a run a day. */
+  const approveMorning = (e: MouseEvent): void => {
+    if (!asking || e.detail > 1 || e.timeStamp - asking.at < INBOX.armMs) return;
+    const time = morningTime();
+    if (!time) return focusOn('[data-f="m-time"]');
     const { cap } = asking;
     closeMorning();
     send({ type: 'schedule', op: 'morning', on: true, time, capUsd: cap });
     focusAfter = '[data-act="m-switch"]';
+  };
+  const cancelMorning = (): void => {
+    closeMorning();
+    focusAfter = state()?.morning?.enabled ? '[data-act="m-time"]' : '[data-act="m-switch"]';
+  };
+  const cancelAsk = (): void => {
+    if (!ask) return;
+    focusAfter = `[data-k="${ask.kind === 'on' ? 'switch' : ask.kind}:${ask.id}"]`;
+    ask = null;
+  };
+  const cancelForm = (): void => {
+    const opener = form?.edit ? `[data-k="edit:${form.id}"]` : '.mar-sch-add';
+    closeForm();
+    focusAfter = opener;
   };
   const onMorning = (act: string, e: MouseEvent): void => {
     const m = state()?.morning;
     if (!m) return;
     if (act === 'm-open') return o.openChat(M.id);
     if (act === 'm-yes') approveMorning(e);
-    else if (act === 'm-no') {
-      closeMorning();
-      focusAfter = m.enabled ? '[data-act="m-time"]' : '[data-act="m-switch"]';
-    } else if (act === 'm-off' || (act === 'm-switch' && m.enabled)) {
+    else if (act === 'm-no') cancelMorning();
+    else if (act === 'm-off' || (act === 'm-switch' && m.enabled)) {
       closeMorning();
       send({ type: 'schedule', op: 'morning', on: false });
     } else if (!m.why && !asking) openMorning(m);
@@ -480,9 +497,8 @@ export function createScheduleView(
     if (d.act === 'new') return openForm();
     if (d.act === 'save') return submit();
     if (d.act === 'form-cancel') {
-      closeForm();
-      render();
-      return focusOn('.mar-sch-add');
+      cancelForm();
+      return render();
     }
     if (d.act === 'log') logOpen = !logOpen;
     else if (d.act === 'pause')
@@ -497,10 +513,8 @@ export function createScheduleView(
         focusAfter = '[data-act="no"]';
       } else if (d.act === 'switch' || d.act === 'ok')
         send({ type: 'schedule', op: 'switch', id: s.id, on: false });
-      else if (d.act === 'no' && ask) {
-        focusAfter = `[data-k="${ask.kind === 'on' ? 'switch' : ask.kind}:${s.id}"]`;
-        ask = null;
-      } else if (d.act === 'yes' && ask) {
+      else if (d.act === 'no' && ask) cancelAsk();
+      else if (d.act === 'yes' && ask) {
         // neither the second click of a double click nor a press before it can have been read
         if (e.detail > 1 || e.timeStamp - ask.at < INBOX.armMs) return;
         confirm(s, ask.kind);
@@ -510,6 +524,12 @@ export function createScheduleView(
   };
   /** A held key must not walk through a question. */
   const onKey = (e: KeyboardEvent): void => {
+    // Enter in the time field only checks it: the daily run stays a press on "Evet, …"
+    if (e.key === 'Enter' && !e.isComposing && (e.target as HTMLElement).dataset.f === 'm-time') {
+      e.preventDefault();
+      morningTime();
+      return;
+    }
     if (e.repeat && (e.key === 'Enter' || e.key === ' ') && (e.target as Element).closest('button'))
       e.preventDefault();
   };
@@ -519,6 +539,17 @@ export function createScheduleView(
   return {
     el,
     render,
+    back() {
+      if (asking) cancelMorning();
+      else if (ask) cancelAsk();
+      else if (!form) return false;
+      else if (typedIn(formEl)) {
+        focusOn('[data-act="form-cancel"]');
+        return true;
+      } else cancelForm();
+      render();
+      return true;
+    },
     show(arg) {
       const [what, n] = arg.split(',');
       const s = store.schedules?.items[Number(n ?? 1) - 1];

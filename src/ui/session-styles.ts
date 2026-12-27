@@ -128,6 +128,8 @@ export const SESSION_CSS = `
 .mar-fterm .mar-fterm-go{background:var(--acc,${UI.secondary});color:var(--on-acc,#fff);}
 .mar-fterm .mar-fterm-go[aria-disabled="true"]{background:#3B3A5A12;color:${quiet};box-shadow:none;cursor:default;}
 .mar-fterm .mar-fterm-stop{background:#3B3A5A12;}
+.mar-fterm .mar-fterm-stop[data-sure]{background:#B83A32;color:#FFFFFF;}
+.mar-fterm .mar-fterm-keep[hidden]{display:none;}
 .mar-lg:has(>.mar-lg-body:focus-visible),.mar-insp .mar-ses-term:focus-visible{outline:2.5px solid ${UI.ink};outline-offset:-2.5px;border-radius:8px;}
 @media (hover:hover){.mar-ses-parent:hover,.mar-ses-chain button:hover,.mar-ses-out button:hover,.mar-lg-fold:hover,.mar-lg-older:hover,.mar-ses-term li button:hover,.mar-fterm-stop:hover{filter:brightness(.94);}}
 /* short viewports: the log keeps its room */
@@ -210,6 +212,9 @@ export const JOB_CSS = `
 .mar-jobs .mar-jreply textarea,.mar-jobs .mar-jredo textarea{box-sizing:border-box;width:100%;}
 .mar-job-acts{position:relative;width:100%;display:flex;align-items:center;gap:8px;}
 .mar-job-acts>span:empty{display:none;}
+.mar-jwait>.mar-job-acts{width:auto;}
+.mar-jwait>.mar-job-acts>.mar-jmenu{left:auto;right:0;}
+.mar-jwait:has(.mar-job-acts) p{flex-basis:150px;}
 .mar-job-acts>.mar-jmenu{right:auto;left:0;}
 .mar-job-reply{width:100%;}
 .mar-job-reply:empty{display:none;}

@@ -40,6 +40,8 @@ export interface RouteCard {
   watch(): void;
   /** Opens the name field of "Tarif olarak kaydet". */
   name(): void;
+  /** Esc: closes that field when it is on screen. */
+  back(): boolean;
 }
 
 export function createRouteCard(o: RouteCardOptions): RouteCard {
@@ -132,6 +134,9 @@ export function createRouteCard(o: RouteCardOptions): RouteCard {
     guard.press(answerOf(e), e.timeStamp);
   };
   const onClick = (e: MouseEvent): void => {
+    // the card answers for its own buttons: a redraw detaches them, and the conversation's handler
+    // would then read "stop" as the composer's
+    e.stopPropagation();
     const t = e.target as Element;
     if (t.closest('.mar-route-keep')) return e.detail > 1 ? undefined : keepIt();
     if (t.closest('.mar-route-nokeep')) return closeName();
@@ -192,5 +197,10 @@ export function createRouteCard(o: RouteCardOptions): RouteCard {
     say: (text) => put(held, text),
     watch,
     name: openName,
+    back() {
+      if (form.hidden || !form.offsetParent) return false;
+      closeName();
+      return true;
+    },
   };
 }

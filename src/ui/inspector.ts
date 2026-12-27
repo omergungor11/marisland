@@ -6,7 +6,7 @@ import type { FleetStore } from '../fleet/client.ts';
 import type { Drafts } from '../fleet/composer.ts';
 import type { KbApi } from '../fleet/kb.ts';
 import { isLive } from '../fleet/protocol.ts';
-import { waitingItems, waitingSummary, type InboxItem } from '../fleet/inbox.ts';
+import { inboxItems, waitingJobs, waitingSummary, type InboxItem } from '../fleet/inbox.ts';
 import { formatDuration } from '../fleet/rows.ts';
 import type { ThemeId } from '../world/types.ts';
 import { createBoard } from './board.ts';
@@ -146,6 +146,10 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     ...shared,
     onFocusLost: () => takeFocus(),
     onSession: (id) => go({ kind: 'session', id }, 'push'),
+    onRoute: (chat) => {
+      board.show(`sohbet:${chat}`);
+      go({ kind: 'board' }, 'push');
+    },
   });
   const list = createFleetList({
     ...shared,
@@ -238,7 +242,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
         ? ''
         : box
           ? items.length
-            ? INBOX.sub(items.length, formatDuration(now - items[0].since))
+            ? INBOX.sub(waitingJobs(items), formatDuration(now - items[0].since))
             : INBOX.subEmpty
           : `${t ? o.islandName(t) : P.fleetIslands(Object.keys(THEMES).length)} · ${P.liveCount(live)}`,
     );
@@ -285,8 +289,10 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     else if (how === 'push' && view) trail.push(view);
     apply(v);
     o.onView();
-    // the button that led here is gone with its view
-    if (had && !el.contains(document.activeElement)) takeFocus();
+    // the button that led here is gone with its view; a hidden one still counts as focused until
+    // the next frame, then the focus would fall to the page
+    const now = document.activeElement;
+    if (had && (!el.contains(now) || now?.closest('[hidden]'))) takeFocus();
   }
 
   function takeFocus(): void {
@@ -338,6 +344,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     e.preventDefault();
     // an open job closes before the wide mode steps back (TASK-744)
     if (view.kind === 'board' && board.back()) return;
+    if (view.kind === 'session' && term.back()) return;
     back();
   };
   backBtn.addEventListener('click', back);
@@ -401,9 +408,9 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     },
     render(now) {
       if (!view) return;
-      const items = waitingItems(store);
+      const items = inboxItems(store);
       waitBtn.hidden = items.length === 0 || view.kind === 'inbox';
-      put(waitText, C.waiting(items.length));
+      put(waitText, C.waiting(waitingJobs(items)));
       waitBtn.title = waitingSummary(items);
       renderNav(view, items, now);
       if (view.kind === 'board') return board.refresh();

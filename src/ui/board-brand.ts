@@ -14,8 +14,8 @@ import type {
 } from '../fleet/protocol.ts';
 import type { BoardContext } from './board-context.ts';
 import { diffHtml } from './board-studio.ts';
-import { put, setHtml } from './dom.ts';
-import { escHtml as esc } from './md.ts';
+import { put, setHtml, typedIn } from './dom.ts';
+import { escHtml as esc, renderMd } from './md.ts';
 
 /**
  * Projeler → a brand's knowledge (TASK-738): its sections, "Markayı tanı", the form and the bridge's
@@ -28,6 +28,8 @@ export interface BrandView {
   readonly brand: string;
   open(id: string): void;
   render(): void;
+  /** Esc: preview → form → knowledge → the project cards. */
+  back(): boolean;
   /** `<brand>[,<what>]`; what = `learned`, `preview`, `edit`, `jobs` (captures). */
   show(arg: string): void;
   /** After `show`, once the view is on screen: captures that start at a part of it. */
@@ -41,6 +43,9 @@ interface Draft {
   sections: BrandSections;
   proposal?: string;
 }
+
+/** A section's own line breaks stay: only its "- " lines are a list. */
+const lineByLine = (text: string): string => text.replace(/\n(?!\s*[-*] )/g, '\n\n');
 
 export function createBrandView(
   o: BoardContext,
@@ -186,7 +191,7 @@ export function createBrandView(
     const body = k.text
       ? `<div class="mar-brand-secs">${SECTION_IDS.map(
           (id) =>
-            `<section><h4>${esc(B.sections[id].heading)}</h4><p${s[id] ? '' : ' data-none'}>${esc(s[id] || B.unknown)}</p></section>`,
+            `<section><h4>${esc(B.sections[id].heading)}</h4>${s[id] ? `<div class="mar-md">${renderMd(lineByLine(s[id]))}</div>` : `<p data-none>${esc(B.unknown)}</p>`}</section>`,
         ).join('')}</div>`
       : `<p class="mar-stu-none">${esc(B.empty)}</p>`;
     return `${body}${acts}${how}${jobsHtml(k)}`;
@@ -357,6 +362,28 @@ export function createBrandView(
     },
     open,
     render,
+    back() {
+      if (!brand) return false;
+      if (shown) {
+        if (formOpen && draft) {
+          openForm(draft);
+          focusAfter = '[data-act="preview"]';
+        } else {
+          toRead();
+          focusAfter = '[data-act="see"]';
+        }
+      } else if (formOpen) {
+        // what a preview was made from counts as typed too: the rebuilt form starts with it
+        const was = known()?.sections;
+        if (typedIn(formEl) || SECTION_IDS.some((id) => draft?.sections[id] !== was?.[id])) {
+          if (!o.capture) formEl.querySelector<HTMLElement>('[data-act="cancel"]')?.focus();
+          return true;
+        }
+        toRead();
+      } else leave();
+      render();
+      return true;
+    },
     show(arg) {
       const [id = '', what] = arg.split(',');
       wanted = what;

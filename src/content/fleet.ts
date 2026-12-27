@@ -85,6 +85,9 @@ export const FLEET_STATUS = {
   stroke: 2.2,
 } as const;
 
+/** Money as the panel writes it, everywhere ("$0.31"). */
+export const money = (usd: number): string => `$${usd.toFixed(2)}`;
+
 /** Session view (M41, `ui/fleet-term.ts`): buttons, result bar; its states and copy are in `content/session-view.ts`. */
 export const FLEET_TERM = {
   newTitle: 'Bu adada yeni session',
@@ -93,10 +96,10 @@ export const FLEET_TERM = {
   stop: 'Durdur',
   noLines: 'Henüz satır yok',
   newHint:
-    'İlk prompt session’ı başlatır; başlık prompt’un ilk satırı olur. Enter gönderir, Shift+Enter yeni satır açar.',
+    'İlk yazdığın session’ı başlatır; ilk satırı başlık olur. Enter gönderir, Shift+Enter yeni satır açar.',
   offline: 'Bridge bağlı değil, komut gitmedi',
   turns: (n: number): string => `${n} tur`,
-  cost: (usd: number): string => `$${usd.toFixed(2)}`,
+  cost: (usd: number): string => money(usd),
   /** Prompt box height (px): min, max (it grows with the text up to max). */
   promptPx: [38, 120] as const,
   /**
@@ -202,6 +205,9 @@ export const FLEET_DURATION = {
   min: 'dk',
   hour: 'sa',
   day: 'g',
+  /** The work of a job, apart from a session's span, which may hold hours of waiting. */
+  worked: (t: string): string => `${t} çalışma`,
+  withWait: (t: string): string => `${t} (bekleme dahil)`,
 } as const;
 
 /** Deterministic `?fleet=mock` feed (label 'fleet-mock', seeded by `seed`). */
@@ -759,11 +765,8 @@ export const ADMIN = {
     /** A live run past this is flagged "uzun"; a terminal main thread past `longOpenMs` since it opened. */
     longRunMs: 30 * 60_000,
     longOpenMs: 4 * 3_600_000,
-    /** Under a minute; above an hour the strip counts in hours ("6,5 sa"), never in days. */
+    /** A total under a minute; from there "5 sa 49 dk", never days (`formatRunTime`). */
     short: '<1 dk',
-    minutes: (m: number): string => `${m} dk`,
-    hours: (h: number): string =>
-      `${(h < 100 ? Math.round(h * 10) / 10 : Math.round(h)).toString().replace('.', ',')} sa`,
     none: '—',
     atLeast: '≥ ',
     long: 'uzun',
@@ -885,7 +888,6 @@ export const FLEET_CARD = {
   /** Pick sphere: radius = `lengthShare` × hull length, centre at the deck (`hullH − draft`) + `lift` (u). */
   pick: { lengthShare: 0.5, lift: 0.3 },
   kind: 'Kurye',
-  idle: 'kurye boşta',
   status: {
     pending: 'bekliyor',
     sailing: 'yolda',
@@ -893,9 +895,9 @@ export const FLEET_CARD = {
     returning: 'rapor dönüyor',
     idle: 'boşta',
   },
-  /** More pending gates of this island behind the shown one ("+1 kapı"). */
-  more: (n: number): string => `+${n} kapı`,
-  openChild: 'Child session’ı aç',
+  /** More pending gates of this island behind the shown one. */
+  more: (n: number): string => `+${n} onay daha`,
+  openChild: 'Alt session’ı aç',
   openParent: 'Ana session’ı aç',
   /** Idle ship: the island's last voyage ("Son sefer → Design · tamamlandı · 12 dk önce"). */
   last: (to: string, status: string, ago: string): string =>

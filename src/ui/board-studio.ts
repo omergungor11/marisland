@@ -15,7 +15,7 @@ import { namePrefix, parseDef } from '../fleet/studio-file.ts';
 import { studioIsland } from '../fleet/studio-view.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import type { BoardContext } from './board-context.ts';
-import { put, setHtml } from './dom.ts';
+import { put, setHtml, typedIn } from './dom.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
@@ -26,6 +26,8 @@ import { escHtml as esc } from './md.ts';
 export interface StudioView {
   el: HTMLElement;
   render(): void;
+  /** Esc: the preview goes back to the form, the form to the list. */
+  back(): boolean;
   /**
    * `<island>[,<what>[,<n>]]`; what = `new-agent`, `new-skill`, `tpl` (an agent from a template),
    * `view`, `edit`, `preview`, `del` (n-th entry); with the mock also `off`, `empty`.
@@ -239,6 +241,12 @@ export function createStudioView(o: BoardContext): StudioView {
     form = null;
     formEl.innerHTML = '';
   };
+  const cancelForm = (): void => {
+    const back = form?.edit ? `edit:${keyOf(form.edit)}` : `new:${form?.kind}`;
+    closeForm();
+    waiting = null;
+    focusAfter = `[data-k="${CSS.escape(back)}"]`;
+  };
   const value = (f: string): string =>
     formEl.querySelector<HTMLInputElement>(`[data-f="${f}"]`)?.value ?? '';
   const submit = (): void => {
@@ -403,12 +411,8 @@ export function createStudioView(o: BoardContext): StudioView {
       if (!t) return;
       openForm(kind, null, { ...t, tools: t.tools ?? [] });
     } else if (d.act === 'preview') submit();
-    else if (d.act === 'cancel') {
-      const back = form?.edit ? `edit:${keyOf(form.edit)}` : `new:${form?.kind}`;
-      closeForm();
-      waiting = null;
-      focusAfter = `[data-k="${CSS.escape(back)}"]`;
-    } else if (d.act === 'back') leavePreview();
+    else if (d.act === 'cancel') cancelForm();
+    else if (d.act === 'back') leavePreview();
     else if (d.act === 'apply') {
       if (!shown || waiting) return;
       // neither the second click of a double click nor a press before it can have been read
@@ -438,6 +442,16 @@ export function createStudioView(o: BoardContext): StudioView {
   return {
     el,
     render,
+    back() {
+      if (shown) leavePreview();
+      else if (!form) return false;
+      else if (typedIn(formEl)) {
+        focusOn('.mar-stu-form [data-act="cancel"]');
+        return true;
+      } else cancelForm();
+      render();
+      return true;
+    },
     show(arg) {
       const [isle, what, n] = arg.split(',');
       const t = THEME_IDS.find((x) => x === isle);

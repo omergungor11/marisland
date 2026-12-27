@@ -724,6 +724,9 @@ export function createChatTab(
     const had = document.activeElement as HTMLElement | null;
     const inside = !!had && el.contains(had);
     draw();
+    // a press put the focus on a card's title: after the conversation has moved, it is in view
+    const on = document.activeElement;
+    if (on !== had && on?.matches('.mar-route h4')) on.scrollIntoView({ block: 'nearest' });
     // the focused button went away with what it was for: the title, never another button
     if (inside && (!had.isConnected || had.closest('[hidden]'))) {
       if (!el.contains(document.activeElement) || document.activeElement === had) focus(title);
@@ -872,6 +875,15 @@ export function createChatTab(
     },
     current: () => (cur === NEW ? '' : cur),
     back() {
+      for (const n of nodes.values()) if (n.card?.back()) return true;
+      const keep = recipesEl.offsetParent
+        ? recipesEl.querySelector<HTMLElement>(`[data-k="recipe:${CSS.escape(dropAsk)}:keep"]`)
+        : null;
+      if (dropAsk && keep) {
+        // the same as "Vazgeç": back onto the button that asked
+        onRecipe(keep as HTMLButtonElement);
+        return true;
+      }
       if (confirmDel) {
         confirmDel = false;
         render();

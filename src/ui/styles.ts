@@ -356,7 +356,7 @@ export const FLEET_PANEL_CSS = `
 .mar-fblock-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mar-fblock .mar-fleet-live{padding:4px 8px;font-size:11px;}
 .mar-hud-instant .mar-fhalo{animation:none!important;}
-@media (prefers-reduced-motion:reduce){.mar-fdot .mar-fhalo{animation:none;}}
+@media (prefers-reduced-motion:reduce){.mar-fdot[data-s="running"] .mar-fhalo{animation:none;}}
 /* island disc and route arrow of a hand-off: inbox and courier card */
 .mar-fgate-disc{width:22px;height:22px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;color:#fff;box-shadow:inset 0 -2px 0 #3B3A5A1F;}
 .mar-fgate-disc svg{display:block;width:13px;height:13px;}
@@ -423,9 +423,17 @@ export const ADMIN_CSS = `
 .mar-admin-search:focus-visible{box-shadow:inset 0 0 0 2px ${UI.secondary};outline:none;}
 .mar-admin-search::placeholder{color:${muted(0.5)};}
 .mar-admin-tabs{flex:none;align-self:flex-start;display:flex;gap:2px;max-width:100%;padding:3px;background:#3B3A5A14;border-radius:999px;}
-.mar-admin-tabs button{border:0;background:none;border-radius:999px;padding:7px 12px;font:700 13px/1 'Nunito',sans-serif;white-space:nowrap;color:#3B3A5AAA;cursor:pointer;}
+.mar-admin-tabs button{border:0;background:none;border-radius:999px;padding:7px 12px;font:700 13px/1 'Nunito',sans-serif;white-space:nowrap;color:#3B3A5AC4;cursor:pointer;}
 .mar-admin-tabs button[aria-selected="true"]{background:#FFFFFF;color:${UI.ink};box-shadow:0 2px 0 #3B3A5A22;}
 @media (max-width:480px){.mar-admin-tabs button{padding:7px 8px;}}
+/* touch: 36 px to hit; a filter disc keeps its size, a clear rim around it takes the finger */
+@media (pointer:coarse){
+  .mar-admin-tabs button,.mar-insp .mar-insp-x,.mar-insp .mar-aisle,.mar-insp .mar-jobs-isles .mar-asf{min-height:36px;}
+  .mar-insp .mar-insp-btn.mar-insp-x{min-width:36px;}
+  .mar-insp .mar-jobs-isles{row-gap:12px;}
+  .mar-insp .mar-jobs-isles .mar-asdisc{position:relative;}
+  .mar-insp .mar-jobs-isles .mar-asdisc::after{content:'';position:absolute;inset:-11px -3px;}
+}
 .mar-admin-body{position:relative;flex:1;min-height:0;border-top:${line};}
 .mar-admin-projects,.mar-admin-src,.mar-admin-files,.mar-admin-doc{scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;overscroll-behavior:contain;}
 /* Projeler */

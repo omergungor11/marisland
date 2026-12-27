@@ -133,6 +133,7 @@ export const JOBS = {
     stop: 'Durdur',
     /** The second press: a card can move under the pointer. */
     stopSure: 'Evet, durdur',
+    stopKeep: 'Vazgeç',
     retry: 'Tekrar dene',
     pin: 'Sabitle',
     unpin: 'Sabitlemeyi kaldır',
@@ -310,7 +311,9 @@ export const SESSION_VIEW = {
   nowMax: 220,
   log: {
     label: 'Session kaydı',
-    prompt: 'Prompt',
+    prompt: 'İstek',
+    init: 'başlangıç',
+    toolCount: (n: string): string => `${n} araç`,
     tools: (n: number): string => `${n} araç çağrısı`,
     failed: (n: number): string => `${n} hata`,
     earlier: (n: number): string => `önceki ${n} araç çağrısı`,
@@ -338,9 +341,9 @@ export const SESSION_VIEW = {
   tailLines: 2000,
   box: {
     running: 'Sonrası için yaz…',
-    done: 'Devam prompt’u yaz…',
+    done: 'Devamını yaz…',
     fresh: 'Ne yapılsın?',
-    label: 'Prompt',
+    label: 'Yazılacak iş',
     sending: 'Gönderiliyor…',
     held: {
       queued: 'Session sırada. Taslağın burada durur, iş bitince gönderebilirsin.',

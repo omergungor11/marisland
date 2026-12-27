@@ -4,6 +4,7 @@
  * anything on the card, so a press on a card that is no longer the drawn one can be dropped.
  */
 import { CHAT, CHAT_VIEW } from '../content/chat.ts';
+import { money } from '../content/fleet.ts';
 import { THEMES } from '../content/themes.ts';
 import type { ChatRoute, ChatTurn, FleetIsland, RouteRun } from './protocol.ts';
 
@@ -80,8 +81,6 @@ export function dayText(at: number, tzMin: number): string {
   const [y, m, d] = new Date(at + tzMin * 60_000).toISOString().slice(0, 10).split('-');
   return `${d}.${m}.${y}`;
 }
-
-const money = (usd: number): string => `$${usd.toFixed(2)}`;
 
 function estimateText(e: ChatRoute['estimate']): string {
   const parts = [

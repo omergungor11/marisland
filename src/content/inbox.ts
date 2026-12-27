@@ -13,6 +13,7 @@ export const INBOX = {
   /** Breakdown of the count (tips). */
   gates: (n: number): string => `${n} devir onayı`,
   asks: (n: number): string => `${n} terminal sorusu`,
+  routes: (n: number): string => `${n} duran rota`,
   since: (t: string): string => `${t} bekliyor`,
   sinceNow: 'yeni geldi',
   gate: {
@@ -26,6 +27,10 @@ export const INBOX = {
   ask: {
     elsewhere: 'Buradan cevaplanamaz. Cevabı session’ın açık olduğu terminalde ver.',
     open: 'Session’a bak',
+  },
+  route: {
+    kind: 'Rota',
+    elsewhere: 'Rota kartından sürdürülür. Sen devam ettirmeden sonraki adım başlamaz.',
   },
   next: 'Sonraki',
   sending: 'Gönderiliyor…',

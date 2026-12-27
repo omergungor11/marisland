@@ -1,4 +1,4 @@
-import { ADMIN, FLEET_TERM } from '../content/fleet.ts';
+import { ADMIN, FLEET_DURATION, FLEET_TERM } from '../content/fleet.ts';
 import { SCHEDULE } from '../content/schedule.ts';
 import { JOBS as J, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
@@ -14,6 +14,7 @@ import {
   type JobActions,
 } from '../fleet/job-actions.ts';
 import { createMarkStore, pruneMarks, setMark } from '../fleet/job-marks.ts';
+import { createSure } from '../fleet/sure.ts';
 import {
   boardOf,
   buildJobs,
@@ -35,13 +36,7 @@ import {
 import type { FleetProject, FleetSession } from '../fleet/protocol.ts';
 import { costText, turnsText, workText } from '../fleet/report.ts';
 import { clipWords, tidyPaths } from '../fleet/report-text.ts';
-import {
-  formatDuration,
-  glyphSvg,
-  sessionDuration,
-  syncKeyed,
-  terminalMark,
-} from '../fleet/rows.ts';
+import { formatDuration, glyphSvg, sessionSpan, syncKeyed, terminalMark } from '../fleet/rows.ts';
 import { pageOf, relTime } from '../fleet/sessions.ts';
 import { longRunning } from '../fleet/stats.ts';
 import { usableAgents } from '../fleet/studio-view.ts';
@@ -220,9 +215,8 @@ export function createJobsTab(
   const drafts = createDrafts();
   /** The job whose menu, reply box or "try again" form is open ('' none). */
   let menuId = '';
-  /** The job whose "Durdur" was pressed once ('' none); it falls back by itself. */
-  let armed = '';
-  let armTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The job whose "Durdur" was pressed once; it falls back by itself. */
+  const sure = createSure((id) => fallBack(id));
   let replyId = '';
   let replyFor = '';
   let redoId = '';
@@ -315,17 +309,18 @@ export function createJobsTab(
     ].join('');
     return list ? `<span class="mar-jtags">${list}</span>` : '';
   };
+  const worked = (job: Job): string => FLEET_DURATION.worked(workText(job.totals.workMs));
   const meta = (job: Job, now: number, tz: number): string => {
     if (job.column === 'waiting') return sinceText(job.waits[0].since, now);
     const count = job.steps.length > 1 ? J.steps(stepsDone(job), job.steps.length) : '';
     if (job.column === 'running')
-      return [job.idle ? relTime(job.updatedAt, now, tz) : workText(job.totals.workMs), count]
+      return [job.idle ? relTime(job.updatedAt, now, tz) : worked(job), count]
         .filter(Boolean)
         .join(' · ');
     const files = job.files.length + job.moreFiles;
     return [
       relTime(job.endedAt ?? job.updatedAt, now, tz),
-      workText(job.totals.workMs),
+      worked(job),
       job.totals.costUsd === null ? '' : costText(job.totals),
       files ? J.files(files) : '',
     ]
@@ -354,10 +349,14 @@ export function createJobsTab(
         J.act.route,
       );
     if (act === 'decide' || act === 'ask') return '';
-    const sure = act === 'stop' && armed === job.id;
-    const tone = sure ? 'sure' : act === 'stop' ? 'quiet' : '';
-    const label = sure ? J.act.stopSure : J.act[act];
-    return button(job, `do:${job.id}:${act}`, `data-do="${act}"`, label, tone);
+    // with the menu open the question stands there
+    const ask = act === 'stop' && sure.id === job.id && menuId !== job.id;
+    const tone = ask ? 'sure' : act === 'stop' ? 'quiet' : '';
+    const label = ask ? J.act.stopSure : J.act[act];
+    const main = button(job, `do:${job.id}:${act}`, `data-do="${act}"`, label, tone);
+    return ask
+      ? main + button(job, `do:${job.id}:keep`, 'data-do="keep"', J.act.stopKeep, 'quiet')
+      : main;
   };
   /** Why the last command of this job was not taken ('' none). */
   const problemOf = (job: Job): string =>
@@ -487,7 +486,7 @@ export function createJobsTab(
   // ---- one job -----------------------------------------------------------------------------------
   const stepFacts = (s: FleetSession, now: number): string =>
     [
-      sessionDuration(s, now),
+      sessionSpan(s, now),
       ...(isTerminal(s) ? [] : [FLEET_TERM.turns(s.turns)]),
       ...(s.costUsd !== undefined ? [FLEET_TERM.cost(s.costUsd)] : []),
     ].join(' · ');
@@ -545,7 +544,7 @@ export function createJobsTab(
     if (jobTitle.textContent !== job.title) jobTitle.textContent = job.title;
     const facts = [
       relTime(job.startedAt, now, tz),
-      workText(job.totals.workMs),
+      worked(job),
       job.totals.costUsd === null ? '' : costText(job.totals),
       job.totals.sessions && !job.terminal ? J.turns(turnsText(job.totals)) : '',
     ]
@@ -568,6 +567,10 @@ export function createJobsTab(
     const { main } = actionsOf(job);
     // what waits has its button above
     setHtml(jobMain, job.waits.length || !main ? '' : mainButton(job, main));
+    // "…" stands beside the job's actions: under a waiting box they are in that box
+    const box = jobWaits.querySelector<HTMLElement>('.mar-jwait:last-child');
+    if (box && jobActs.parentElement !== box) box.append(jobActs);
+    else if (!box && jobActs.nextElementSibling !== jobReply) jobReply.before(jobActs);
     setMore(jobMore, job);
     setNote(jobNote, noteOf(job));
     stepsHead.textContent = J.stepsHead(job.steps.length);
@@ -607,7 +610,7 @@ export function createJobsTab(
       menu.el.remove();
       return;
     }
-    menu.draw(job.id, job.title, items, armed === job.id);
+    menu.draw(job.id, job.title, items, sure.id === job.id);
     if (menu.el.parentElement !== host) {
       host.append(menu.el);
       reveal = menu.el;
@@ -762,7 +765,7 @@ export function createJobsTab(
     colsEl.scrollTop = 0;
   };
   const showJob = (id: string): void => {
-    arm('');
+    sure.clear();
     openId = id;
     menuId = replyId = replyFor = redoId = '';
     for (const n of stepNodes.values()) n.remove();
@@ -794,8 +797,22 @@ export function createJobsTab(
     render();
     focusOn(openId ? `more:${id}` : `job:${id}`);
   };
+  /** "Vazgeç", Esc or the lapse: "Durdur" again, with the keyboard back on it. */
+  const fallBack = (id: string): void => {
+    const on = document.activeElement as HTMLElement | null;
+    const k = on && el.contains(on) ? (on.dataset.k ?? '') : '';
+    render();
+    if (/^(menu|do:.*):(keep|stop)$/.test(k))
+      focusOn(menuId === id ? 'menu:stop' : `do:${id}:stop`);
+  };
+  const keepGoing = (): void => {
+    const id = sure.id;
+    sure.clear();
+    fallBack(id);
+  };
   const back = (): boolean => {
-    if (menuId) closeMenu();
+    if (sure.id) keepGoing();
+    else if (menuId) closeMenu();
     else if (redoId) closeRedo();
     else if (replyId) closeReply();
     else return leaveJob();
@@ -828,18 +845,15 @@ export function createJobsTab(
     if (!drafts.submit(store, '', redo.island, o.now(), redo.agent, redo.project)) redoSent = null;
     render();
   };
-  const arm = (id: string): void => {
-    armed = id;
-    if (armTimer) clearTimeout(armTimer);
-    armTimer = id ? setTimeout(() => (arm(''), render()), J.sureMs) : null;
-  };
   const run = (act: JobAct, job: Job): void => {
     // cards move while jobs run: the first press only asks, on the job it was meant for
-    if (act === 'stop' && armed !== job.id) {
-      arm(job.id);
-      return render();
-    }
-    arm('');
+    if (act === 'stop') {
+      if (!sure.press(job.id)) {
+        render();
+        // on "Vazgeç", as in every other question
+        return focusOn(menuId === job.id ? 'menu:keep' : `do:${job.id}:keep`);
+      }
+    } else sure.clear();
     const fromMenu = menuId === job.id;
     menuId = '';
     unsent = '';
@@ -905,6 +919,7 @@ export function createJobsTab(
       if (!o.capture) menu.focus('first');
       return;
     }
+    if (d.do === 'keep') return keepGoing();
     if (d.do) {
       const job = build().jobs.find((j) => j.id === d.id);
       // the state may be ahead of the screen: only what is still offered
@@ -1012,8 +1027,8 @@ export function createJobsTab(
   const onOutside = (e: PointerEvent): void => {
     const t = e.target as HTMLElement;
     // a button answers for itself: a redraw now could take it away before its click
-    if (armed && !t.closest?.('button')) {
-      arm('');
+    if (sure.id && !t.closest?.('button')) {
+      sure.clear();
       render();
     }
     if (!menuId || menu.el.contains(t) || t.closest?.(`[data-more="${CSS.escape(menuId)}"]`))
@@ -1062,7 +1077,7 @@ export function createJobsTab(
     },
     back,
     dispose() {
-      arm('');
+      sure.clear();
       el.removeEventListener('click', onClick);
       el.removeEventListener('change', onChange);
       el.removeEventListener('keydown', onKey);

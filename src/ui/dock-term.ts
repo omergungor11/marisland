@@ -14,6 +14,7 @@ import { JOBS, SESSION_VIEW as V, WORK_STATE as W } from '../content/session-vie
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import { boxState, type Drafts } from '../fleet/composer.ts';
+import { createSure } from '../fleet/sure.ts';
 import { askTail, logBlocks, type LogBlock } from '../fleet/log.ts';
 import type { FleetSession } from '../fleet/protocol.ts';
 import { subagentsOf } from '../fleet/session-view.ts';
@@ -74,6 +75,7 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
     <button class="mar-term-decide" type="button" hidden>${D.decide}</button>
     <i class="mar-term-gap"></i>
     <button class="mar-term-stop" type="button" hidden></button>
+    <button class="mar-term-keep" type="button" hidden>${JOBS.act.stopKeep}</button>
     <button class="mar-term-open" type="button" title="${D.openHint}" aria-label="${D.open}"><span>${D.open}</span><em aria-hidden="true">↗</em></button>
     <span class="mar-term-sr" role="status"></span>`;
   const menu = document.createElement('div');
@@ -99,6 +101,7 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
   const whoEl = q<HTMLElement>(head, '.mar-term-pick span');
   const decide = q<HTMLButtonElement>(head, '.mar-term-decide');
   const stopBtn = q<HTMLButtonElement>(head, '.mar-term-stop');
+  const keepBtn = q<HTMLButtonElement>(head, '.mar-term-keep');
   const openBtn = q<HTMLButtonElement>(head, '.mar-term-open');
   const said = q<HTMLElement>(head, '.mar-term-sr');
   const empty = q<HTMLElement>(el, '.mar-term-empty');
@@ -115,9 +118,8 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
   let sig = '';
   let blocks: LogBlock[] = [];
   const cache: RowCache = new Map();
-  /** The session whose "Durdur" was pressed once ('' none). */
-  let armed = '';
-  let armTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The session whose "Durdur" was pressed once; it falls back by itself. */
+  const sure = createSure(() => fallBack());
 
   const session = (): FleetSession | null => store.sessions.get(sessionId) ?? null;
   const gateOf = (id: string): string => {
@@ -136,15 +138,23 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
     return `<i style="color:${g.color || o.accents[s.island]}">${g.svg}</i>`;
   };
 
-  const arm = (id: string): void => {
-    armed = id;
-    if (armTimer) clearTimeout(armTimer);
-    armTimer = id
-      ? setTimeout(() => {
-          arm('');
-          o.onChange();
-        }, JOBS.sureMs)
-      : null;
+  /** "Durdur", or the question in its place with "Vazgeç" beside it. */
+  const paintStop = (can: boolean): void => {
+    const ask = can && sure.id === sessionId;
+    stopBtn.hidden = !can;
+    put(stopBtn, ask ? D.stopSure : D.stop);
+    stopBtn.classList.toggle('mar-term-sure', ask);
+    keepBtn.hidden = !ask;
+  };
+  /** "Vazgeç", Esc or the lapse. */
+  const fallBack = (): void => {
+    const held = document.activeElement === keepBtn || document.activeElement === stopBtn;
+    paintStop(!stopBtn.hidden);
+    if (held && !stopBtn.hidden) stopBtn.focus({ preventScroll: true });
+  };
+  const keepGoing = (): void => {
+    sure.clear();
+    fallBack();
   };
 
   // ---- the list of live sessions --------------------------------------------------------------
@@ -228,10 +238,8 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
     // not `disabled`: a focused button would lose the keyboard when the state changes
     go.setAttribute('aria-disabled', String(!b.canSend));
     const stop = p.stop && store.connected;
-    if (!stop && armed === s.id) arm('');
-    stopBtn.hidden = !stop;
-    put(stopBtn, armed === s.id ? D.stopSure : D.stop);
-    stopBtn.classList.toggle('mar-term-sure', armed === s.id);
+    if (!stop && sure.id === s.id) sure.clear();
+    paintStop(stop);
     return p.input && b.canSend;
   };
 
@@ -258,7 +266,7 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
       // left the store: the last output stays, named as such
       foot.hidden = !sessionId;
       line.hidden = routeBtn.hidden = true;
-      decide.hidden = stopBtn.hidden = openBtn.hidden = true;
+      decide.hidden = stopBtn.hidden = keepBtn.hidden = openBtn.hidden = true;
       put(note, sessionId ? V.gone : '');
       put(titleEl, sessionId ? titleEl.textContent : D.pick);
       return;
@@ -281,7 +289,7 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
 
   const show = (id: string): void => {
     if (id === sessionId) return;
-    arm('');
+    sure.clear();
     sessionId = id;
     sig = '';
     blocks = [];
@@ -312,13 +320,15 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
     else if (b === stopBtn) {
       // the second click of a double click must not confirm
       if (e.detail > 1) return;
-      if (armed !== sessionId) arm(sessionId);
-      else {
-        arm('');
+      if (sure.press(sessionId)) {
         drafts.stop(store, sessionId);
+        paintStop(!stopBtn.hidden);
+      } else {
+        paintStop(true);
+        keepBtn.focus({ preventScroll: true });
       }
       o.onChange();
-    }
+    } else if (b === keepBtn) keepGoing();
   };
   const onMenu = (e: MouseEvent): void => {
     const id = (e.target as Element).closest<HTMLElement>('[data-term]')?.dataset.term;
@@ -360,16 +370,14 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
   const onEsc = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
     if (!menu.hidden) closeMenu(true);
+    else if (sure.id) keepGoing();
     else if (e.target === field) log.body.focus({ preventScroll: true });
     else return;
     e.preventDefault();
   };
   const onOutside = (e: PointerEvent): void => {
     const t = e.target as Node;
-    if (armed && !(t instanceof Element && t.closest('button'))) {
-      arm('');
-      o.onChange();
-    }
+    if (sure.id && !(t instanceof Element && t.closest('button'))) keepGoing();
     if (!menu.contains(t) && !pick.contains(t)) closeMenu(false);
   };
   const onKey = (e: KeyboardEvent): void => {
@@ -416,7 +424,7 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
     },
     focus: () => log.body.focus({ preventScroll: true }),
     dispose() {
-      arm('');
+      sure.clear();
       head.removeEventListener('click', onHead);
       head.removeEventListener('keydown', onRepeat);
       pick.removeEventListener('keydown', onPickKey);

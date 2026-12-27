@@ -5,7 +5,7 @@ import { TERMINAL_VIEW, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import type { FleetSession } from '../fleet/protocol.ts';
-import { waitingItems, waitingSummary } from '../fleet/inbox.ts';
+import { inboxItems, waitingJobs, waitingSummary } from '../fleet/inbox.ts';
 import {
   pendingGates,
   resultBar,
@@ -426,9 +426,9 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
         older += l.older;
       }
       put(liveEl, P.liveCount(live));
-      const items = waitingItems(store);
+      const items = inboxItems(store);
       waitBtn.hidden = items.length === 0;
-      put(waitBtn, C.waiting(items.length));
+      put(waitBtn, C.waiting(waitingJobs(items)));
       waitBtn.title = waitingSummary(items);
       offEl.hidden = store.connected;
       olderBtn.hidden = older === 0;

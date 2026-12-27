@@ -8,7 +8,7 @@
 import { ADMIN, FLEET_PANEL } from '../content/fleet.ts';
 import { JOBS as J, TERMINAL_VIEW, type WorkState } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
-import { heldRoutes, waitingItems, type InboxItem } from './inbox.ts';
+import { inboxItems, jobOf, type InboxItem } from './inbox.ts';
 import {
   isLive,
   type FleetGate,
@@ -46,8 +46,8 @@ export interface JobStep {
   depth: number;
 }
 
-/** What a job waits for: an item of the inbox, or its route that stands between two steps. */
-export type JobWait = InboxItem | { kind: 'route'; id: string; since: number; run: RouteRun };
+/** What a job waits for: its items of the inbox. */
+export type JobWait = InboxItem;
 
 export interface Job {
   /** The request's id (terminal: the main thread's). */
@@ -135,11 +135,8 @@ export function buildJobs(store: Store, now: number): Job[] {
     [...store.gates.values()].filter((g) => g.status === 'pending'),
     (g) => g.requestId,
   );
-  const waits = group(waitingItems(store), (it) =>
-    it.kind === 'gate' ? it.gate.requestId : it.session.requestId,
-  );
+  const waits = group(inboxItems(store), jobOf);
   const routes = new Map((store.chat?.routes ?? []).map((r) => [r.id, r]));
-  const held = new Set(heldRoutes(store).map((r) => r.id));
   const ids = new Set([...sessions.keys(), ...gates.keys()]);
   return [...ids].map((id) => {
     const mine = sessions.get(id) ?? [];
@@ -147,11 +144,7 @@ export function buildJobs(store: Store, now: number): Job[] {
     const list = steps(mine, pending, id);
     const root = list.find((x) => x.session)?.session ?? null;
     const route = routes.get(id);
-    const waiting: JobWait[] =
-      waits.get(id) ??
-      (route && held.has(id)
-        ? [{ kind: 'route', id: `r:${id}`, since: route.updatedAt, run: route }]
-        : []);
+    const waiting: JobWait[] = waits.get(id) ?? [];
     const live = mine.filter(isLive);
     const column: JobColumn = waiting.length ? 'waiting' : live.length ? 'running' : 'done';
     const failed = mine.some((s) => s.status === 'error');

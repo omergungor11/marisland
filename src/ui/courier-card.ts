@@ -253,7 +253,7 @@ export function createCourierCard(root: HTMLElement, deps: CourierCardDeps): Cou
       const child = last?.childId;
       return (
         `<div class="mar-fcard-head">${disc(t)}<b>${esc(name(t))}</b></div>` +
-        `<div class="mar-fcard-kind">${esc(C.kind)} · ${esc(C.idle)}</div>` +
+        `<div class="mar-fcard-kind">${esc(C.kind)}</div>` +
         `<div class="mar-fcard-last">${esc(lastVoyage(store.gates.values(), store.sessions, t, now))}</div>` +
         (last && last.requestId
           ? `<div class="mar-fcard-req">${esc(requestTitle(store, last.requestId))}</div>`
