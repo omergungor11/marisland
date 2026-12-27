@@ -219,3 +219,4 @@ Open after the security review (D-235):
 - The gate card does not show the parent's summary and the request title, which the child gets too. Show them folded.
 - An unreadable `projects.json` or `brands.json` still looks like an empty list.
 - Live attacks on the HTTP and WebSocket interface (odd messages, huge frames, path traversal) were not run. The git history was searched for the registered projects: only Marisland was ever in it.
+- `F-inbox-720` captured twice on a loaded machine differs in 36 pixels at the edges of the HUD buttons (2026-12-27; at most 22 of 255). Cause not looked for.
