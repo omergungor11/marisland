@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { THEMES } from '../../content/themes/index.ts';
 import type { Quality } from '../../core/params.ts';
 import type { WorldData } from '../../world/types.ts';
 import { heightAt, Zone, ZONE_COUNT } from '../../world/types.ts';
@@ -17,6 +18,7 @@ import {
   TerrainClass,
   PALETTE_SCALE,
   PALETTE_TEXELS,
+  EDGE_TEXEL,
   PATTERN_LAYERS,
   WALL_TONE_TEXEL,
   WALL_TONES,
@@ -459,6 +461,11 @@ int marZoneClass(float z) {
   int i = int(z + 0.5);
   ${zoneClassGlsl()}
 }
+/** Zones some theme gives a pad edge (GroundSpec.edge); only their borders read the edge texel. */
+bool marEdgeZone(float z) {
+  int i = int(z + 0.5);
+  ${edgeZoneGlsl()}
+}
 /** Crisp-border weight of a zone id (GROUND_DETAIL.crispZone, unset = 1). */
 float marCrispW(float z) {
   int i = int(z + 0.5);
@@ -643,6 +650,15 @@ function crispZoneGlsl(): string {
   return `${rows.join(' ')}\n  return 1.0;`;
 }
 
+/** GLSL body of `marEdgeZone`: the zones any theme's `ground` gives an `edge`. */
+function edgeZoneGlsl(): string {
+  const zones = new Set<string>();
+  for (const t of Object.values(THEMES))
+    for (const [z, spec] of Object.entries(t.ground)) if (spec.edge) zones.add(z);
+  const rows = [...zones].sort().map((z) => `if (i == ${z}) return true;`);
+  return `${rows.join(' ')}\n  return false;`;
+}
+
 /** GLSL body of `marZoneClass`: the CPU `zoneClass` table as range checks. */
 function zoneClassGlsl(): string {
   const out: string[] = [];
@@ -759,6 +775,31 @@ const GROUND_COLOR_GLSL = /* glsl */ `
         diffuseColor.rgb = mix(diffuseColor.rgb, marCrisp, marK * smoothstep(${g(GD.borderContrast[0])}, ${g(GD.borderContrast[1])}, sqrt(marDb)));
       }
     }
+    // pad edge (TASK-716): the signed distance (u) into a zone with an edge, from the bilinear
+    // share of its corners; drawn over the far and the near colour alike, so both show one border
+    float marPad = 0.0;
+    float marPadD = 0.0;
+    float marPadW = 0.0;
+    vec3 marPadCol = vec3(0.0);
+    if ((marK > 0.0 || marFade > 0.0)
+        && (marEdgeZone(marZn[0]) || marEdgeZone(marZn[1]) || marEdgeZone(marZn[2]) || marEdgeZone(marZn[3]))) {
+      vec4 marE4[4];
+      for (int k = 0; k < 4; k++) marE4[k] = marPal(marZn[k], marIl[k], ${EDGE_TEXEL});
+      vec4 marI = vec4(step(0.001, marE4[0].a), step(0.001, marE4[1].a), step(0.001, marE4[2].a), step(0.001, marE4[3].a));
+      float marN = marI.x + marI.y + marI.z + marI.w;
+      if (marN > 0.5 && marN < 3.5) {
+        float marP = mix(mix(marI.x, marI.y, marF.x), mix(marI.z, marI.w, marF.x), marF.y);
+        vec2 marDir = vec2(mix(marI.y - marI.x, marI.w - marI.z, marF.y), mix(marI.z - marI.x, marI.w - marI.y, marF.x));
+        marPadD = (marP - 0.5) / max(length(marDir), 0.7) / uTerrainGrid.z;
+        vec4 marEc = marE4[0];
+        for (int k = 1; k < 4; k++) if (marE4[k].a > marEc.a) marEc = marE4[k];
+        marPadCol = marSrgbDecode(marEc.rgb);
+        marPadW = marEc.a * ${g(255 / PALETTE_SCALE.edge)};
+        marPad = smoothstep(${g(GD.kerb.ny[0])}, ${g(GD.kerb.ny[1])}, marWN.y) * smoothstep(-0.05, 0.05, vMarWorld.y);
+      }
+    }
+    // 1 on and beside the course: the ragged grass fringe and contact line stay off there
+    float marPadOn = marPad * (1.0 - smoothstep(marPadW, marPadW + 0.3, abs(marPadD)));
     marBase = diffuseColor.rgb;
 #ifdef MAR_DETAIL
     if (marFade > 0.0) {
@@ -825,7 +866,7 @@ const GROUND_COLOR_GLSL = /* glsl */ `
       // a small ragged fringe where vegetation meets other ground (tufts) instead of a knife line;
       // on flat ground only (a wall draws its own lip), leaning the same way whichever side is A
       if ((marKcA == ${TerrainClass.veg}) != (marKcB == ${TerrainClass.veg}))
-        marT += ${g(GD.fringe)} * (marKcA < marKcB ? marFl : -marFl) * (1.0 - marKerb)
+        marT += ${g(GD.fringe)} * (marKcA < marKcB ? marFl : -marFl) * (1.0 - marKerb) * (1.0 - marPadOn)
               * (marVNoise(vMarWorld.xz / ${g(GD.fringeScale)}) - 0.5) * max(4.0 * marT * (1.0 - marT), 0.0);
       float marTB = 0.0;
       float marLay = 0.0;
@@ -837,7 +878,7 @@ const GROUND_COLOR_GLSL = /* glsl */ `
         // grass lies over the ground beside it: a soft contact line on the other side
         if ((marKcA == ${TerrainClass.veg}) != (marKcB == ${TerrainClass.veg})) {
           float v = marKcA == ${TerrainClass.veg} ? 0.5 - marT : marT - 0.5;
-          marLay = marFl * smoothstep(-${g(GD.overlap.width)}, 0.0, v) * (1.0 - smoothstep(0.0, 0.04, v));
+          marLay = marFl * (1.0 - marPadOn) * smoothstep(-${g(GD.overlap.width)}, 0.0, v) * (1.0 - smoothstep(0.0, 0.04, v));
         }
       }
       if (marTB <= 0.004) {
@@ -883,6 +924,16 @@ const GROUND_COLOR_GLSL = /* glsl */ `
       diffuseColor.rgb = mix(diffuseColor.rgb, marCol, marFade);
     }
 #endif
+    if (marPad > 0.0) {
+      // the course straddles the contour (it covers the soft blend under it), a joint outside;
+      // coverage by the pixel footprint in u
+      float marPx = max(marGw / uTerrainGrid.z, 1e-4);
+      float marH = 0.5 * marPadW;
+      float marCo = clamp((marH - abs(marPadD)) / marPx + 0.5, 0.0, 1.0);
+      float marJo = clamp((0.5 * ${g(GD.padEdge.joint)} - abs(marPadD + marH + 0.5 * ${g(GD.padEdge.joint)})) / marPx + 0.5, 0.0, 1.0);
+      diffuseColor.rgb *= 1.0 - ${g(GD.padEdge.jointDark)} * marJo * marPad;
+      diffuseColor.rgb = mix(diffuseColor.rgb, marPadCol, marCo * marPad);
+    }
   }
   {
     // (k) earth walls (TASK-391, GROUND_WALL): every steep land face reads as layered soil —

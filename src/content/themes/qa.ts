@@ -61,20 +61,28 @@ export const QA_THEME: ThemeDef = {
   accessory: 3,
   ground: {
     [Zone.sandDry]: { material: 'sand', base: '#F6E7C4' },
-    [Zone.grass]: { material: 'lawn', base: '#A8D670' },
-    [Zone.meadow]: { material: 'lawn', base: '#A8D670' },
-    [Zone.path]: { material: 'gravel', base: '#E7E2D5' },
+    // TASK-716: a deeper lawn (its lime / teal patches: GROUND_MACRO.themeLean.qa) and warm clay
+    // paths; the pale greens and greige read as one flat, unfinished tone
+    [Zone.grass]: { material: 'lawn', base: '#84BF6C' },
+    [Zone.meadow]: { material: 'lawn', base: '#93C970' },
+    [Zone.path]: {
+      material: 'gravel',
+      base: '#C29C72',
+      layer: { speckle: ['#DDC193', '#94714F'] },
+    },
     [Zone.plaza]: {
       material: 'paving',
-      base: '#E4EFEA',
+      base: '#D8E4DC',
       layer: { tile: { size: 1.4, grout: '#3FBF8F' } },
     },
-    // the rim walkway (QA_RIM_WALK): a dark safety-rubber floor with a faint hazard fleck (TASK-556:
-    // full yellow / white flecks at amplitude 1.3 read as texture noise in every wide park shot)
+    // the rim walkway (QA_RIM_WALK): a dark safety-rubber floor with a quiet grain (TASK-556: full
+    // yellow / white flecks read as texture noise) inside a pale kerb (TASK-716: its edge was a soft
+    // smear against the lawn)
     [Zone.streetQa]: {
       material: 'gravel',
-      base: '#5A5F6B',
-      layer: { speckle: ['#A8955A', '#8E939C'], amplitude: 0.45 },
+      base: '#4F6068',
+      layer: { speckle: ['#8A8F86', '#737E86'], amplitude: 0.45 },
+      edge: { color: '#DADCCB', width: 0.45 },
     },
   },
   patchwork: 'off',

@@ -273,6 +273,30 @@ export function shoreZone(world: WorldData, ix: number, iz: number): number {
 }
 
 /**
+ * Pad fill (TASK-716), render data only: a painted strip one sample wide breaks into separate
+ * blobs where it runs across the grid, so a vegetation sample with two 4-neighbours of a zone that
+ * has a pad edge (`GroundSpec.edge`) is drawn as that zone; -1 = none. Neighbours count by their
+ * world zone, so a sub-rect refill equals the full build.
+ */
+export function padZone(world: WorldData, ix: number, iz: number): number {
+  const n = world.height.n;
+  const i = iz * n + ix;
+  if (world.height.data[i] <= 0 || zoneClass(world.zone[i]) !== TerrainClass.veg) return -1;
+  let found = 0;
+  let zone = -1;
+  for (let d = 0; d < 4; d++) {
+    const jx = ix + DIRS[d][0];
+    const jz = iz + DIRS[d][1];
+    if (jx < 0 || jz < 0 || jx >= n || jz >= n) continue;
+    const j = jz * n + jx;
+    if (world.height.data[j] <= 0 || !themeSpec(world, j, world.zone[j])?.edge) continue;
+    found++;
+    zone = world.zone[j];
+  }
+  return found >= 2 ? zone : -1;
+}
+
+/**
  * Zone texel of sample (ix, iz) for the material's zone texture: plateau lips as their vegetation
  * (`lipZone`, flagged), water samples at the coast as the ground beside them (`shoreZone`).
  */
@@ -280,7 +304,9 @@ export function zoneTexel(world: WorldData, ix: number, iz: number): number {
   const shore = shoreZone(world, ix, iz);
   if (shore >= 0) return shore;
   const lip = lipZone(world, ix, iz);
-  return lip >= 0 ? lip + LIP_ZONE_FLAG : world.zone[iz * world.height.n + ix];
+  if (lip >= 0) return lip + LIP_ZONE_FLAG;
+  const pad = padZone(world, ix, iz);
+  return pad >= 0 ? pad : world.zone[iz * world.height.n + ix];
 }
 
 const DIRS = [
@@ -732,6 +758,7 @@ function topVariation(
       col.r *= k * (1 - B.moistCool * moist);
       col.g *= k;
       col.b *= k * (1 + B.moistCool * moist);
+      if (L.moist) col.lerp(linOf(L.moist.tone), L.moist.mix * moist);
     }
     if (dPave <= M.worn.reach) {
       const w = 1 - (dPave - 1) / M.worn.reach;
@@ -762,9 +789,11 @@ function rawAlbedo(world: WorldData, ix: number, iz: number): number {
   const M = GROUND_MACRO;
   const i = iz * n + ix;
   const y = h.data[i];
-  const z = world.zone[i];
+  const pad = padZone(world, ix, iz);
+  const z = pad >= 0 ? pad : world.zone[i];
   const cls = classOf(z, y);
   shadeAt(world, ix, iz, cls);
+  // a filled pad sample takes its theme base below (a flat zone, so this colour is replaced)
   const col = zoneColor(world, i, ix, iz, _shade.concavity);
   const spec = y > 0 ? themeSpec(world, i, z) : null;
   if (spec) {
@@ -846,13 +875,15 @@ function rawAlbedo(world: WorldData, ix: number, iz: number): number {
 }
 
 /** Palette texture: `PALETTE_TEXELS` texels per zone, `PALETTE_ROWS` rows (row = island id). */
-export const PALETTE_TEXELS = 9;
+export const PALETTE_TEXELS = 10;
+/** Pad edge texel (`GroundSpec.edge`): colour (sRGB bytes), A = width × `PALETTE_SCALE.edge`. */
+export const EDGE_TEXEL = 9;
 /** First palette texel of the strata band tones (`WALL_TONES` of them, after the wall mean). */
 export const WALL_TONE_TEXEL = 5;
 export const WALL_TONES = 4;
 export const PALETTE_ROWS = 8;
 /** Byte scales of the palette fields (decoded by the terrain shader). */
-export const PALETTE_SCALE = { amp: 100, pattern: 64, wall: 255 } as const;
+export const PALETTE_SCALE = { amp: 100, pattern: 64, wall: 255, edge: 100 } as const;
 
 /** Pattern layers: a spec's tile size / mow period rescales them (others keep their tile). */
 export const PATTERN_LAYERS: readonly DetailLayerId[] = ['mow', 'tiles', 'mosaic'];
@@ -860,7 +891,7 @@ export const PATTERN_LAYERS: readonly DetailLayerId[] = ['mow', 'tiles', 'mosaic
 const NO_LAYER = 255;
 
 /**
- * Ground palette (16 zones × 9 texels) × 8 rows: row 0 = no island (defaults), row k = island
+ * Ground palette (16 zones × 10 texels) × 8 rows: row 0 = no island (defaults), row k = island
  * id k with its theme's `ground` over `DEFAULT_GROUND`. Per (zone, row):
  * - texel 0: R layer 0, G layer 1 (255 = none), B amplitude × 100, A material id + pattern scale
  *   (texel 0 is also the shader's material-group key: equal texels blend smoothly; two brick sizes
@@ -870,7 +901,8 @@ const NO_LAYER = 255;
  *   (0 coastal soil, 128 cliff: soil inland too, 255 rock: own albedo, softer bands);
  * - texels 2 / 3: accent 1 / 2 (sRGB bytes);
  * - texel 4: the island's wall colour (sRGB bytes; the linear mean of its strata tones);
- * - texels 5–8: its strata band tones (`GROUND_WALL.strata[theme]`, sRGB bytes, TASK-613).
+ * - texels 5–8: its strata band tones (`GROUND_WALL.strata[theme]`, sRGB bytes, TASK-613);
+ * - texel 9: pad edge colour and width (`GroundSpec.edge`, TASK-716; all 0 = none).
  * Wall texels repeat per zone (any zone can be a wall) and are equal across one row.
  */
 export function buildGroundPalette(world: WorldData): Uint8Array {
@@ -934,6 +966,12 @@ export function buildGroundPalette(world: WorldData): Uint8Array {
       put(row, zone, 3, srgb(accents[1]));
       put(row, zone, 4, wallColor);
       for (let k = 0; k < WALL_TONES; k++) put(row, zone, WALL_TONE_TEXEL + k, wallTones[k]);
+      const edge = spec.edge;
+      if (edge)
+        put(row, zone, EDGE_TEXEL, [
+          ...srgb(edge.color).slice(0, 3),
+          edge.width * PALETTE_SCALE.edge,
+        ]);
     }
   }
   return out;
