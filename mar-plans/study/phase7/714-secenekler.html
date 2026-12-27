@@ -1,0 +1,849 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Boş yamaçlar: seçenekler</title>
+    <style>
+      :root {
+        --ink: #22303a;
+        --mut: #5d6d78;
+        --line: #d9e2e6;
+        --bg: #f4f8f8;
+        --card: #fff;
+        --acc: #0f7f86;
+        --soft: #e3f3f2;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.5 -apple-system,
+          'Segoe UI',
+          Helvetica,
+          Arial,
+          sans-serif;
+        padding-bottom: 96px;
+      }
+      main {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 28px 20px;
+      }
+      h1 {
+        font-size: 30px;
+        margin: 0 0 6px;
+      }
+      h2 {
+        font-size: 23px;
+        margin: 52px 0 6px;
+      }
+      p {
+        margin: 8px 0;
+        max-width: 78ch;
+      }
+      .lead {
+        font-size: 18px;
+      }
+      .g3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+        margin-top: 16px;
+      }
+      .g2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+        margin-top: 16px;
+      }
+      figure {
+        margin: 0;
+      }
+      img {
+        width: 100%;
+        display: block;
+        border-radius: 8px;
+        cursor: zoom-in;
+        background: #cfdde0;
+      }
+      figcaption {
+        font-size: 13px;
+        color: var(--mut);
+        margin: 4px 0 8px;
+      }
+      .g3 > figure img,
+      .opt .big img {
+        aspect-ratio: 16/9;
+        object-fit: cover;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .two img {
+        aspect-ratio: 6/5;
+        object-fit: cover;
+      }
+      .opt {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .opt.rec {
+        border: 2px solid var(--acc);
+        padding: 15px;
+      }
+      label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 18px;
+        cursor: pointer;
+        margin-bottom: 8px;
+      }
+      input {
+        width: 18px;
+        height: 18px;
+        accent-color: var(--acc);
+      }
+      .k {
+        font-weight: 700;
+        color: var(--acc);
+      }
+      em {
+        font-style: normal;
+        font-size: 13px;
+        background: var(--soft);
+        color: #0a5e63;
+        border-radius: 6px;
+        padding: 2px 8px;
+        margin-left: auto;
+      }
+      .one {
+        min-height: 4.5em;
+      }
+      dl {
+        margin: 8px 0;
+        font-size: 14.5px;
+      }
+      dt {
+        font-weight: 600;
+        margin-top: 8px;
+      }
+      dd {
+        margin: 0;
+      }
+      .cost {
+        border-top: 1px solid var(--line);
+        padding-top: 10px;
+        font-size: 14.5px;
+      }
+      .bar {
+        height: 8px;
+        background: #e4ebed;
+        border-radius: 4px;
+        margin: 6px 0 4px;
+        overflow: hidden;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        background: var(--acc);
+      }
+      .bar .hot {
+        background: #d2553b;
+      }
+      small {
+        color: var(--mut);
+        font-size: 13px;
+      }
+      .why {
+        background: var(--soft);
+        border-radius: 10px;
+        padding: 12px 16px;
+        margin-top: 16px;
+        max-width: none;
+      }
+      .dot {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+        margin-right: 4px;
+        vertical-align: -1px;
+      }
+      table {
+        border-collapse: collapse;
+        font-size: 15px;
+        margin-top: 10px;
+      }
+      td,
+      th {
+        border-bottom: 1px solid var(--line);
+        padding: 6px 14px 6px 0;
+        text-align: left;
+      }
+      td + td,
+      th + th {
+        text-align: right;
+      }
+      #pick {
+        position: fixed;
+        inset: auto 0 0 0;
+        background: #fff;
+        border-top: 1px solid var(--line);
+        padding: 12px 20px;
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        justify-content: center;
+        font-size: 15px;
+      }
+      #pick button {
+        font: inherit;
+        background: var(--acc);
+        color: #fff;
+        border: 0;
+        border-radius: 8px;
+        padding: 8px 14px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      #z {
+        position: fixed;
+        inset: 0;
+        background: #0b1a20ee;
+        display: none;
+        place-items: center;
+        z-index: 9;
+      }
+      #z.on {
+        display: grid;
+      }
+      #z img {
+        width: auto;
+        max-width: 96vw;
+        max-height: 94vh;
+        cursor: zoom-out;
+      }
+      @media (max-width: 860px) {
+        .g3,
+        .g2 {
+          grid-template-columns: 1fr;
+        }
+        .one {
+          min-height: 0;
+        }
+        #pick {
+          flex-direction: column;
+          gap: 8px;
+        }
+        body {
+          padding-bottom: 160px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Boş yamaçlar: ne koyalım?</h1>
+      <p class="lead">
+        Dört karar var: HQ’nun doğu tepesi, DevOps dağının güney yüzü, çimdeki lekeler ve Yıldız
+        Merdiveni’nin servileri. Önerilerim işaretli geliyor; değiştirip alttaki satırı bana
+        yollaman yeterli.
+      </p>
+      <p>
+        Bütün resimler oyunun kendi görüntüsü: seçenekler geçici olarak gerçek araziye kuruldu,
+        oyuna eklenmedi. Modeller taslaktır. Resme tıklayınca büyür.
+      </p>
+      <h2>Şu anki durum</h2>
+      <div class="g3">
+        <figure class="">
+          <img src="714-simdi-w1.jpg" alt="Harita görünümü" loading="lazy" />
+          <figcaption>Harita görünümü</figcaption>
+        </figure>
+        <figure class="">
+          <img src="714-simdi-w5.jpg" alt="DevOps: ortadaki koyu yüz bomboş" loading="lazy" />
+          <figcaption>DevOps: ortadaki koyu yüz bomboş</figcaption>
+        </figure>
+        <figure class="">
+          <img src="714-simdi-w16.jpg" alt="Liman: arkadaki sırt boş" loading="lazy" />
+          <figcaption>Liman: arkadaki sırt boş</figcaption>
+        </figure>
+      </div>
+      <div class="g2">
+        <figure class="">
+          <img src="714-harita-hq.jpg" alt="HQ, üstten" loading="lazy" />
+          <figcaption>HQ, üstten</figcaption>
+        </figure>
+        <figure class="">
+          <img src="714-harita-devops.jpg" alt="DevOps, üstten" loading="lazy" />
+          <figcaption>DevOps, üstten</figcaption>
+        </figure>
+      </div>
+      <p>
+        <span class="dot" style="background: #dd6a94"></span><b>Pembe:</b> doldurulması gereken
+        boşluk. <span class="dot" style="background: #7d9fd6"></span><b>Mavi:</b> boş kalması iyi
+        olan yer. Kırmızı kare yapı, yeşil nokta ağaç, gri nokta kaya. DevOps’taki kesikli halka,
+        resimde boş görünen yüzün tamamı.
+      </p>
+      <div class="g2">
+        <table>
+          <tr>
+            <th>Ada</th>
+            <th>Açık arazinin boş payı</th>
+          </tr>
+          <tr>
+            <td><b>DevOps</b></td>
+            <td><b>%27,6</b></td>
+          </tr>
+          <tr>
+            <td><b>HQ</b></td>
+            <td><b>%14,5</b></td>
+          </tr>
+          <tr>
+            <td>Pazarlama</td>
+            <td>%7,1</td>
+          </tr>
+          <tr>
+            <td>Kodlama</td>
+            <td>%6,0</td>
+          </tr>
+          <tr>
+            <td>Tasarım</td>
+            <td>%5,5</td>
+          </tr>
+          <tr>
+            <td>Araştırma</td>
+            <td>%1,1</td>
+          </tr>
+          <tr>
+            <td>QA</td>
+            <td>%0,7</td>
+          </tr>
+        </table>
+        <div>
+          <p>
+            <small
+              >Boş: en yakın yapı, ağaç ya da kayaya en az 5 m uzak arazi. Hangisinin iyi boşluk
+              olduğu benim yorumum.</small
+            >
+          </p>
+          <p>
+            DevOps’taki büyük mavi alan lav akıntısı ve renkli havuzların çevresi. Orası boş kalmalı
+            ki lav öne çıksın. HQ’daki mavi alanlar ağaçların arasındaki küçük açıklıklar.
+          </p>
+        </div>
+      </div>
+      <h2>1. HQ’nun doğu tepesi</h2>
+      <div class="g2">
+        <figure class="">
+          <img src="714-hq0-yakin.jpg" alt="Şimdi, yakından" loading="lazy" />
+          <figcaption>Şimdi, yakından</figcaption>
+        </figure>
+        <div>
+          <p>
+            Telgraf kulesinin altındaki yamaç çıplak: 600 m²’den büyük tek parça boşluk. Üç seçenek
+            de aynı yere kuruldu; aşağıdaki yakın resimler bununla aynı açıdan.
+          </p>
+          <p>
+            Maliyet çubuğu, oyunun en dolu karesinde çizim bütçesinin ne kadarının dolduğunu
+            gösterir. Bugün zaten %97 dolu. Seçenekler ağaçların yerini de biraz kaydırdığı için
+            toplam bugünkünden az çıkabiliyor.
+          </p>
+        </div>
+      </div>
+      <div class="g3">
+        <article class="opt">
+          <label
+            ><input type="radio" name="hq" value="A · Zeytin terasları" /><span class="k">A</span
+            ><b>Zeytin terasları</b></label
+          >
+          <p class="one">
+            Tepeyi taş duvarlı dört basamağa böler, sıra sıra zeytin ve bir yağhane koyar.
+          </p>
+          <figure class="big">
+            <img src="714-hq-a-yakin.jpg" alt="Yakından" loading="lazy" />
+            <figcaption>Yakından</figcaption>
+          </figure>
+          <div class="two">
+            <figure class="">
+              <img src="714-hq-a-uzak.jpg" alt="Uzaktan (harita)" loading="lazy" />
+              <figcaption>Uzaktan (harita)</figcaption>
+            </figure>
+            <figure class="">
+              <img src="714-hq-a-plan.jpg" alt="Yerleşim" loading="lazy" />
+              <figcaption>Yerleşim</figcaption>
+            </figure>
+          </div>
+          <dl>
+            <dt>Uzaktan</dt>
+            <dd>Ağaçlar ve yağhanenin çatısı seçilir, duvarlar ve sıralar seçilmez.</dd>
+            <dt>Yakından</dt>
+            <dd>
+              Dört kavisli taş duvar, 26 zeytin, turkuaz çatılı yağhane, fıçılar ve ortadan çıkan
+              bir patika.
+            </dd>
+            <dt>Yeni model</dt>
+            <dd>1: taş duvar parçası. Zeytin ve ev zaten var.</dd>
+            <dt>Risk</dt>
+            <dd>
+              En pahalısı: çizim bütçesinde bugün kalan boş yerin çoğunu yer. Duvarlar bu yüzden
+              yalnız yakında çizilir. Zemini de yeniden şekillendirir. Liman tarafındaki yamaca bir
+              şey eklemez.
+            </dd>
+          </dl>
+          <div class="cost">
+            <b>Maliyet:</b> 94 parça
+            <div class="bar" title="946.066. Bugün 925.728, sınır 950.000.">
+              <i style="width: 99.6%" class="hot"></i>
+            </div>
+            <small
+              >En dolu karede (liman havai fişeği) üçgen: 946.066. Bugün 925.728, sınır
+              950.000.</small
+            >
+          </div>
+        </article>
+        <article class="opt rec">
+          <label
+            ><input type="radio" name="hq" value="B · Yedi işaret direği" checked /><span class="k"
+              >B</span
+            ><b>Yedi işaret direği</b><em>önerim</em></label
+          >
+          <p class="one">
+            Tepenin çevresine bir yürüyüş halkası ve her ada için, o adaya bakan bir flama direği
+            koyar.
+          </p>
+          <figure class="big">
+            <img src="714-hq-b-yakin.jpg" alt="Yakından" loading="lazy" />
+            <figcaption>Yakından</figcaption>
+          </figure>
+          <div class="two">
+            <figure class="">
+              <img src="714-hq-b-uzak.jpg" alt="Uzaktan (harita)" loading="lazy" />
+              <figcaption>Uzaktan (harita)</figcaption>
+            </figure>
+            <figure class="">
+              <img src="714-hq-b-plan.jpg" alt="Yerleşim" loading="lazy" />
+              <figcaption>Yerleşim</figcaption>
+            </figure>
+          </div>
+          <figure class="">
+            <img src="714-hq-b-w16.jpg" alt="Limandan sırta bakış" loading="lazy" />
+            <figcaption>Limandan sırta bakış</figcaption>
+          </figure>
+          <dl>
+            <dt>Uzaktan</dt>
+            <dd>
+              Halka yol haritada seçilir, direkler küçük kalır. Limandan bakınca sırtta kırmızı
+              flama görünür.
+            </dd>
+            <dt>Yakından</dt>
+            <dd>
+              Taş kaideli yedi direk; her birinin flaması ayrı renk ve kesimde. Halka boyunca bank
+              ve fener.
+            </dd>
+            <dt>Yeni model</dt>
+            <dd>1: işaret direği (7 flama çeşidi).</dd>
+            <dt>Risk</dt>
+            <dd>
+              Zirvedeki telgraf kulesiyle yarışmasın diye direkler ondan alçak kalmalı. Taslakta bir
+              fener patikanın üstünde duruyor, kaydırılacak.
+            </dd>
+          </dl>
+          <div class="cost">
+            <b>Maliyet:</b> 23 parça
+            <div class="bar" title="924.544. Bugün 925.728, sınır 950.000.">
+              <i style="width: 97.3%"></i>
+            </div>
+            <small
+              >En dolu karede (liman havai fişeği) üçgen: 924.544. Bugün 925.728, sınır
+              950.000.</small
+            >
+          </div>
+        </article>
+        <article class="opt">
+          <label
+            ><input type="radio" name="hq" value="C · Eski çan kulesi ve ağıl" /><span class="k"
+              >C</span
+            ><b>Eski çan kulesi ve ağıl</b></label
+          >
+          <p class="one">
+            Yıkık bir çan kulesi, taş ağıl, koyunlar ve tek büyük ağaçla sakin bir mera yapar.
+          </p>
+          <figure class="big">
+            <img src="714-hq-c-yakin.jpg" alt="Yakından" loading="lazy" />
+            <figcaption>Yakından</figcaption>
+          </figure>
+          <div class="two">
+            <figure class="">
+              <img src="714-hq-c-uzak.jpg" alt="Uzaktan (harita)" loading="lazy" />
+              <figcaption>Uzaktan (harita)</figcaption>
+            </figure>
+            <figure class="">
+              <img src="714-hq-c-plan.jpg" alt="Yerleşim" loading="lazy" />
+              <figcaption>Yerleşim</figcaption>
+            </figure>
+          </div>
+          <figure class="">
+            <img src="714-hq-c-w16.jpg" alt="Limandan sırta bakış" loading="lazy" />
+            <figcaption>Limandan sırta bakış</figcaption>
+          </figure>
+          <dl>
+            <dt>Uzaktan</dt>
+            <dd>Haritada tek küçük nokta: kule. Yamacın çoğu açık kalır.</dd>
+            <dt>Yakından</dt>
+            <dd>Kırık duvarlı kule ve çanı, yarım daire ağıl, otlayan koyunlar.</dd>
+            <dt>Yeni model</dt>
+            <dd>2: çan kulesi, taş duvar parçası.</dd>
+            <dt>Risk</dt>
+            <dd>
+              HQ’da zaten saat kulesi ve telgraf kulesi var, bu üçüncü kule olur. Koyunlar canlı
+              sayısı sınırından (60) yer alır.
+            </dd>
+          </dl>
+          <div class="cost">
+            <b>Maliyet:</b> 35 parça (11’i koyun)
+            <div class="bar" title="931.274. Bugün 925.728, sınır 950.000.">
+              <i style="width: 98%"></i>
+            </div>
+            <small
+              >En dolu karede (liman havai fişeği) üçgen: 931.274. Bugün 925.728, sınır
+              950.000.</small
+            >
+          </div>
+        </article>
+      </div>
+      <p class="why">
+        <b>Önerim B.</b> HQ’nun işini anlatan tek seçenek bu: yedi adayı buradan yönetiyor. Halka
+        yol haritadan da seçiliyor ve en ucuzu. En güzel yakın görüntü ise A’da; “işaret direği
+        istemem, yeşillik olsun” dersen A’yı seç.
+      </p>
+      <h2>2. DevOps dağının güney yüzü</h2>
+      <div class="g2">
+        <figure class="">
+          <img src="714-dv0-yakin.jpg" alt="Şimdi, yakından" loading="lazy" />
+          <figcaption>Şimdi, yakından</figcaption>
+        </figure>
+        <div>
+          <p>
+            Konteyner limanının arkasındaki koyu yüz. Dağın eteğindeki parlak yeşili 3. karar ayrıca
+            ele alıyor.
+          </p>
+        </div>
+      </div>
+      <div class="g3">
+        <article class="opt rec">
+          <label
+            ><input type="radio" name="dv" value="A · Teslimat hattı" checked /><span class="k"
+              >A</span
+            ><b>Teslimat hattı</b><em>önerim</em></label
+          >
+          <p class="one">
+            Zirveden konteyner limanına inen, dört ışıklı duraklı bir taşıma hattı kurar.
+          </p>
+          <figure class="big">
+            <img src="714-dv-a-yakin.jpg" alt="Yakından" loading="lazy" />
+            <figcaption>Yakından</figcaption>
+          </figure>
+          <div class="two">
+            <figure class="">
+              <img src="714-dv-a-uzak.jpg" alt="Uzaktan" loading="lazy" />
+              <figcaption>Uzaktan</figcaption>
+            </figure>
+            <figure class="">
+              <img src="714-dv-a-plan.jpg" alt="Yerleşim" loading="lazy" />
+              <figcaption>Yerleşim</figcaption>
+            </figure>
+          </div>
+          <figure class="">
+            <img src="714-dv-a-gece.jpg" alt="Gece" loading="lazy" />
+            <figcaption>Gece</figcaption>
+          </figure>
+          <dl>
+            <dt>Uzaktan</dt>
+            <dd>Dağdan limana tek, net bir çizgi. Gece dört renkli ışık olur.</dd>
+            <dt>Yakından</dt>
+            <dd>
+              Çelik ayaklı dört durak: derleme (turuncu), test (yeşil), deneme (mor), yayın (mavi).
+              Aralarında ürün taşıyan oluklar.
+            </dd>
+            <dt>Yeni model</dt>
+            <dd>2: durak (4 renk), oluk.</dd>
+            <dt>Risk</dt>
+            <dd>
+              En üstteki durak merdiven yoluna 2 m kalıyor, yaklaşık 1,5 m aşağı alınacak.
+              Durakların ayakları her dünyada eğime uymalı.
+            </dd>
+          </dl>
+          <div class="cost">
+            <b>Maliyet:</b> 12 parça
+            <div class="bar" title="926.126. Bugün 925.728, sınır 950.000.">
+              <i style="width: 97.5%"></i>
+            </div>
+            <small
+              >En dolu karede (liman havai fişeği) üçgen: 926.126. Bugün 925.728, sınır
+              950.000.</small
+            >
+          </div>
+        </article>
+        <article class="opt">
+          <label
+            ><input type="radio" name="dv" value="B · Kor damarları" /><span class="k">B</span
+            ><b>Kor damarları</b></label
+          >
+          <p class="one">
+            Yamaçta parlayan lav çatlakları, dibinde bazalt sütun duvarları ve buhar bacaları açar.
+          </p>
+          <figure class="big">
+            <img src="714-dv-b-yakin.jpg" alt="Yakından" loading="lazy" />
+            <figcaption>Yakından</figcaption>
+          </figure>
+          <div class="two">
+            <figure class="">
+              <img src="714-dv-b-uzak.jpg" alt="Uzaktan" loading="lazy" />
+              <figcaption>Uzaktan</figcaption>
+            </figure>
+            <figure class="">
+              <img src="714-dv-b-plan.jpg" alt="Yerleşim" loading="lazy" />
+              <figcaption>Yerleşim</figcaption>
+            </figure>
+          </div>
+          <figure class="">
+            <img src="714-dv-b-gece.jpg" alt="Gece" loading="lazy" />
+            <figcaption>Gece</figcaption>
+          </figure>
+          <dl>
+            <dt>Uzaktan</dt>
+            <dd>Gündüz ince turuncu çizgiler. Gece en çarpıcı seçenek.</dd>
+            <dt>Yakından</dt>
+            <dd>Turuncu çatlaklar, altıgen taş sütunlar, küçük buharlar.</dd>
+            <dt>Yeni model</dt>
+            <dd>2: kor damarı, bazalt sütun duvarı.</dd>
+            <dt>Risk</dt>
+            <dd>
+              Kuzeydeki asıl lav akıntısının etkisini böler. Çizgiler gündüz “boya” gibi durabilir.
+              Damarlar yolu kestiği yerde kesiliyor.
+            </dd>
+          </dl>
+          <div class="cost">
+            <b>Maliyet:</b> 71 parça
+            <div class="bar" title="931.348. Bugün 925.728, sınır 950.000.">
+              <i style="width: 98%"></i>
+            </div>
+            <small
+              >En dolu karede (liman havai fişeği) üçgen: 931.348. Bugün 925.728, sınır
+              950.000.</small
+            >
+          </div>
+        </article>
+        <article class="opt">
+          <label
+            ><input type="radio" name="dv" value="C · Yedek kasası" /><span class="k">C</span
+            ><b>Yedek kasası</b></label
+          >
+          <p class="one">
+            Dağın içine oyulmuş üç büyük kasa kapısı ve önlerinden geçen bir servis yolu yapar.
+          </p>
+          <figure class="big">
+            <img src="714-dv-c-yakin.jpg" alt="Yakından" loading="lazy" />
+            <figcaption>Yakından</figcaption>
+          </figure>
+          <div class="two">
+            <figure class="">
+              <img src="714-dv-c-uzak.jpg" alt="Uzaktan" loading="lazy" />
+              <figcaption>Uzaktan</figcaption>
+            </figure>
+            <figure class="">
+              <img src="714-dv-c-plan.jpg" alt="Yerleşim" loading="lazy" />
+              <figcaption>Yerleşim</figcaption>
+            </figure>
+          </div>
+          <figure class="">
+            <img src="714-dv-c-gece.jpg" alt="Gece" loading="lazy" />
+            <figcaption>Gece</figcaption>
+          </figure>
+          <dl>
+            <dt>Uzaktan</dt>
+            <dd>Yamacın ortasında üç kapı seçilir. Alt yarı boş kalır.</dd>
+            <dt>Yakından</dt>
+            <dd>
+              Çarklı çelik kapılar, durum ışıkları, lav fenerleri, sunucu dolabı ve kablo makarası.
+            </dd>
+            <dt>Yeni model</dt>
+            <dd>1: kasa kapısı.</dd>
+            <dt>Risk</dt>
+            <dd>
+              Yol için yamaç oyuluyor, yani arazi değişiyor. Kapılar koyu kayada uzaktan biraz
+              kayboluyor.
+            </dd>
+          </dl>
+          <div class="cost">
+            <b>Maliyet:</b> 11 parça
+            <div class="bar" title="926.960. Bugün 925.728, sınır 950.000.">
+              <i style="width: 97.6%"></i>
+            </div>
+            <small
+              >En dolu karede (liman havai fişeği) üçgen: 926.960. Bugün 925.728, sınır
+              950.000.</small
+            >
+          </div>
+        </article>
+      </div>
+      <p class="why">
+        <b>Önerim A.</b> DevOps’un işi tam olarak bu: ürünü adım adım yayına taşımak. Boş yüzü
+        baştan aşağı tek çizgiyle bağlıyor, uzaktan da gece de okunuyor. B gece daha gösterişli ama
+        asıl lavla yarışıyor.
+      </p>
+      <h2>3. Çimdeki kamuflaj lekeleri</h2>
+      <p>
+        Neden: oyun çimi çayır, orman altı ve normal çim diye üç bölgeye ayırıyor ve üçünün yeşili
+        birbirinden çok uzak. DevOps’ta buna koyu lekeler ve gölgeler ekleniyor. Yalnız renkler
+        değişir, ağaçların yeri değişmez, maliyeti yoktur.
+      </p>
+      <div class="g3">
+        <article class="opt">
+          <label><input type="radio" name="zemin" value="0 · Şimdiki" /><b>Şimdiki</b></label>
+          <figure class="big">
+            <img src="714-zemin-0-hq.jpg" alt="HQ, haritadan" loading="lazy" />
+            <figcaption>HQ, haritadan</figcaption>
+          </figure>
+          <figure class="big">
+            <img src="714-zemin-0-dv.jpg" alt="DevOps" loading="lazy" />
+            <figcaption>DevOps</figcaption>
+          </figure>
+          <p>Üç ayrı yeşil, kamuflaj gibi. Renk farkı: HQ 10,3, DevOps 7,7.</p>
+        </article>
+        <article class="opt rec">
+          <label
+            ><input type="radio" name="zemin" value="1 · Yakın tonlar" checked /><b>Yakın tonlar</b
+            ><em>önerim</em></label
+          >
+          <figure class="big">
+            <img src="714-zemin-1-hq.jpg" alt="HQ, haritadan" loading="lazy" />
+            <figcaption>HQ, haritadan</figcaption>
+          </figure>
+          <figure class="big">
+            <img src="714-zemin-1-dv.jpg" alt="DevOps" loading="lazy" />
+            <figcaption>DevOps</figcaption>
+          </figure>
+          <p>
+            Aynı üç yeşil, birbirine yaklaştırıldı. Çayır hâlâ canlı, leke yok. Renk farkı: HQ 6,8,
+            DevOps 6,3.
+          </p>
+        </article>
+        <article class="opt">
+          <label><input type="radio" name="zemin" value="2 · Tek çayır" /><b>Tek çayır</b></label>
+          <figure class="big">
+            <img src="714-zemin-2-hq.jpg" alt="HQ, haritadan" loading="lazy" />
+            <figcaption>HQ, haritadan</figcaption>
+          </figure>
+          <figure class="big">
+            <img src="714-zemin-2-dv.jpg" alt="DevOps" loading="lazy" />
+            <figcaption>DevOps</figcaption>
+          </figure>
+          <p>Tek yeşil. En sakin, ama HQ biraz düz duruyor. Renk farkı: HQ 5,2, DevOps 5,8.</p>
+        </article>
+      </div>
+      <p class="why">
+        <b>Önerim Yakın tonlar.</b> Lekeyi alıyor ama çayırı düzleştirmiyor. DevOps’un eteğindeki
+        parlak yeşil de soluyor.
+      </p>
+      <h2>4. Yıldız Merdiveni’nin servileri</h2>
+      <p>
+        Karar önceden verilmişti: bazı fenerlerin yerine servi çiftleri. Önerdiğim yerler merdivenin
+        dibi, ilk dönüşün batı yanı ve tepedeki varış. Altı servi gelir, altı fenerden ikisi gider;
+        merdivenin gece ışığı dört fenerle sürer.
+      </p>
+      <div class="g2">
+        <figure class="">
+          <img src="714-servi-once.jpg" alt="Şimdi" loading="lazy" />
+          <figcaption>Şimdi</figcaption>
+        </figure>
+        <figure class="">
+          <img src="714-servi-sonra.jpg" alt="Servilerle" loading="lazy" />
+          <figcaption>Servilerle</figcaption>
+        </figure>
+        <figure class="">
+          <img src="714-servi-ust.jpg" alt="Servilerle, karşıdan" loading="lazy" />
+          <figcaption>Servilerle, karşıdan</figcaption>
+        </figure>
+        <figure class="plan">
+          <img
+            src="714-servi-plan.jpg"
+            alt="Yerleşim: koyu yeşil daireler yeni serviler"
+            loading="lazy"
+          />
+          <figcaption>Yerleşim: koyu yeşil daireler yeni serviler</figcaption>
+        </figure>
+      </div>
+      <div class="opt" style="margin-top: 16px; max-width: 520px">
+        <label><input type="radio" name="servi" value="bu yerler" checked />Bu yerler uygun</label
+        ><label style="margin: 0"
+          ><input type="radio" name="servi" value="yerleri değişsin" />Yerleri değişsin</label
+        >
+      </div>
+      <h2>Önerilerin hepsi birlikte</h2>
+      <div class="g3">
+        <figure class="">
+          <img src="714-oneri-w1.jpg" alt="Harita görünümü" loading="lazy" />
+          <figcaption>Harita görünümü</figcaption>
+        </figure>
+        <figure class="">
+          <img src="714-oneri-w5.jpg" alt="DevOps" loading="lazy" />
+          <figcaption>DevOps</figcaption>
+        </figure>
+        <figure class="">
+          <img src="714-oneri-w16.jpg" alt="Liman: sırtta kırmızı flama" loading="lazy" />
+          <figcaption>Liman: sırtta kırmızı flama</figcaption>
+        </figure>
+      </div>
+      <p>
+        Birlikte de sınırın altında: en dolu karede 925.218 üçgen (sınır 950.000), en çok çizim
+        çağrısı olan karede 327 çağrı (sınır 350). Denenen beş karenin beşi de bütçe kontrolünden
+        geçti.
+      </p>
+    </main>
+    <div id="pick"><span id="t"></span><button>Seçimi kopyala</button></div>
+    <div id="z"><img alt="" /></div>
+    <script>
+      const N = { hq: 'HQ', dv: 'DevOps', zemin: 'Çim', servi: 'Servi' },
+        t = document.getElementById('t'),
+        z = document.getElementById('z'),
+        b = document.querySelector('#pick button');
+      const u = () => {
+        t.textContent = Object.keys(N)
+          .map((k) => N[k] + ': ' + document.querySelector('input[name=' + k + ']:checked').value)
+          .join('  |  ');
+      };
+      document.addEventListener('change', u);
+      u();
+      b.onclick = () => {
+        const r = document.createRange();
+        r.selectNodeContents(t);
+        const s = getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+        document.execCommand('copy');
+        b.textContent = 'Kopyalandı';
+        setTimeout(() => (b.textContent = 'Seçimi kopyala'), 1500);
+      };
+      document.querySelectorAll('figure img').forEach(
+        (i) =>
+          (i.onclick = () => {
+            z.firstChild.src = i.src;
+            z.classList.add('on');
+          }),
+      );
+      z.onclick = () => z.classList.remove('on');
+      addEventListener('keydown', (e) => e.key === 'Escape' && z.classList.remove('on'));
+    </script>
+  </body>
+</html>
