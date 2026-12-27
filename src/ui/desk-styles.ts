@@ -33,7 +33,7 @@ export const DESK_CSS = `
 .mar-key .mar-astate p+p{margin-top:6px;}
 .mar-hud-on.mar-panel-photo .mar-key,.mar-hud-on.mar-panel-edit .mar-key{visibility:hidden;pointer-events:none;}
 .mar-hud.mar-nokey .mar-insp.mar-insp-on{opacity:0;visibility:hidden;pointer-events:none;}
-@media (max-width:760px){.mar-key{top:56px;}}
+@media (max-width:760px){.mar-key{top:78px;}}
 
 /* HUD row over the dock: top left under the wordmark, wraps into the free width */
 .mar-desk .mar-dock{left:${L.bar.left}px;top:${L.bar.top}px;bottom:auto;transform:none;width:var(--mar-bar-w);max-width:none;gap:${L.bar.gap}px;justify-content:flex-start;}

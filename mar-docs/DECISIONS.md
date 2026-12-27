@@ -2,6 +2,22 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-240: The panel needs the link that the bridge prints (TASK-752) — 2026-12-27
+
+**Context.** The bridge trusted every local program and every localhost page (D-235), so code that an island runs could approve its own gate. A test showed it.
+
+**Decision (approved by the user).** Each bridge start makes a 256-bit secret and prints one link with it in the fragment. Every HTTP route and every WebSocket asks for it, reads included;
+without it: 401, or close code 4401 and no event. The panel clears the address bar, keeps the secret in that tab's `sessionStorage` and does not retry when it is refused. No child process,
+file or event gets the secret (`server/key-bridge.test.ts` runs every kind of start with fakes and searches for it). A text that holds the secret is refused, and `SIGUSR1` opens no debugger.
+
+**Consequence.** The user starts the bridge in a terminal window of their own. If its output goes into a file it prints no link, because an island could read that file. So an agent can no
+longer restart the bridge for the user. `?fleet=mock` and the demo need nothing.
+
+**Not stopped.** A program of the same user that reads the browser's data, the terminal or process memory; a fake page on 4173; code that an island changed and the user then runs. With
+`pnpm dev` that code runs at once in the page that holds the secret, so real work belongs on `pnpm build && pnpm preview`.
+
+**Also.** `leaks()` let keys through whose spaces were written as `+`; fixed, and every key family of the guard has a test.
+
 ## D-239: What goes on the empty slopes (TASK-714) — 2026-12-27
 
 **Decision (user).** From `mar-plans/study/phase7/714-secenekler.html`: HQ's east hill gets **B, seven signal masts** on a ring walk, one per island with its own pennant; the south face of
