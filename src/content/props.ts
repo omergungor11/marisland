@@ -47,6 +47,7 @@ import { CODING_M33_PROP_DEFS } from './props-themes/coding-m33.ts';
 import { QA_COASTER_PROP_DEFS } from './props-themes/qa-coaster.ts';
 import { MARKETING_MARINA_PROP_DEFS } from './props-themes/hq-horseshoe.ts';
 import { MARKETING_LUNA_PROP_DEFS } from './props-themes/marketing-luna.ts';
+import { HILLWORKS_PROP_DEFS } from './props-themes/hillworks.ts';
 
 export interface PropDef {
   id: string;
@@ -335,6 +336,8 @@ const ALL_DEFS: readonly PropDef[] = [
   ...VEGETATION_V2_DEFS,
   // ==== TASK-604 (D-180): coast kit (rockArch, tidePoolField, duneGrass, ledgeShrub) ====
   ...COAST_KIT_DEFS,
+  // ---- TASK-714 (D-239): signal masts, pipeline stage decks, delivery chute ----
+  ...HILLWORKS_PROP_DEFS,
 ];
 
 /**

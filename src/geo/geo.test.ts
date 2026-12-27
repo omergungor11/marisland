@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BLINK } from '../content/activity.ts';
 import { MATERIAL_CLASS_COUNT, decodeSurface, emissiveBase } from '../content/materials.ts';
+import { CHUTE, SIGNAL_MAST, STAGE_DECK } from '../content/hillworks.ts';
 import { STAIR_FLIGHT } from '../content/stairs.ts';
 import { OFFICE_DEFS, OFFICE_INTERIOR_SHELLS, WORK_SPOTS } from '../content/offices.ts';
 import { PROP_GEO, buildProp } from './index.ts';
@@ -313,7 +314,14 @@ describe('prop geometry', () => {
                                           : def.id === 'stairFlight'
                                             ? -Math.max(...STAIR_FLIGHT.looks.map((L) => L.skirt)) -
                                               0.05
-                                            : -0.05;
+                                            : // TASK-714: deck legs and trestles reach the slope, the mast's plinth has a skirt
+                                              def.id === 'stageDeck'
+                                              ? -STAGE_DECK.leg - 0.1
+                                              : def.id === 'chute'
+                                                ? -CHUTE.leg
+                                                : def.id === 'signalMast'
+                                                  ? -SIGNAL_MAST.skirt - 0.05
+                                                  : -0.05;
           expect(bb.min.y).toBeGreaterThanOrEqual(below);
           const h = def.heights?.[v] ?? def.height;
           expect(bb.max.y).toBeGreaterThanOrEqual(h * 0.65);
