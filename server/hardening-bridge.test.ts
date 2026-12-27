@@ -269,6 +269,7 @@ describe('a session', () => {
     await until(() => now(ok).status === 'done');
     send({ type: 'send', sessionId: ok.id, prompt: 'x\0' });
     await until(() => now(ok).status === 'error', 4000);
-    expect(state.requests.get(ok.requestId)?.status).toBe('error');
+    // the request follows in an event of its own
+    await until(() => state.requests.get(ok.requestId)?.status === 'error', 4000);
   }, 40_000);
 });
