@@ -139,11 +139,12 @@ describe('archipelago — 30-seed full generation', () => {
     // TASK-635: falls ranked on the pre-rim lip, picked on the final terrain (props stage only), re-pinned
     // TASK-695: nothing on a fall sheet, ledge shrubs within 1.8 u of the wall top (props stage only), re-pinned
     // TASK-696: Design palms 5 u apart, Research cypress in the free campus spots (props stage only), re-pinned
+    // TASK-714 (D-239): signal ring, delivery line, Star Stair cypresses, grounded flags, QA rim walk, re-pinned
     expect(snap).toMatchInlineSnapshot(`
       {
-        "1": "726590b1cd39f8d2",
-        "1001": "5811adea7dcc8e36",
-        "42": "a1e61e352efb80b5",
+        "1": "e4a7a7875e927303",
+        "1001": "672c287f91410074",
+        "42": "06575bef4bd4f5f4",
       }
     `);
   });
@@ -170,11 +171,12 @@ describe('archipelago — 30-seed full generation', () => {
     // TASK-635: fall picks on the pre-rim lip (props + bits only), re-pinned
     // TASK-695: fall sheets clear, ledge shrubs at the wall top (props + bits only), re-pinned
     // TASK-696: Design palm spacing, Research cypress (props + bits only), re-pinned
+    // TASK-714 (D-239): signal ring, delivery line, Star Stair cypresses, grounded flags, QA rim walk, re-pinned
     expect(snap).toMatchInlineSnapshot(`
       {
-        "1": "bits:0a00098dd0f40d5b layout:358ca2668fc3f1cc height:2f9e892ba7b38514 sdf:b8c34b97557c99da islandMap:9f7e0d86517ac7c5 zone:77f59e8fe6c92444 fields:fde62d37a0223454 chunks:dc7faad7717da3b9 sites:4eafc17955f7d0f0 routes:bd97bc6524447266 seamarks:c9d059790fa28055 marina:70c1073d7d97e4a2 props:9e75ba406c9cf676",
-        "1001": "bits:a6aee7de3c2ae980 layout:2747e57b5392567c height:21713a0d6295f1d2 sdf:ab8b4a1da1801c5f islandMap:aac83dd958cec153 zone:bb2902289c50296c fields:fde62d37a0223454 chunks:1854ff6405fc1fbe sites:a3e96d2f5762c26a routes:beedf704bf1c8fdc seamarks:adfaff5cff52a702 marina:38b0ff7652234c8c props:2ed41501d276cd7c",
-        "42": "bits:f8039604388571b0 layout:7d862a142513cf36 height:b205e21fd45fe9b5 sdf:80a0ab67504b027f islandMap:0dff0816d09fb54d zone:385e4a0a63c41589 fields:fde62d37a0223454 chunks:a7e456a628d4b886 sites:d405fd34612029fd routes:9b422895ce8e32e9 seamarks:7555ca08c54afb6c marina:14e3937f36034b15 props:e140937b4988dfb6",
+        "1": "bits:524095991fba80c1 layout:358ca2668fc3f1cc height:2e3bf801104d942f sdf:b8c34b97557c99da islandMap:9f7e0d86517ac7c5 zone:5a3a3ba815e6d62a fields:fde62d37a0223454 chunks:dc7faad7717da3b9 sites:4eafc17955f7d0f0 routes:bd97bc6524447266 seamarks:c9d059790fa28055 marina:70c1073d7d97e4a2 hillworks:9c9c0adf7c2aac4d props:cfe831ec7ef2d3b1",
+        "1001": "bits:9d1d491d938d15fb layout:2747e57b5392567c height:81bed7b2edc77d09 sdf:ab8b4a1da1801c5f islandMap:aac83dd958cec153 zone:f7b6f2d0bde6e83a fields:fde62d37a0223454 chunks:1854ff6405fc1fbe sites:8f6fd70e048d072a routes:beedf704bf1c8fdc seamarks:adfaff5cff52a702 marina:38b0ff7652234c8c hillworks:01e0182dff06f7f6 props:207ec8abe7c94e99",
+        "42": "bits:0bd06ebe97364e42 layout:7d862a142513cf36 height:4f64c2bfeebaa3d6 sdf:80a0ab67504b027f islandMap:0dff0816d09fb54d zone:125a8393a49198da fields:fde62d37a0223454 chunks:a7e456a628d4b886 sites:e827e63449c10635 routes:9b422895ce8e32e9 seamarks:7555ca08c54afb6c marina:14e3937f36034b15 hillworks:b42dcaffcaf7b251 props:12ce56e4e8a4659b",
       }
     `);
   });
@@ -711,8 +713,9 @@ describe('bluff coasts (TASK-390), 30 seeds', () => {
       // TASK-692 Coding groves, QA / Design palms (props stage only), re-pinned
       // TASK-695 fall sheets clear, ledge shrubs at the wall top (props stage only), re-pinned
       // TASK-696 Design palm spacing, Research cypress (props stage only), re-pinned
-      expect(generateWorld(1001).hashes.world).toBe('f5e500b0587e7513');
-      expect(generateWorld(1).hashes.world).toBe('2cf2d1f4d41c437e');
+      // TASK-714 the hillside works and QA's smooth rim walk, re-pinned
+      expect(generateWorld(1001).hashes.world).toBe('424166550a6872b2');
+      expect(generateWorld(1).hashes.world).toBe('f9a43284af2c2547');
     } finally {
       for (const b of saved) b.on = true;
     }
