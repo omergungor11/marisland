@@ -674,7 +674,7 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 | TASK-713 | Coast remnants (D-205) | worldgen | M | COMPLETED | – |
 | TASK-714 | Empty slopes, Star Stair cypress pairs | worldgen + props | M | IN_PROGRESS | TASK-713 |
 | TASK-715 | Night readability | shader | S | DONE | TASK-712 |
-| TASK-716 | QA island palette, soil, tar edges | props | S | IN_PROGRESS | TASK-712 |
+| TASK-716 | QA island palette, soil, tar edges | props | S | DONE | TASK-712 |
 | TASK-717 | Terrain quad split rounds each height once (review finding 1) | orchestrator | XS | COMPLETED | TASK-702 |
 | TASK-718 | Review follow-ups: puffin distance gate, culling and waddle gap; foundry pools built one per frame; four weak tests | life | S | PENDING | TASK-702 |
 | TASK-720 | Panel v2 shell: timeline dock + inspector (D-206) | engine | L | COMPLETED | – |

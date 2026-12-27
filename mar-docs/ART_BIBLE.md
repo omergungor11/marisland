@@ -55,7 +55,7 @@
 | Emissive: window / lantern / lava / firefly | `#FFC870` / `#FFB347` / `#FF6A3D` / `#E8FF8A` |
 | UI muted (secondary labels, island name under the theme pill) | `#B8B3C9` |
 
-**Plateau grass (M50, TASK-614).** Not one tone: lip and foot cool-dark (GRASS[3] → deciduous[2] 30 %), crest and interior warm-light (GRASS[1] / tip); 34 / 15 u dry / moist blotches lean per island (HQ yellow-green, Coding blue-green, Research olive, Marketing straw, QA lime with teal hollows (TASK-716; warm clay paths, pale kerb round the rim walk), Design pink-tinged, DevOps ash-green); a worn band along paths; grass → sand softens over 3 + 2 cells; grass S ≥ 45 % (DevOps scrub excepted). **Shore (TASK-616):** cove beaches dry over 0.3–5 u and meet the 0.4–0.8 u foam contact line.
+**Plateau grass (M50, TASK-614).** Not one tone: lip and foot cool-dark (GRASS[3] → deciduous[2] 30 %), crest and interior warm-light (GRASS[1] / tip); 34 / 15 u dry / moist blotches lean per island (HQ yellow-green, Coding blue-green, Research olive, Marketing straw, QA lime with teal hollows (TASK-716; warm clay paths, thin grey-green kerb round the rim walk), Design pink-tinged, DevOps ash-green); a worn band along paths; grass → sand softens over 3 + 2 cells; grass S ≥ 45 % (DevOps scrub excepted). **Shore (TASK-616):** cove beaches dry over 0.3–5 u and meet the 0.4–0.8 u foam contact line.
 
 **Time of day** (lerp between keys; 1 game day = 600 s real, 1 game hour = 25 s)
 

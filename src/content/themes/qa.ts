@@ -76,13 +76,13 @@ export const QA_THEME: ThemeDef = {
       layer: { tile: { size: 1.4, grout: '#3FBF8F' } },
     },
     // the rim walkway (QA_RIM_WALK): a dark safety-rubber floor with a quiet grain (TASK-556: full
-    // yellow / white flecks read as texture noise) inside a pale kerb (TASK-716: its edge was a soft
+    // yellow / white flecks read as texture noise) inside a thin grey-green kerb (TASK-716: its edge was a soft
     // smear against the lawn)
     [Zone.streetQa]: {
       material: 'gravel',
       base: '#4F6068',
       layer: { speckle: ['#8A8F86', '#737E86'], amplitude: 0.45 },
-      edge: { color: '#DADCCB', width: 0.45 },
+      edge: { color: '#8FA09A', width: 0.2 },
     },
   },
   patchwork: 'off',

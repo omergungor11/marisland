@@ -2,6 +2,19 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-238: The QA island gets three greens, clay paths and a kerbed rim walk (TASK-716) — 2026-12-27
+
+**Context.** The QA lawn and its light teal dry patches washed out to one pale yellow-green, the paths were off-white, and the dark rim walk broke into smeared blobs: it is about one
+sample wide on the 2 u grid.
+
+**Decision.** Variant A of two (`mar-plans/study/phase7/716-variants.jpg`): a deeper lawn with lime patches and teal-green hollows (`themeLean.qa.moist`), warm clay paths, and a new
+`GroundSpec.edge` that draws the same kerb near and far. One-sample gaps in the walk are filled in render data only (`padZone`), so the world hashes do not change. Changed at the merge:
+the sheet shows a pale kerb of 0.45 u, which made the walk read as ponds; it is now `#8FA09A`, 0.2 u.
+
+**Cost.** One palette texel per zone and four texel fetches at the borders of zones with an edge. No pass, program, texture or draw call. GPU time not measured.
+
+**Open.** The walk's contour is still wavy, with a few small rings. The fix is a wider or smoother walk in `world/gen/rim-walkway.ts`, which changes hashes: with the re-pin of TASK-714.
+
 ## D-237: From far the moon does what the lamps do close up (TASK-715) — 2026-12-27
 
 **Context.** In W15 land, sea and sky were one hue (OKLab h 258–267) and land stood 2.6 % luminance above the deep sea. The cause was the medium / high night grade, which mixes half of
