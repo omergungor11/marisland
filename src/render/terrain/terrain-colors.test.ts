@@ -11,12 +11,15 @@ import {
 } from '../../content/ground.ts';
 import type { GroundSpec } from '../../content/ground.ts';
 import {
+  EDGE_TEXEL,
+  PALETTE_SCALE,
   PALETTE_TEXELS,
   WALL_TONE_TEXEL,
   WALL_TONES,
   buildAlbedoGrid,
   buildGroundPalette,
   fillAlbedoGrid,
+  padZone,
   shoreZone,
   TerrainClass,
   wallColors,
@@ -43,6 +46,34 @@ describe('albedo grid + ground palette (TASK-372)', () => {
         expect(albedo.rgba[i * 4 + 3]).toBe(
           world.islandMap[i] <= world.islands.length ? world.islandMap[i] : 0,
         );
+  });
+
+  it('pad edge (TASK-716): only zones with an `edge` carry one; the strip fill is render data', () => {
+    const pal = buildGroundPalette(world);
+    const qa = world.islands.findIndex((i) => i.theme === 'qa') + 1;
+    const edge = THEMES.qa.ground[Zone.streetQa]!.edge!;
+    for (let row = 0; row <= world.islands.length; row++)
+      for (let z = 0; z < ZONE_COUNT; z++)
+        expect(texel(pal, row, z, EDGE_TEXEL)[3]).toBe(
+          row === qa && z === Zone.streetQa ? Math.round(edge.width * PALETTE_SCALE.edge) : 0,
+        );
+    // filled samples: vegetation between two walk samples of the QA island, drawn as walk
+    let filled = 0;
+    for (let i = 0; i < n * n; i++) {
+      const [ix, iz] = [i % n, Math.floor(i / n)];
+      const pad = padZone(world, ix, iz);
+      if (pad < 0) continue;
+      filled++;
+      expect(pad).toBe(Zone.streetQa);
+      expect(zoneClass(world.zone[i])).toBe(TerrainClass.veg);
+      expect(
+        [world.zone[i - 1], world.zone[i + 1], world.zone[i - n], world.zone[i + n]].filter(
+          (z) => z === Zone.streetQa,
+        ).length,
+      ).toBeGreaterThanOrEqual(2);
+      expect(zoneTexel(world, ix, iz) % 64).toBe(Zone.streetQa);
+    }
+    expect(filled).toBeGreaterThan(0);
   });
 
   it('earth walls (TASK-391): per-zone weight / kind and the island wall colour', () => {

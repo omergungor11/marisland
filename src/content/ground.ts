@@ -5,17 +5,7 @@
  * layers below near the camera. A zone a theme does not list keeps today's palette colour
  * (`DEFAULT_GROUND`).
  */
-import {
-  FLOWERS,
-  FOLIAGE,
-  GRASS,
-  HAY,
-  HOT_SPRING,
-  ROCK,
-  SAND,
-  WALLS,
-  WALL_STRATA,
-} from './palette.ts';
+import { FLOWERS, FOLIAGE, GRASS, HAY, ROCK, SAND, WALLS, WALL_STRATA } from './palette.ts';
 import { Zone, type ThemeId, type ZoneId } from '../world/types.ts';
 
 /** Global material ids. Order is stable: index = material id in the palette texture. */
@@ -194,6 +184,8 @@ export const GROUND_DETAIL = {
     soft: 0.04,
     jointDark: 0.28,
   },
+  /** Pad edge (`GroundSpec.edge`, TASK-716): joint width (u) and darkening outside the course. */
+  padEdge: { joint: 0.1, jointDark: 0.3 },
   /** Accent pick (accent 1 vs 2) changes over patches of about this size in u. */
   accentPatch: 1.7,
   /** Normal-y band where the side projections take over (triplanar on steep ground). */
@@ -457,7 +449,8 @@ export const GROUND_MACRO = {
   },
   /**
    * Theme lean of the dry patches (linear lerp toward `lean` by `mix` × the patch weight): the
-   * plateau top's own hue per island, so two islands read apart by their ground alone.
+   * plateau top's own hue per island, so two islands read apart by their ground alone. `moist`
+   * (unset = darkening only) also leans the hollows toward a tone of their own.
    */
   themeLean: {
     default: { lean: GRASS[0], mix: 0.3 },
@@ -467,15 +460,20 @@ export const GROUND_MACRO = {
     coding: { lean: FOLIAGE.deciduous[1], mix: 0.4 },
     // Beacon Rock: dry straw
     marketing: { lean: HAY, mix: 0.36 },
-    // Palmlagoon: mint
-    qa: { lean: HOT_SPRING, mix: 0.36 },
+    // Palmlagoon (TASK-716): lime sunny patches and deep teal-green hollows
+    qa: { lean: '#C9DE72', mix: 0.55, moist: { tone: '#3E9A6A', mix: 0.45 } },
     // Design: a pink-tinged meadow
     design: { lean: FLOWERS[0], mix: 0.1 },
     // Emberpeak: ash-green
     devops: { lean: ROCK[0], mix: 0.3 },
     // Lonely Palm: warm olive (straw over the green)
     research: { lean: HAY, mix: 0.36 },
-  } as Readonly<Record<ThemeId | 'default', { lean: string; mix: number }>>,
+  } as Readonly<
+    Record<
+      ThemeId | 'default',
+      { lean: string; mix: number; moist?: { tone: string; mix: number } }
+    >
+  >,
   /**
    * Worn grass beside paths / plazas / streets (TASK-614): within `reach` grid cells of a paved
    * sample, darker by `dark` and desaturated by `desat` (sRGB share), fading linearly with the
@@ -575,6 +573,11 @@ export interface GroundSpec {
    */
   ramp?: number;
   layer?: GroundLayerParams;
+  /**
+   * Pad edge (TASK-716): where this zone meets any ground without one, a course `width` u wide in
+   * `color` with a dark joint on its outer side, the same line near and far (flat ground only).
+   */
+  edge?: { color: string; width: number };
 }
 
 /**

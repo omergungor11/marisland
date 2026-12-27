@@ -5,7 +5,7 @@ import { ZONE_COUNT } from '../world/types.ts';
 import * as THREE from 'three';
 import { Scope } from '../core/scope.ts';
 import { bandScaleField, createWorldTextures, reefMask, ringScaleField } from './world-textures.ts';
-import { buildAlbedoGrid } from './terrain/terrain-colors.ts';
+import { buildAlbedoGrid, PALETTE_TEXELS } from './terrain/terrain-colors.ts';
 
 describe('leeward ring-scale field (D3)', () => {
   const world = generateWorld(1001);
@@ -143,9 +143,9 @@ describe('terrain albedo / palette textures (TASK-372)', () => {
     const scope = new Scope('test');
     const t = createWorldTextures(world, scope, null);
     expect(t.albedo!.colorSpace).toBe(THREE.SRGBColorSpace);
-    // ZONE_COUNT zones × 9 texels (TASK-391 wall colour, TASK-613 4 strata tones; 23 zones since
+    // ZONE_COUNT zones × PALETTE_TEXELS (TASK-391 wall colour, TASK-613 4 strata tones, TASK-716 pad edge; 23 zones since
     // the TASK-466 street zones)
-    expect(t.palette!.image.width).toBe(ZONE_COUNT * 9);
+    expect(t.palette!.image.width).toBe(ZONE_COUNT * PALETTE_TEXELS);
     // raise a land patch: heights (and so AO / ramps) change around it
     let hit = -1;
     for (let k = 0; k < n * n && hit < 0; k++) if (world.height.data[k] > 2) hit = k;
