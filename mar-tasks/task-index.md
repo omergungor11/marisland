@@ -672,7 +672,7 @@ Plan `mar-plans/PHASE6.md`, briefs `phases/phase-6.md`, decision D-203.
 | TASK-711 | Sea floor patches (D-204) | shader | S | COMPLETED | – |
 | TASK-712 | Ground pattern scale and contact shading; paving edge at the water; steep dune (absorbs TASK-697) (D-210) | shader | M | COMPLETED | TASK-713 |
 | TASK-713 | Coast remnants (D-205) | worldgen | M | COMPLETED | – |
-| TASK-714 | Empty slopes, Star Stair cypress pairs | worldgen + props | M | IN_PROGRESS | TASK-713 |
+| TASK-714 | Empty slopes, Star Stair cypress pairs | worldgen + props | M | DONE | TASK-713 |
 | TASK-715 | Night readability | shader | S | DONE | TASK-712 |
 | TASK-716 | QA island palette, soil, tar edges | props | S | DONE | TASK-712 |
 | TASK-717 | Terrain quad split rounds each height once (review finding 1) | orchestrator | XS | COMPLETED | TASK-702 |

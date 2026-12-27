@@ -2,6 +2,22 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-241: Hillside works are a stage of their own, after the scatter (TASK-714) — 2026-12-27
+
+**Decision.** `gen/hillworks.ts` builds what D-239 chose: signal ring and bank mast on HQ, delivery line on DevOps, cypresses on the Star Stair. It runs on the finished world, searches by
+rule from terrain, paths and buildings, and leaves a feature out whole where it finds no place. The scatter's random streams never see it, so other islands keep their trees. Pieces are in
+`world.hillworks` with a hash of their own. Of 33 test seeds 31 have the ring, 25 the line, 24 the cypresses; seed 1001 has all.
+
+**In the same re-pin.** The QA rim walk is painted as one smooth band, and small patches cut off from it go; `padZone` (D-238) is gone with the need for it. QA's small plants are re-rolled.
+Quay houses, ferry office and pennant lines carry `grounded` (D-210). HQ and DevOps grass has close tones: colour only, not in the hashes.
+
+**Test rules changed.** The Star Stair has 4 lanterns and 6 cypresses, or a lantern on every station (was 6–8 lanterns, D-201 b). Two Research tests know exactly these cypresses.
+
+**Cost.** W15c, the tight frame, 932,198 of 950,000 triangles (was 925,728); W16 329 of 350 calls. Generation +44 ms on seeds 1001 and 1, −2 ms on seed 42 (median of 9, loaded machine).
+
+**Open.** On low, `E-hill` is at its limit of 176 calls and `E-panel` over its memory limit (95 MB of 86; 94 before this task). W23 has 241 calls; the art bible asks for 240.
+The last deck ends above the yard and not at the quay.
+
 ## D-240: The panel needs the link that the bridge prints (TASK-752) — 2026-12-27
 
 **Context.** The bridge trusted every local program and every localhost page (D-235), so code that an island runs could approve its own gate. A test showed it.

@@ -144,11 +144,9 @@ const http = (
 
 /** Every start of `name`: environment, then argv. */
 const started = (name: string): string[] =>
-  existsSync(join(dir, 'dump'))
-    ? readFileSync(join(dir, 'dump'), 'utf8')
-        .split('== end\n')
-        .filter((b) => b.startsWith(`== ${name}\n`))
-    : [];
+  readdirSync(join(dir, 'dump'))
+    .filter((f) => f.startsWith(`${name}.`))
+    .map((f) => readFileSync(join(dir, 'dump', f), 'utf8'));
 const files = (at = dir): string[] =>
   readdirSync(at, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? files(join(at, e.name)) : e.isFile() ? [join(at, e.name)] : [],
@@ -193,16 +191,17 @@ beforeAll(async () => {
     });
   fake = fakeClaude(join(dir, 'fake'));
   mkdirSync(join(dir, 'bin'));
+  mkdirSync(join(dir, 'dump'));
   for (const [name, real] of [
     ['claude', fake.path],
     ['git', '/usr/bin/git'],
     ['ps', '/bin/ps'],
   ]) {
     const file = join(dir, 'bin', name);
-    // one write, so that two at once do not mix
+    // a file each, there only when whole: two that start at once would mix in one
     writeFileSync(
       file,
-      `#!/bin/sh\nD="== ${name}\n$(env)\n-- argv\n$(printf '%s\\n' "$@")\n== end"\nprintf '%s\\n' "$D" >> "${join(dir, 'dump')}"\nexec "${real}" "$@"\n`,
+      `#!/bin/sh\nT="${join(dir, 'dump')}/.$$"\n{ env; echo '-- argv'; printf '%s\\n' "$@"; } > "$T"\nmv "$T" "${join(dir, 'dump', name)}.$$"\nexec "${real}" "$@"\n`,
     );
     chmodSync(file, 0o755);
   }
