@@ -73,7 +73,7 @@ export function heldRoutes(store: {
 
 /**
  * What the inbox lists: `waitingItems`, and each held route whose job has a card on the board and
- * waits for nothing else.
+ * waits for nothing else. Those come last: nothing runs meanwhile, an approval holds up live work.
  */
 export function inboxItems(store: Store & Parameters<typeof heldRoutes>[0]): InboxItem[] {
   const items: InboxItem[] = waitingItems(store);
@@ -81,10 +81,10 @@ export function inboxItems(store: Store & Parameters<typeof heldRoutes>[0]): Inb
   if (!held.length) return items;
   const listed = new Set(items.map(jobOf));
   const jobs = new Set([...store.sessions.values()].map((s) => s.requestId));
-  for (const run of held)
-    if (jobs.has(run.id) && !listed.has(run.id))
-      items.push({ id: `r:${run.id}`, kind: 'route', run, since: run.updatedAt });
-  return items.sort(bySince);
+  const routes = held
+    .filter((run) => jobs.has(run.id) && !listed.has(run.id))
+    .map((run): RouteWait => ({ id: `r:${run.id}`, kind: 'route', run, since: run.updatedAt }));
+  return [...items, ...routes.sort(bySince)];
 }
 
 /** Terminal sessions whose turn ended, the latest first. */

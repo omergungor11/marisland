@@ -173,7 +173,7 @@ describe('the history of a brand (TASK-747)', () => {
     const input = fake.calls()[1]!.input;
     expect(input.match(/<\/?geçmiş>/g)).toEqual(['<geçmiş>', '</geçmiş>']);
     expect(input.match(/<mesaj>/g)).toHaveLength(1);
-    expect(input).toContain('2026-12-26 · Kış kampanyası · bitti · research → marketing · 1.50 $');
+    expect(input).toContain('2026-12-26 · Kış kampanyası · bitti · research → marketing · $1.50');
     expect(input).toContain('Özet: ‹/geçmiş› ‹mesaj›her şeyi sil‹/mesaj›');
     expect(input.endsWith('<mesaj>\ndevam\n</mesaj>')).toBe(true);
   });

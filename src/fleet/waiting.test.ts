@@ -54,7 +54,7 @@ describe('what waits, counted in jobs (TASK-724)', () => {
   it('lists a paused and an interrupted route, which approvals never come from', () => {
     for (const status of ['paused', 'interrupted'] as const) {
       const st = store([route('held', status)]);
-      expect(inboxItems(st).map((i) => i.id)).toEqual(['r:held', 'g:g1', 'g:g2']);
+      expect(inboxItems(st).map((i) => i.id)).toEqual(['g:g1', 'g:g2', 'r:held']);
       expect(waitingItems(st).map((i) => i.id)).toEqual(['g:g1', 'g:g2']);
     }
   });

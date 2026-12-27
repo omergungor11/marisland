@@ -242,7 +242,10 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
         ? ''
         : box
           ? items.length
-            ? INBOX.sub(waitingJobs(items), formatDuration(now - items[0].since))
+            ? INBOX.sub(
+                waitingJobs(items),
+                formatDuration(now - Math.min(...items.map((i) => i.since))),
+              )
             : INBOX.subEmpty
           : `${t ? o.islandName(t) : P.fleetIslands(Object.keys(THEMES).length)} · ${P.liveCount(live)}`,
     );

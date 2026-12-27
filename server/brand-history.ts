@@ -7,6 +7,7 @@
  */
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { money } from '../src/content/fleet.ts';
 import { BRAND } from '../src/content/brand.ts';
 import { CHAT, CHAT_PROMPT } from '../src/content/chat.ts';
 import type { BrandJob, FleetBrand, RouteRun } from '../src/fleet/protocol.ts';
@@ -128,7 +129,7 @@ export function historyBlock(
       .jobs.slice(0, max)
       .map(
         (j) =>
-          `- ${head(j)} · ${j.islands.join(' → ')} · ${j.costOpen ? '≥ ' : ''}${j.costUsd.toFixed(2)} $${
+          `- ${head(j)} · ${j.islands.join(' → ')} · ${j.costOpen ? '≥ ' : ''}${money(j.costUsd)}${
             j.summary ? `\n  ${CHAT_PROMPT.historySummary}: ${plain(j.summary, H.summary)}` : ''
           }`,
       );
