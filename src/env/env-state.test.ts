@@ -46,9 +46,10 @@ describe('far night look (TASK-715)', () => {
   });
   it('fades in and out without a jump, over the hours and over the zoom', () => {
     let prev = nightFar(sampleEnv(0, createEnvState()).night, far);
-    for (let h = 0.02; h < 24; h += 0.02) {
+    // 0.005 h = 1/8 s real time; dawn is the fast one (≈ 6 s, the night grade's own ramp)
+    for (let h = 0.005; h < 24; h += 0.005) {
       const k = nightFar(sampleEnv(h, createEnvState()).night, far);
-      expect(Math.abs(k - prev)).toBeLessThan(0.1);
+      expect(Math.abs(k - prev)).toBeLessThan(0.05);
       prev = k;
     }
     prev = 0;
