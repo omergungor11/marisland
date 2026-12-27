@@ -101,6 +101,93 @@ describe('what may leave the machine', () => {
   });
 });
 
+describe('a key or a password does not leave the machine', () => {
+  // put together here: a literal that looks like a key would alarm every scanner
+  const low = 'abcdefgh1234';
+  const mixed = 'aB3dE5fG7hJ9'.repeat(4);
+  const word = ['par', 'ola'].join('');
+  const FAMILIES: Record<string, string> = {
+    anthropic: ['sk', 'ant', 'x'.repeat(40)].join('-'),
+    openai: ['sk', 'proj', mixed].join('-'),
+    'stripe secret': ['sk', 'live', mixed].join('_'),
+    'stripe public': ['pk', 'test', mixed].join('_'),
+    'stripe restricted': ['rk', 'live', mixed].join('_'),
+    ...Object.fromEntries(
+      ['ghp', 'gho', 'ghs', 'ghu', 'ghr'].map((t) => [`github ${t}`, [t, mixed].join('_')]),
+    ),
+    'github fine-grained': ['github', 'pat', mixed].join('_'),
+    gitlab: ['glpat', low].join('-'),
+    'slack bot': ['xoxb', '1234567890', low].join('-'),
+    npm: ['npm', mixed].join('_'),
+    supabase: ['sbp', low].join('_'),
+    'supabase secret': ['sb', 'secret', low].join('_'),
+    webhook: ['whsec', low].join('_'),
+    docker: ['dckr', 'pat', low].join('_'),
+    'hugging face': ['hf', low].join('_'),
+    resend: ['re', low].join('_'),
+    sendgrid: ['SG', low, low].join('.'),
+    aws: ['AK', 'IA', 'ABCDEFGH12345678'].join(''),
+    'aws temporary': ['AS', 'IA', 'ABCDEFGH12345678'].join(''),
+    google: ['AI', 'za', mixed.slice(0, 35)].join(''),
+    jwt: [['ey', 'J', low].join(''), ['ey', 'J', low].join(''), low].join('.'),
+    'private key': ['-----BEGIN RSA', 'PRIVATE KEY-----'].join(' '),
+    'credentials in an address': ['postgres://user', 'gizli@db.example/x'].join(':'),
+    'bearer header': ['Bearer', low].join(' '),
+    'api key': ['api', 'key'].join(' ') + `: ${low}`,
+    'password with a colon': `${word}: ${low}`,
+    'password in a sentence': `wifi ${word}sı kahve2026`,
+    hex: '0123456789abcdef'.repeat(2),
+    random: mixed.slice(0, 32),
+  };
+  /** Every byte as `%XX`. */
+  const coded = (t: string): string =>
+    [...Buffer.from(t)].map((b) => `%${b.toString(16).padStart(2, '0')}`).join('');
+  const page = 'https://a.example/ara';
+
+  it.each(Object.keys(FAMILIES))('%s', async (family) => {
+    const key = FAMILIES[family];
+    const inUrl = {
+      'as a value': `${page}?d=${encodeURIComponent(key)}`,
+      // a space is a plus there
+      'as a form sends it': `${page}?${new URLSearchParams({ d: key, s: '2' }).toString()}`,
+      'every byte coded': `${page}?d=${coded(key)}`,
+      'coded twice': `${page}?d=${encodeURIComponent(coded(key))}`,
+      'in the path': `${page}/${encodeURIComponent(key)}/x`,
+      'in the fragment': `${page}#${encodeURIComponent(key)}`,
+    };
+    const inQuery = { alone: key, 'in a sentence': `menü ${key} nedir`, coded: coded(key) };
+    for (const [how, url] of Object.entries(inUrl)) {
+      expect(leaks(url, TERMS), how).toBe(R.key);
+      expect(await fetching(url), how).toBe(R.key);
+    }
+    for (const [how, query] of Object.entries(inQuery)) {
+      expect(leaks(query, TERMS), how).toBe(R.key);
+      expect(await searching(query), how).toBe(R.key);
+    }
+    // the reason goes into the run and its log
+    expect(R.key).not.toContain(key);
+  });
+
+  it.each([
+    'anahtar kelime araştırması kahve dükkanı',
+    'şifre yöneticisi önerileri',
+    'api key nedir',
+    'token cost karşılaştırması',
+    'bearer token nasıl çalışır',
+    'secret menu ideas',
+    'sk-learn örnekleri',
+    'react-three-fiber performans ipuçları',
+    '2026-11-03 kahve fuarı',
+    '#6B4A2F ile uyumlu renkler',
+    'npm install prettier',
+  ])('ordinary words pass: %s', async (text) => {
+    for (const t of [text, coded(text), `${page}?${new URLSearchParams({ q: text }).toString()}`])
+      expect(leaks(t, TERMS), t).toBeUndefined();
+    expect(await searching(text)).toBeUndefined();
+    expect(await fetching(`${page}?q=${encodeURIComponent(text)}`)).toBeUndefined();
+  });
+});
+
 describe('addresses', () => {
   it.each([
     'http://localhost:5174/api/projects',

@@ -22,6 +22,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { MORNING } from '../src/content/morning.ts';
 import type { FleetChat, FleetEvent, FleetSession, ScheduleState } from '../src/fleet/protocol.ts';
+import { keyIn, protocols } from './fixtures/bridge-key.ts';
 import { fakeClaude } from './fixtures/fake-claude.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -38,6 +39,7 @@ interface Peer {
 }
 let dir = '';
 let port = 0;
+let log = '';
 let bridge: ChildProcess | undefined;
 let fake: ReturnType<typeof fakeClaude>;
 let page: Peer;
@@ -54,14 +56,18 @@ async function until(what: () => boolean, ms = 20_000): Promise<void> {
 /** Several ticks of the bridge: whatever it was going to start has started. */
 const ticks = (): Promise<void> => new Promise((r) => setTimeout(r, 400));
 async function connect(origin?: string): Promise<Peer> {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, origin ? { origin } : {});
+  const ws = new WebSocket(
+    `ws://127.0.0.1:${port}/ws`,
+    protocols(keyIn(log)),
+    origin ? { origin } : {},
+  );
   const events: FleetEvent[] = [];
   ws.on('message', (d) => events.push(JSON.parse(d.toString()) as FleetEvent));
   await until(() => events.length > 0);
   return { ws, events };
 }
 async function boot(env: Record<string, string>): Promise<void> {
-  let log = '';
+  log = '';
   const clock = pathToFileURL(join(dir, 'clock.mjs')).href;
   bridge = spawn(process.execPath, ['--import', 'tsx', '--import', clock, 'server/bridge.ts'], {
     cwd: ROOT,

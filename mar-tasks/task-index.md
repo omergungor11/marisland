@@ -711,4 +711,4 @@ Plan `mar-plans/PHASE7.md`, briefs `phases/phase-7.md`, decision D-221.
 | TASK-749 | Route on the map (courier ships) | life | S | DONE | TASK-741 |
 | TASK-750 | Recipes: save a route, run it again | general-purpose | S | DONE | TASK-741 |
 | TASK-751 | Morning summary by the general agent (scheduled, off by default) | engine | S | DONE | TASK-739 |
-| TASK-752 | Bridge: a secret per start for the panel; key-text test of the web guard | engine | M | IN_PROGRESS | TASK-748 |
+| TASK-752 | Bridge: a secret per start for the panel; key-text test of the web guard | engine | M | DONE | TASK-748 |

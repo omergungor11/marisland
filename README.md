@@ -121,8 +121,12 @@ pnpm install
 # Development server (http://localhost:5173)
 pnpm dev
 
-# Build and preview (VITE_BASE=/marisland/ is set for GitHub Pages)
+# Build and preview (http://localhost:4173; VITE_BASE=/marisland/ is set for GitHub Pages)
 pnpm build && pnpm preview
+
+# Fleet bridge for the agent panel: open the link it prints, in a terminal window of your own.
+# The link is for this start only (mar-plans/FLEET.md); `?fleet=mock` needs neither.
+pnpm bridge
 
 # Type check, lint and test
 pnpm typecheck && pnpm lint && pnpm test

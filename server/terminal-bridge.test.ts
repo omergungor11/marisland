@@ -22,6 +22,7 @@ import { dirname, join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import type { FleetEvent } from '../src/fleet/protocol.ts';
+import { auth, keyIn, protocols } from './fixtures/bridge-key.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const MARK = /planted/i;
@@ -128,6 +129,7 @@ async function until(what: () => boolean, ms = 20_000): Promise<void> {
 
 const http = async (path: string, body?: object): Promise<{ status: number; text: string }> => {
   const r = await fetch(`http://127.0.0.1:${port}${path}`, {
+    headers: auth(keyIn(log)),
     ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
   });
   const text = await r.text();
@@ -179,7 +181,7 @@ beforeAll(async () => {
   bridge.stdout!.on('data', (d: Buffer) => (log += d.toString()));
   bridge.stderr!.on('data', (d: Buffer) => (log += d.toString()));
   await until(() => log.includes('first scan'));
-  ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, protocols(keyIn(log)));
   ws.on('message', (d) => {
     const text = d.toString();
     wire += text;
@@ -264,7 +266,8 @@ describe('bridge with terminal sessions', () => {
       body = '',
     ): Promise<{ status: number; allow: unknown; text: string }> =>
       new Promise((ok, fail) => {
-        const r = request({ host: '127.0.0.1', port, path, method, headers }, (res) => {
+        const all = { ...auth(keyIn(log)), ...headers };
+        const r = request({ host: '127.0.0.1', port, path, method, headers: all }, (res) => {
           let text = '';
           res.on('data', (d: Buffer) => (text += d.toString()));
           res.on('end', () =>
@@ -298,7 +301,7 @@ describe('bridge with terminal sessions', () => {
       }
       const { origin, host } = bad;
       const opened = await new Promise<boolean>((ok) => {
-        const c = new WebSocket(`ws://127.0.0.1:${port}/ws`, {
+        const c = new WebSocket(`ws://127.0.0.1:${port}/ws`, protocols(keyIn(log)), {
           ...(origin ? { origin } : {}),
           ...(host ? { headers: { host } } : {}),
         });
@@ -325,7 +328,9 @@ describe('bridge with terminal sessions', () => {
       status: 404,
       allow: page,
     });
-    const local = new WebSocket(`ws://127.0.0.1:${port}/ws`, { origin: page });
+    const local = new WebSocket(`ws://127.0.0.1:${port}/ws`, protocols(keyIn(log)), {
+      origin: page,
+    });
     await new Promise((ok, fail) => (local.on('open', ok), local.on('error', fail)));
     local.close();
   }, 30_000);

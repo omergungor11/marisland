@@ -214,7 +214,7 @@ The general agent can write a short summary each morning. It is off until the us
 
 Open after the security review (D-235):
 
-- A secret per bridge start for the panel: approved by the user on 2026-12-27, TASK-752.
+- A secret per bridge start for the panel: done, TASK-752 (D-240).
 - Sandbox with denyRead, `--strict-mcp-config` and `--setting-sources project` for islands: after the first real run.
 - The gate card does not show the parent's summary and the request title, which the child gets too. Show them folded.
 - An unreadable `projects.json` or `brands.json` still looks like an empty list.

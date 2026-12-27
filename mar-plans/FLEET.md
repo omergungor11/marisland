@@ -167,6 +167,27 @@ fleet-private/
 (`server/origin.ts`: `Origin` ve `Host` loopback olmalı, port serbest). Başka bir site feed'i okuyamaz,
 session başlatamaz; GitHub Pages demosu da bridge'e bağlanamaz.
 
+**Bağlantı ve anahtar (TASK-752):** `localhost` tek başına yetmez, çünkü bir adanın çalıştırdığı kod da
+bu makinededir. Bridge her başladığında yeni bir gizli anahtar üretir ve terminale tek bir bağlantı yazar:
+
+```
+$ pnpm bridge
+fleet bridge: port 5174
+Paneli bu bağlantıyla aç (yalnız bu başlatma için geçerli, kimseyle paylaşma):
+  http://localhost:4173/#fleet=<anahtar>
+```
+
+- Sayfa `pnpm build && pnpm preview` ile 4173'te, `pnpm dev` ile 5173'te açılır; dev'de bağlantıdaki portu değiştir.
+- Panel anahtarı adres çubuğundan hemen siler ve o sekmenin `sessionStorage`'ında tutar (yenileme çalışır).
+  Yeni sekme ya da yeniden başlatılmış bridge için bağlantı yeniden açılır; panel bunu bir kartla söyler.
+- Anahtarsız her HTTP isteği 401 alır (`Authorization: Bearer <anahtar>`), her WebSocket 4401 ile kapanır; okumalar da.
+- Anahtar yalnız bridge'in belleğindedir: ortam değişkeninde, argv'de, dosyada ve olayda yoktur. Çıktı bir dosyaya
+  gidiyorsa bağlantı **yazılmaz**, çünkü o dosyayı adalar da okuyabilir. Bridge'i bir Claude session'ından değil, kendi
+  terminal pencerenden başlat: session'ın dökümü de bir dosyadır.
+- **Durdurmadığı**: aynı kullanıcının tarayıcı verisini (geçmiş, `sessionStorage`), terminal çıktısını ya da süreç
+  belleğini okuyan bir programı; 4173'ü senden önce dinleyip sahte sayfa gösteren bir programı.
+- **Kod**: `server/key.ts`, `src/fleet/key.ts`; kanıt `server/key-bridge.test.ts`.
+
 ## Zamanlanmış görevler (TASK-733)
 
 "Her sabah 09:00'da şunu yap": bridge o adada session'ı kendisi başlatır. Her başlatma kotadan harcar ve o
@@ -323,7 +344,7 @@ saf ve deterministiktir, 3D bot ile panel portresi aynı sonucu okur (D-157).
 
 ## Kabul kriterleri (M40)
 
-- `pnpm bridge` ayağa kalkar, `curl :5174/api/sessions` boş liste döner; `POST /api/start`
+- `pnpm bridge` ayağa kalkar, `curl -H 'Authorization: Bearer <anahtar>' localhost:5174/api/sessions` boş liste döner; `POST /api/start`
   `{island:'coding', prompt:'…'}` ile gerçek bir session koşar, `fleet/runs/<id>.jsonl` dolar, WS'te
   `session` ve `line` olayları akar, `result` ile `done` olur, başlık haiku ile değişir.
 - Uygulama bridge yokken bugünkü gibi açılır (konsolda tek satır "fleet: bridge yok"), panel yok.

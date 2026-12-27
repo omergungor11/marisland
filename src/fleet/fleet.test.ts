@@ -18,7 +18,12 @@ import {
   resultBar,
   termEscape,
 } from './rows.ts';
-import type { FleetEvent, FleetSession, SessionStatus } from './protocol.ts';
+import {
+  FLEET_REFUSED,
+  type FleetEvent,
+  type FleetSession,
+  type SessionStatus,
+} from './protocol.ts';
 
 const NOW = FLEET.captureNow;
 const MIN = 60_000;
@@ -175,26 +180,35 @@ describe('fleet: client', () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
-  /** Fake socket: every instance fails unless `opens` says otherwise. */
+  type Closed = { code?: number };
+  /** Fake socket: every instance fails unless `opens` says otherwise ('refused': opens, then no key). */
   const stubSocket = (
-    opens: (n: number) => boolean,
-  ): { count: () => number; all: Array<{ onclose: (() => void) | null }> } => {
+    opens: (n: number) => boolean | 'refused',
+  ): {
+    count: () => number;
+    all: Array<{ onclose: ((e: Closed) => void) | null; protocols: string[] }>;
+  } => {
     let n = 0;
-    const all: Array<{ onclose: (() => void) | null }> = [];
+    const all: Array<{ onclose: ((e: Closed) => void) | null; protocols: string[] }> = [];
     class FakeSocket {
       static OPEN = 1;
       readyState = 0;
       onopen: (() => void) | null = null;
-      onclose: (() => void) | null = null;
+      onclose: ((e: Closed) => void) | null = null;
       onmessage: ((e: { data: string }) => void) | null = null;
-      constructor() {
+      constructor(
+        _url: string,
+        readonly protocols: string[],
+      ) {
         const k = n++;
         all.push(this);
         setTimeout(() => {
-          if (opens(k)) {
-            this.readyState = 1;
-            this.onopen?.();
-          } else this.onclose?.();
+          const how = opens(k);
+          if (!how) return this.onclose?.({ code: 1006 });
+          this.readyState = 1;
+          this.onopen?.();
+          if (how === 'refused') this.onclose?.({ code: FLEET_REFUSED });
+          else this.onmessage?.({ data: '{"type":"error","message":""}' });
         }, 0);
       }
       send() {}
@@ -226,7 +240,7 @@ describe('fleet: client', () => {
     vi.advanceTimersByTime(1);
     expect(c.connected).toBe(true);
     // the bridge goes away: retries after 1, 2, 4, 8, 16, 30, 30 … s (61 s → 5 more sockets)
-    ws.all[0].onclose?.();
+    ws.all[0].onclose?.({ code: 1006 });
     expect(c.connected).toBe(false);
     vi.advanceTimersByTime(61_000);
     expect(ws.count()).toBe(1 + 5);
@@ -236,6 +250,93 @@ describe('fleet: client', () => {
     c.dispose();
     vi.advanceTimersByTime(120_000);
     expect(ws.count()).toBe(1 + 7);
+  });
+});
+
+describe('fleet: a bridge that does not know the page (TASK-752)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  /** Takes the sockets that offer `right`; notes what each one offered. */
+  const bridge = (right: () => string): string[][] => {
+    const offered: string[][] = [];
+    class FakeSocket {
+      static OPEN = 1;
+      readyState = 0;
+      onclose: ((e: { code: number }) => void) | null = null;
+      onmessage: ((e: { data: string }) => void) | null = null;
+      constructor(_url: string, protocols: string[]) {
+        offered.push(protocols);
+        setTimeout(() => {
+          this.readyState = 1;
+          if (protocols[1] === right()) this.onmessage?.({ data: '{"type":"brands","brands":[]}' });
+          else this.onclose?.({ code: FLEET_REFUSED });
+        }, 0);
+      }
+      send() {}
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', FakeSocket);
+    return offered;
+  };
+
+  it('says so, is never connected, tries once, and goes on with a new key', () => {
+    vi.useFakeTimers();
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    let mine = '';
+    const offered = bridge(() => 'yeni');
+    const c = createFleetClient({ mode: 'live', seed: 1, now: NOW, key: () => mine });
+    const seen: boolean[] = [];
+    c.subscribe(() => seen.push(c.connected));
+    vi.advanceTimersByTime(600_000);
+    expect(offered).toEqual([['marisland']]);
+    expect([c.refused, c.connected, c.ready]).toEqual([true, false, false]);
+    expect(seen).toEqual([false]);
+    expect(c.sessions.size + c.projects.size).toBe(0);
+    expect(c.send({ type: 'stop', sessionId: 'a' })).toBe(false);
+    expect(info).not.toHaveBeenCalled(); // it is not "bridge yok"
+    mine = 'yeni';
+    c.reconnect();
+    vi.advanceTimersByTime(1);
+    expect(offered.at(-1)).toEqual(['marisland', 'yeni']);
+    expect([c.refused, c.connected]).toEqual([false, true]);
+    c.dispose();
+  });
+
+  it('a bridge that started anew refuses the key it does not know any more', () => {
+    vi.useFakeTimers();
+    let right = 'a';
+    const all = bridge(() => right);
+    const live: { onclose: ((e: { code: number }) => void) | null }[] = [];
+    const Base = WebSocket as unknown as new (u: string, p: string[]) => (typeof live)[number];
+    vi.stubGlobal(
+      'WebSocket',
+      class extends Base {
+        constructor(u: string, p: string[]) {
+          super(u, p);
+          live.push(this);
+        }
+      },
+    );
+    const c = createFleetClient({ mode: 'live', seed: 1, now: NOW, key: () => 'a' });
+    vi.advanceTimersByTime(1);
+    expect(c.connected).toBe(true);
+    right = 'b';
+    live[0].onclose?.({ code: 1006 });
+    vi.advanceTimersByTime(600_000);
+    expect(all).toHaveLength(2);
+    expect([c.refused, c.connected]).toEqual([true, false]);
+    c.dispose();
+  });
+
+  it('the mock needs no key and opens no socket', () => {
+    const offered = bridge(() => 'x');
+    const c = createFleetClient({ mode: 'mock', seed: 1, now: NOW, frozen: true });
+    c.reconnect();
+    expect([c.refused, c.connected, offered.length]).toEqual([false, true, 0]);
+    c.dispose();
   });
 });
 

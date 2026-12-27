@@ -22,6 +22,7 @@ import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import type { FleetEvent, FleetSession, StudioPreview } from '../src/fleet/protocol.ts';
+import { keyIn, protocols } from './fixtures/bridge-key.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const SYSTEM = ['/usr/bin', '/bin'];
@@ -31,6 +32,7 @@ const FILE = 'fleet/islands/coding/.claude/agents/coding-reviewer.md';
 let dir = '';
 let repo = '';
 let port = 0;
+let log = '';
 let bridge: ChildProcess | undefined;
 
 interface Peer {
@@ -49,7 +51,11 @@ async function until(what: () => boolean, ms = 20_000): Promise<void> {
   }
 }
 async function connect(origin?: string): Promise<Peer> {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, origin ? { origin } : {});
+  const ws = new WebSocket(
+    `ws://127.0.0.1:${port}/ws`,
+    protocols(keyIn(log)),
+    origin ? { origin } : {},
+  );
   const events: FleetEvent[] = [];
   ws.on('message', (d) => events.push(JSON.parse(d.toString()) as FleetEvent));
   await until(() => events.length > 0);
@@ -61,7 +67,7 @@ async function connect(origin?: string): Promise<Peer> {
   };
 }
 async function boot(env: Record<string, string>): Promise<void> {
-  let log = '';
+  log = '';
   bridge = spawn(process.execPath, ['--import', 'tsx', 'server/bridge.ts'], {
     cwd: repo,
     env: {

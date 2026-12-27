@@ -32,6 +32,7 @@ import type {
   FleetSession,
   RouteRun,
 } from '../src/fleet/protocol.ts';
+import { auth, keyIn, protocols } from './fixtures/bridge-key.ts';
 import { fakeClaude, type FakeCall, type FakeNext } from './fixtures/fake-claude.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -61,7 +62,11 @@ async function until(what: () => boolean, ms = 25_000): Promise<void> {
 }
 const quiet = (ms = 700): Promise<void> => new Promise((r) => setTimeout(r, ms));
 async function connect(origin?: string): Promise<Peer> {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, origin ? { origin } : {});
+  const ws = new WebSocket(
+    `ws://127.0.0.1:${port}/ws`,
+    protocols(keyIn(log)),
+    origin ? { origin } : {},
+  );
   const events: FleetEvent[] = [];
   const state = emptyFleetState();
   ws.on('message', (d) => {
@@ -324,7 +329,7 @@ describe('a route over the bridge (TASK-741)', () => {
     const edit = (projects: string[]): Promise<Response> =>
       fetch(api, {
         method: 'PATCH',
-        headers: { origin: PAGE, 'content-type': 'application/json' },
+        headers: { origin: PAGE, 'content-type': 'application/json', ...auth(keyIn(log)) },
         body: JSON.stringify({ projects }),
       });
     await edit([]);
