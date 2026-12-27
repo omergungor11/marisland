@@ -71,7 +71,8 @@ const SHORT = 5;
 /** Why `text` must not leave this machine; undefined: it may. */
 export function leaks(text: string, terms: Terms): string | undefined {
   const plain = decoded(text);
-  if ([text, plain].some(keyLike)) return R.key;
+  // in the query of an address a plus is a space: `Bearer+…`, `api+key%3A+…`
+  if ([text, plain, plain.replaceAll('+', ' ')].some(keyLike)) return R.key;
   if (EMAIL.test(plain)) return R.name;
   const list = words(plain);
   const joined = list.join('');

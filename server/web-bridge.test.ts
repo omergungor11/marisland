@@ -25,6 +25,7 @@ import { WEB, WEB_PROMPT } from '../src/content/web.ts';
 import { applyFleetEvent, emptyFleetState, type FleetState } from '../src/fleet/client.ts';
 import type { ChatRoute, FleetEvent, FleetLine, FleetSession } from '../src/fleet/protocol.ts';
 import { renderDef } from '../src/fleet/studio-file.ts';
+import { keyIn, protocols } from './fixtures/bridge-key.ts';
 import { fakeClaude, type FakeCall, type FakeNext } from './fixtures/fake-claude.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -69,7 +70,9 @@ async function boot(env: Record<string, string> = {}): Promise<void> {
   await until(() => log.includes('fleet bridge:'));
   events = [];
   state = emptyFleetState();
-  ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { origin: 'http://localhost:5173' });
+  ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, protocols(keyIn(log)), {
+    origin: 'http://localhost:5173',
+  });
   ws.on('message', (d) => {
     const ev = JSON.parse(d.toString()) as FleetEvent;
     events.push(ev);

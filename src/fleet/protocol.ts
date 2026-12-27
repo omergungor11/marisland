@@ -12,6 +12,14 @@ import type { ThemeId } from '../world/types.ts';
 export const FLEET_PORT = 5174;
 export const FLEET_WS_PATH = '/ws';
 export const FLEET_PROTOCOL_VERSION = 1;
+/**
+ * TASK-752: the bridge makes a secret at every start and prints a link that has it in the fragment
+ * (`#fleet=…`). A socket offers it as a second subprotocol beside `FLEET_WS_PROTOCOL`, a request sends it
+ * as `Authorization: Bearer …`. A socket without it is closed with `FLEET_REFUSED` and gets no event.
+ */
+export const FLEET_KEY_HASH = 'fleet';
+export const FLEET_WS_PROTOCOL = 'marisland';
+export const FLEET_REFUSED = 4401;
 
 /** Island = department. */
 export type FleetIsland = ThemeId;
