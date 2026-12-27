@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RESEARCH_CULTURE_SITES as CS } from '../content/cultures/research.ts';
+import { HILLWORKS } from '../content/hillworks.ts';
 import { PROP_DEFS } from '../content/props.ts';
 import { RESEARCH_CULTURE_PROP_DEFS, RESEARCH_M22 } from '../content/props-themes/research.ts';
 import { MAZE, mazeOf } from '../content/props-themes/research-maze.ts';
@@ -539,8 +540,17 @@ describe('Research M22 quick wins (TASK-483) — 30 seeds', { timeout: 300_000 }
       if (plates.length >= 3 && species.size >= 3) ok++;
       // (and the big dish, smaller on a tight headland: TASK-526)
       // (the Tide-Lab pier's dock pieces, TASK-534: scaled to its deck)
+      // (the cypresses of the Star Stair, D-239: exactly their own variant and sizes)
+      const SC = HILLWORKS.stairCypress;
+      const stairCypress = (q: FixtureData): boolean =>
+        q.defId === SC.def && q.variant === SC.variant && SC.pairs.some((x) => x.scale === q.scale);
+      expect(d.fixtures.filter(stairCypress).length, `seed ${d.w.seed}`).toBeLessThanOrEqual(2);
       for (const f of d.fixtures.filter(
-        (q) => q.scale !== undefined && q.defId !== 'radioDish' && q.defId !== 'dock',
+        (q) =>
+          q.scale !== undefined &&
+          q.defId !== 'radioDish' &&
+          q.defId !== 'dock' &&
+          !stairCypress(q),
       ))
         expect(f.defId, `seed ${d.w.seed}`).toBe('roundTree');
     }
