@@ -14,6 +14,7 @@ import type {
 } from '../fleet/protocol.ts';
 import type { BoardContext } from './board-context.ts';
 import { diffHtml } from './board-studio.ts';
+import { markFacts, sourcesHtml } from './brand-marks.ts';
 import { put, setHtml, typedIn } from './dom.ts';
 import { escHtml as esc, renderMd } from './md.ts';
 
@@ -189,10 +190,10 @@ export function createBrandView(
       ? `<p class="mar-stu-what">${esc(B.learnNote(B.run.budgetUsd, B.run.timeoutMs / 60_000))}</p>`
       : `<div class="mar-stu-off"><p>${esc(B.off.text)}</p><p><code>${esc(B.off.command)}</code></p></div>`;
     const body = k.text
-      ? `<div class="mar-brand-secs">${SECTION_IDS.map(
-          (id) =>
-            `<section><h4>${esc(B.sections[id].heading)}</h4>${s[id] ? `<div class="mar-md">${renderMd(lineByLine(s[id]))}</div>` : `<p data-none>${esc(B.unknown)}</p>`}</section>`,
-        ).join('')}</div>`
+      ? `<div class="mar-brand-secs">${SECTION_IDS.map((id) => {
+          const m = markFacts(renderMd(lineByLine(s[id])));
+          return `<section><h4>${esc(B.sections[id].heading)}</h4>${s[id] ? `<div class="mar-md">${m.html}</div>${sourcesHtml(m.sources)}` : `<p data-none>${esc(B.unknown)}</p>`}</section>`;
+        }).join('')}</div>`
       : `<p class="mar-stu-none">${esc(B.empty)}</p>`;
     return `${body}${acts}${how}${jobsHtml(k)}`;
   };

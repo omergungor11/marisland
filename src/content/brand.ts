@@ -30,6 +30,7 @@ export const BRAND = {
   /** Learned facts taken per section. */
   factsMax: 12,
   source: (file: string): string => `(kaynak: ${file})`,
+  sourcesLabel: 'Kaynaklar',
   guess: '(tahmin)',
   /** TASK-747: a line the user took over from a chat. */
   chatSource: (day: string): string => `(sohbet, ${day})`,

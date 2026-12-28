@@ -67,6 +67,10 @@ export const STUDIO_CSS = `
 .mar-brand-jobs li b{font:800 12.5px/1.35 ${nun};}
 .mar-brand-jobs li span{font:700 11px/1.35 ${nun};color:${muted(0.3)};font-variant-numeric:tabular-nums;}
 .mar-brand-jobs li p{margin:0;font:600 12px/1.45 ${nun};}
+.mar-brand-secs sup{margin-left:2px;font:800 9.5px/1 ${nun};color:${muted(0.3)};cursor:help;}
+.mar-brand-hex{white-space:nowrap;}
+.mar-brand-hex i{display:inline-block;width:11px;height:11px;margin-right:4px;border-radius:4px;box-shadow:inset 0 0 0 1px #3B3A5A40;vertical-align:-1px;}
+.mar-brand-secs .mar-brand-src{display:flex;flex-wrap:wrap;gap:1px 10px;margin:7px 0 0;font:700 11px/1.4 ${nun};color:${muted(0.3)};white-space:normal;}
 .mar-brand-secs p[data-none]{color:${muted(0.3)};}
 .mar-brand .mar-brand-acts{margin:10px 0 8px;}
 .mar-brand .mar-sch-note .mar-aform-acts{margin-top:7px;flex-wrap:wrap;}
