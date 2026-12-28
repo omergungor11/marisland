@@ -109,6 +109,8 @@ export const TODAY = {
   noResult: 'Bitti, özeti yok.',
   queued: 'Sırasını bekliyor',
   handoff: 'Verdiği işin bitmesini bekliyor',
+  /** An open terminal whose turn ended. */
+  turn: 'Tur bitti, sıra sende',
   starting: 'Başlıyor',
   working: 'Çalışıyor',
   stepEnded: 'Bir adımı bitirdi',

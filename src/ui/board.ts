@@ -1,5 +1,4 @@
 import { SETTINGS, type SettingsView } from '../content/files.ts';
-import { ADMIN as A } from '../content/fleet.ts';
 import { FRAME, type FrameSection } from '../content/frame.ts';
 import { TODAY } from '../content/inbox.ts';
 import { MORNING } from '../content/morning.ts';
@@ -122,11 +121,9 @@ export function createBoard(
         ['liste', FRAME.toList],
         ['cizelge', FRAME.toLine],
       ])}
-      <input class="mar-admin-search" type="search" spellcheck="false" autocomplete="off" placeholder="${esc(A.sessions.placeholder)}" aria-label="${esc(A.sessions.placeholder)}">
     </div>
     <div class="mar-admin-body"><div class="mar-today"></div></div>`;
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
-  const search = q<HTMLInputElement>('.mar-admin-search');
   const bar = q<HTMLElement>('.mar-board-bar');
   const body = q<HTMLElement>('.mar-admin-body');
   const todayEl = q<HTMLElement>('.mar-today');
@@ -152,9 +149,11 @@ export function createBoard(
   };
 
   const files = createFilesPage(o, (id) => openChat(id));
-  const jobs = createJobsTab({ ...o, openChat: (id) => openChat(id) }, files.projects, () =>
-    syncSearch(),
+  const jobs = createJobsTab(
+    { ...o, openChat: (id) => openChat(id), give: slots.give },
+    files.projects,
   );
+  bar.append(jobs.tools);
   const schedule = createScheduleView({ ...o, openChat: (id) => openChat(id) }, files.projects);
   const studio = createStudioView(o);
   const chat = createChatTab({ ...o, openJob: (id) => openJob(id) }, files.projects);
@@ -203,6 +202,19 @@ export function createBoard(
       o.onSection();
     },
   };
+  /** And the one opened from a bar of the timeline (TASK-759). */
+  const lineHome: JobsHome = {
+    back: FRAME.toLine,
+    backLabel: FRAME.backToLine,
+    leave(id) {
+      o.onSection();
+      if (o.capture) return;
+      const bars = [...slots.line.querySelectorAll<HTMLElement>('[data-sid]')];
+      const of = (b: HTMLElement): string | undefined =>
+        o.store.sessions.get(b.dataset.sid as string)?.requestId;
+      (bars.find((b) => of(b) === id) ?? secBtn('isler')).focus({ preventScroll: true });
+    },
+  };
   function showOverToday(): void {
     o.onSection();
     if (!o.capture) focusJobPage();
@@ -249,8 +261,9 @@ export function createBoard(
 
     const board = tab === 'sessionlar' && sessView === 'liste';
     const onToday = tab === 'bugun';
-    jobs.home = onToday ? todayHome : null;
-    const over = onToday && jobs.covering;
+    const onLine = tab === 'sessionlar' && sessView === 'cizelge';
+    jobs.home = onToday ? todayHome : onLine ? lineHome : null;
+    const over = (onToday || onLine) && jobs.covering;
     // the one job page and the one inbox: an approval has one guarded place
     const host = onToday ? todayEl : body;
     if ((board || over) && jobs.el.parentElement !== host) host.append(jobs.el);
@@ -260,13 +273,16 @@ export function createBoard(
     newJob.el.hidden = tab !== 'yeni';
     files.el.hidden = tab !== 'dosyalar';
     jobs.el.hidden = !board && !over;
-    slots.line.hidden = tab !== 'sessionlar' || sessView !== 'cizelge';
+    slots.line.hidden = !onLine || over;
     schedule.el.hidden = tab !== 'sessionlar' || sessView !== 'zamanli';
     studio.el.hidden = tab !== 'sessionlar' || sessView !== 'studyo';
     look.el.hidden = tab !== 'sessionlar' || sessView !== 'goruntu';
-    // the search is the list's; Dosyalar has its own
-    search.hidden = !board;
-    bar.hidden = tab !== 'sessionlar';
+    // an open job stands alone, with its way back
+    const syncTools = (): void => {
+      jobs.tools.hidden = !board || jobs.covering;
+      bar.hidden = tab !== 'sessionlar' || ((board || onLine) && jobs.covering);
+    };
+    syncTools();
     renderAlert();
     if (tab === 'sohbet') chat.render();
     else if (tab === 'dosyalar') files.render();
@@ -284,16 +300,22 @@ export function createBoard(
       const id = standOn;
       standOn = null;
       if (id !== null && !o.capture) today.focusJob(id);
-    } else if (board) jobs.render();
-    else if (tab === 'sessionlar') {
+    } else if (board) {
+      jobs.render();
+      // the job may be gone, or just opened by its own form
+      syncTools();
+    } else if (over) {
+      jobs.render();
+      if (!jobs.covering) {
+        jobs.el.hidden = true;
+        slots.line.hidden = false;
+        syncTools();
+      }
+    } else if (tab === 'sessionlar') {
       if (sessView === 'zamanli') schedule.render();
       else if (sessView === 'studyo') studio.render();
       else if (sessView === 'goruntu') look.render();
     } else if (tab === 'yeni') newJob.render();
-  }
-  /** The search field shows the text the board is filtered by. */
-  function syncSearch(): void {
-    if (search.value !== jobs.query) search.value = jobs.query;
   }
   /** "Yeni iş ver" opened, and left for the page it was opened from. */
   const openNew = (): void => {
@@ -308,12 +330,11 @@ export function createBoard(
   const setTab = (t: Tab): void => {
     if (t === tab) return;
     // a job opened from Bugün is closed with it
-    if (tab === 'bugun' && jobs.covering) jobs.query = '';
+    if (jobs.covering) jobs.query = '';
     tab = t;
     // no search field there: nothing may be filtered unseen
     if (t === 'bugun') jobs.query = '';
     if (t === 'dosyalar') files.enter();
-    syncSearch();
     render();
   };
 
@@ -347,6 +368,7 @@ export function createBoard(
   const openSection = (id: FrameSection): void => {
     // the menu leads to the page, not to the job over it
     if (id === 'bugun' && !onTodayPage()) jobs.query = '';
+    if (id === 'isler' && jobs.covering) jobs.open('');
     if (id === 'dosyalar' && tab === id) files.home();
     if (id === 'bugun' || id === 'sohbet' || id === 'dosyalar') setTab(id);
     else setSessView(id === 'ayarlar' ? setView : 'liste');
@@ -372,15 +394,9 @@ export function createBoard(
     setSessView(v as SessView);
     o.onSection();
   };
-  const onSearch = (): void => {
-    jobs.query = search.value;
-    render();
-  };
   menu.addEventListener('click', onMenu);
   menuList.addEventListener('keydown', onMenuKey);
   bar.addEventListener('click', onSub);
-  search.addEventListener('input', onSearch);
-  syncSearch();
 
   return {
     el,
@@ -433,9 +449,11 @@ export function createBoard(
         // `sessionlar:@zamanli[,<ScheduleView.show>]`, `sessionlar:@studyo[,<StudioView.show>]`,
         // `sessionlar:@goruntu` (TASK-760),
         // `sessionlar:@is,<job id>` (TASK-744); `@menu|@cevap|@tekrar,<job id>` and
-        // `@sabit|@arsiv,<id~id>` (TASK-745, `JobsTab.show`)
+        // `@sabit|@arsiv,<id~id>` (TASK-745, `JobsTab.show`), `@suz`,
+        // `@ayrinti,<job id>` (TASK-759)
+        // `sessionlar:@cizelge,<job id>`: a job opened from the timeline (TASK-759)
         const m =
-          /^@(cizelge|zamanli|studyo|goruntu|is|menu|cevap|tekrar|sabit|arsiv)(?:,(.*))?$/.exec(
+          /^@(cizelge|zamanli|studyo|goruntu|is|menu|cevap|tekrar|sabit|arsiv|suz|ayrinti)(?:,(.*))?$/.exec(
             arg,
           );
         sessView =
@@ -446,15 +464,18 @@ export function createBoard(
             ? m[1]
             : 'liste';
         jobs.query = m ? '' : arg;
-        if (m?.[1] === 'is') jobs.open(m[2] ?? '');
+        if (m?.[1] === 'is' || (m?.[1] === 'cizelge' && m[2])) jobs.open(m[2] ?? '');
         else if (sessView === 'zamanli' || sessView === 'studyo') {
           if (m?.[2]) (sessView === 'studyo' ? studio : schedule).show(m[2]);
         } else if (m && sessView === 'liste') jobs.show(m[1] as JobsShow, m[2] ?? '');
       }
       // `sohbet:<conversation id>|@new|@off` (TASK-743)
       if (t === 'sohbet') chat.show(arg);
-      syncSearch();
-      if (o.active()) render();
+      if (o.active()) {
+        render();
+        // from a bar of the timeline: the keyboard goes along
+        if (tab === 'sessionlar' && jobs.home && jobs.covering && !o.capture) focusJobPage();
+      }
     },
     render,
     // TASK-749: the conversation whose route the map shows; '' on another tab
@@ -472,10 +493,13 @@ export function createBoard(
         ? schedule.back()
         : sessView === 'studyo'
           ? studio.back()
-          : sessView === 'liste' && jobs.back();
+          : jobs.back();
     },
     refresh: render,
-    settled: () => files.settled(),
+    async settled() {
+      await files.settled();
+      await jobs.settled();
+    },
     dispose() {
       menu.removeEventListener('click', onMenu);
       menuList.removeEventListener('keydown', onMenuKey);
@@ -484,7 +508,6 @@ export function createBoard(
       studio.dispose();
       chat.dispose();
       newJob.dispose();
-      search.removeEventListener('input', onSearch);
       today.dispose();
       files.dispose();
       jobs.dispose();

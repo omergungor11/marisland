@@ -126,13 +126,12 @@ export const TERMINAL_VIEW = {
 
 /** TASK-744: the İşler tab (`fleet/jobs.ts`, `ui/board-jobs.ts`): words and numbers. */
 export const JOBS = {
+  /** The three groups, under each other; the last counts today's. */
   columns: { waiting: 'Seni bekliyor', running: 'Sürüyor', done: 'Bugün bitti' },
-  /** Head of the "Bitti" column when some of them failed. */
-  failedCount: (n: number): string => `${n} yarıda ya da durdu`,
   none: {
     waiting: 'Seni bekleyen iş yok.',
-    running: 'Çalışan iş yok.',
-    done: 'Biten iş yok.',
+    running: 'Şu an süren iş yok.',
+    done: 'Bugün henüz biten iş yok.',
   },
   empty: 'Henüz iş yok',
   emptyHint: 'Bir adaya iş yazınca ya da terminalde bir iş başlatınca burada görünür.',
@@ -140,13 +139,13 @@ export const JOBS = {
   olderHead: (n: number): string => `Daha eski · ${n}`,
   /** Open terminal sessions whose turn ended: under the working jobs, not counted with them. */
   idleHead: (n: number): string => `Açık terminal, sıra sende · ${n}`,
-  decide: 'Karar ver',
+  decide: 'Cevapla',
   seeAsk: 'Soruyu gör',
   /** TASK-745: the actions of a job (`fleet/job-actions.ts`). */
   act: {
     route: 'Plana git',
     term: 'Terminalde aç',
-    reply: 'Yanıtla',
+    reply: 'Devamını iste',
     stop: 'Durdur',
     /** The second press: a card can move under the pointer. */
     stopSure: 'Evet, durdur',
@@ -162,14 +161,13 @@ export const JOBS = {
   more: '…',
   moreLabel: (title: string): string => `Diğer işlemler: ${title}`,
   pinnedTag: 'Sabit',
-  archivedFilter: 'Arşiv',
-  archiveEmpty: 'Arşivde iş yok.',
   routePaused: (why: string): string => (why ? `Plan duraklatıldı: ${why}` : 'Plan duraklatıldı.'),
   routeCut: 'Plan yarıda kaldı; sen devam ettirene kadar bekler.',
   notSent: 'Gönderilemedi: bridge bağlantısı yok.',
   reply: {
-    label: (title: string): string => `Yanıt: ${title}`,
-    placeholder: 'Bu işe yaz…',
+    label: (title: string): string => `Devamını iste: ${title}`,
+    placeholder: 'Bu işin devamında ne yapılsın?',
+    hint: 'Aynı iş, kaldığı yerden sürer ve kota harcar.',
     send: 'Gönder',
     cancel: 'Vazgeç',
     sending: 'Gönderiliyor…',
@@ -190,7 +188,6 @@ export const JOBS = {
   },
   gate: (island: string, prompt: string): string => `${island} yapsın mı? ${prompt}`,
   ask: (what: string): string => `${what}. Cevabı terminalde ver.`,
-  alsoWaits: (n: number): string => `+${n} bekleyen daha`,
   doing: (island: string, what: string): string => `${island}: ${what}`,
   working: 'sürüyor',
   queued: 'sırada',
@@ -200,15 +197,7 @@ export const JOBS = {
   stopped: 'Durduruldu.',
   noSummary: 'Özet kaydı yok.',
   terminalNoSummary: 'Terminal işi: özet ve maliyet gelmez.',
-  terminal: 'terminal · salt okunur',
-  failedTag: 'Yarıda kaldı',
-  stoppedTag: 'Durduruldu',
   steps: (done: number, all: number): string => `${done}/${all} adım`,
-  files: (n: number): string => `${n} dosya değişti`,
-  /** Island chips of a card past this are counted. */
-  chips: 5,
-  moreChips: (n: number): string => `+${n}`,
-  arrow: '→',
   /** A gate's target before it is answered. */
   planned: 'onay bekliyor',
   /** Characters of a card's title and of its sentence: cut between words, never by the layout. */
@@ -217,14 +206,117 @@ export const JOBS = {
   turns: (n: string): string => `${n} tur`,
   back: 'İşler',
   backLabel: 'İş listesine dön',
-  waitsHead: 'Seni bekliyor',
-  stepsHead: (n: number): string => `Adımlar · ${n}`,
-  stepFiles: 'Değişen dosyalar',
   stepNext: 'Sonraki adım önerisi',
   stepOpened: 'Açılan adresler',
   moreFiles: (n: number): string => `${n} dosya daha`,
   openSession: 'Adımı aç',
   lastTool: (tool: string): string => `Son araç: ${tool}`,
+  /** TASK-759: the page of one job (`fleet/job-view.ts`, `ui/job-page.ts`). */
+  page: {
+    state: {
+      waiting: 'Seni bekliyor',
+      running: 'Sürüyor',
+      turn: 'Sıra sende',
+      done: 'Bitti',
+      cut: 'Yarıda kaldı',
+      stopped: 'Durduruldu',
+    },
+    /** How long a job that is over took. */
+    took: (t: string): string => `${t} sürdü`,
+    /** Islands named on the line under the title. */
+    islands: 4,
+    moreIslands: (n: number): string => `ve ${n} ada daha`,
+    /** Other actions, on the page (a row has "…"). */
+    more: 'Diğer',
+    askTerminal: 'Buradan cevaplanamaz. Cevabı işin açık olduğu terminalde ver.',
+    now: 'Şu an ne yapıyor',
+    nowStep: (at: number, all: number): string => `${at}. adım, toplam ${all}`,
+    turn: 'Terminaldeki tur bitti. Yeni bir istek yazınca devam eder.',
+    why: 'Neden yarıda kaldı',
+    whyAt: (island: string, why: string): string => `${island} adımında: ${why}`,
+    whyHint:
+      '“Tekrar dene” aynı işin metnini yeniden açar. Sen “Başlat”a basana kadar kota harcanmaz.',
+    result: 'Sonuç',
+    /** What there is of a job that broke off or was stopped. */
+    part: 'Buraya kadar yapılan',
+    noResult:
+      'İş bitti ama özet yazmadı. Neler yaptığı “Teknik ayrıntılar”daki komut kaydında durur.',
+    noResultTerminal: 'Terminal işlerinin özeti panele gelmez.',
+    files: (n: number): string => (n === 1 ? 'Hazırlanan dosya' : 'Hazırlanan dosyalar'),
+    open: 'Aç',
+    openLabel: (name: string): string => `Aç: ${name}`,
+    copy: 'Yolu kopyala',
+    copyLabel: (name: string): string => `Yolu kopyala: ${name}`,
+    copied: 'Kopyalandı',
+    /** A file the panel cannot show: it stands in a project, not among the fleet's own. */
+    elsewhere: 'Panelde açılmayan dosyalar projenin kendi klasöründedir.',
+    backToJob: 'İşe dön',
+    steps: 'Adımlar',
+    tech: 'Teknik ayrıntılar',
+    /** Agent "default": the island itself. */
+    agent: 'Genel agent',
+    unknown: 'kayıt yok',
+    facts: {
+      agent: 'Agent',
+      model: 'Model',
+      time: 'Süre',
+      turns: 'Tur',
+      cost: 'Maliyet',
+      tools: 'Araçlar',
+      reason: 'Ham neden',
+      last: 'Son satır',
+      started: 'Başladı',
+      project: 'Proje',
+      by: 'Başlatan',
+      session: 'Adım kimliği',
+      job: 'İş kimliği',
+      total: 'Toplam',
+    },
+    bySchedule: 'Zamanlanmış iş',
+    byYou: 'Sen',
+    byTerminal: 'Sen, terminalde',
+    long: (t: string): string => `${t}, uzun sürüyor`,
+    log: 'Komut kaydı',
+    logHide: 'Kaydı gizle',
+  },
+  /** TASK-759: the search and the one "Süz" button of İşler, and what they say is active. */
+  filter: {
+    search: 'İşlerde ara',
+    button: 'Süz',
+    islands: 'Ada',
+    project: 'Proje',
+    period: 'Zaman',
+    show: 'Göster',
+    sort: 'Sırala',
+    failed: 'Yalnız yarıda kalanlar',
+    archived: 'Arşivdekiler',
+    active: (parts: string): string => `Süzülüyor: ${parts}`,
+    query: (q: string): string => `“${q}” geçenler`,
+    islandsOf: (names: string): string => `${names} adası`,
+    projectOf: (name: string): string => `${name} projesi`,
+    noProject: 'projesi olmayanlar',
+    today: 'bugün',
+    week: 'son 7 gün',
+    failedOnly: 'yalnız yarıda kalanlar',
+    archiveOnly: 'arşivdekiler',
+    sortedBy: {
+      new: '',
+      duration: 'en uzun süren üstte',
+      cost: 'en pahalı üstte',
+      turns: 'en çok tur üstte',
+    },
+    sorts: {
+      new: 'En yeni',
+      duration: 'En uzun süren',
+      cost: 'En pahalı',
+      turns: 'En çok tur',
+    },
+    clear: 'Temizle',
+    nothing: 'Bu süzgece uyan iş yok.',
+    nothingHint: 'Süzgeci temizle ya da başka bir kelime dene.',
+    archiveEmpty: 'Arşivde iş yok.',
+    archiveHint: 'Biten bir işi “…” düğmesinden arşivleyebilirsin.',
+  },
 } as const;
 
 /** TASK-745: pinned and archived jobs, ids only, in this browser (`<key><fleet mode>`). */
@@ -250,7 +342,7 @@ export const MOCK_WEB = {
 export const MOCK_REPORTS = {
   hq: {
     summary: 'Haftalık plan güncellendi, iki iş adalara dağıtıldı.',
-    files: ['fleet/kb/hafta-plani.md — bu haftanın iki işi'],
+    files: ['reports/2026-W45.md — bu haftanın iki işi'],
   },
   coding: {
     summary: 'Form artık saat dilimini doğru kaydediyor, iki test eklendi.',
@@ -259,16 +351,16 @@ export const MOCK_REPORTS = {
   },
   marketing: {
     summary: 'Üç gönderi taslağı hazır, görseller Design’da.',
-    files: ['drafts/kis-kampanyasi.md — üç gönderi metni'],
+    files: ['reports/2026-W45.md — üç gönderi metni', 'drafts/kis-kampanyasi.md — ilk taslak'],
   },
   qa: {
     summary: '14 kare puanlandı, iki uyarı not edildi.',
-    files: ['reports/kare-puanlari.md — puanlar ve uyarılar'],
+    files: ['knowledge/puanlama.md — puanlar ve uyarılar'],
     next: 'Gölge uyarısı için Coding adasına küçük bir iş açılabilir.',
   },
   design: {
     summary: 'İki prop varyantı hazır, üçgen bütçesi içinde.',
-    files: ['knowledge/prop-varyantlari.md — ölçüler ve renkler'],
+    files: ['knowledge/prop-silueti.md — ölçüler ve renkler'],
   },
   devops: {
     summary: 'Deploy akışı düzeltildi, CI süresi kısaldı.',
@@ -276,7 +368,7 @@ export const MOCK_REPORTS = {
   },
   research: {
     summary: 'Üç kaynak karşılaştırıldı, öneri rapora yazıldı.',
-    files: ['reports/kaynak-karsilastirma.md — tablo ve öneri'],
+    files: ['knowledge/maliyet-30-gun.md — tablo ve öneri'],
     next: 'Marketing adası ikinci kaynaktaki fiyat diliyle bir taslak denesin.',
   },
 } satisfies Record<ThemeId, FleetReport>;

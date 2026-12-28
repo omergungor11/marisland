@@ -665,20 +665,12 @@ export const ADMIN = {
   },
   /** İşler tab (TASK-744; the Session'lar tab of TASK-630): jobs on a board, filtered and sorted. */
   sessions: {
-    /** Title-bar search placeholder while this tab is active. */
-    placeholder: 'Ara: iş, agent, ada, proje, id',
-    /** Tab label count: all jobs, or shown / all once a filter or the search narrows the board. */
-    tabCount: (shown: number, total: number, filtered: boolean): string =>
-      filtered ? `${shown}/${total} iş` : `${total} iş`,
     /** Cards of a column rendered at once; the "N daha" button adds another page. */
     pageSize: 30,
     /** Characters of a planned step's prompt in the job view (the inbox shows all of it). */
     promptMax: 400,
     more: (n: number): string => `${n} daha`,
-    islandsAll: 'hepsi',
-    islandsLabel: 'Ada',
     project: { all: 'Tüm projeler', none: 'proje yok', label: 'Proje' },
-    periodLabel: 'Dönem',
     period: [
       ['all', 'Her zaman'],
       ['today', 'Bugün'],
@@ -686,18 +678,12 @@ export const ADMIN = {
     ] as const,
     /** Days "7 gün" reaches back (from `now`). */
     weekDays: 7,
-    /** The fold with the rest of the filters. */
-    filter: (on: number): string => (on ? `Filtre · ${on}` : 'Filtre'),
-    failedOnly: 'yalnız yarıda · durmuş',
     sort: [
       ['new', 'Yeni'],
       ['duration', 'Süre'],
       ['cost', 'Maliyet'],
       ['turns', 'Tur'],
     ] as const,
-    sortLabel: 'Sırala',
-    empty: 'Eşleşen iş yok',
-    clear: 'filtreleri temizle',
     /**
      * Relative start time: "az önce", "3 dk önce", "bugün 14:20", "dün 14:20", "Pzt 14:20",
      * "12 Eki". Day boundaries in local time; capture formats at `captureTzMin` (UTC+3) so the
