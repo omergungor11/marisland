@@ -2,6 +2,13 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-247: A plan step ends by the approved dollars; out of turns is a pause — 2026-12-28
+
+**Context.** First real plan of the user: the Research step read code, wrote and ran a measurement, and was cut at the island's 15 turns ($1.16 of $8) before it wrote its findings. The route ended as an
+error with no way on, so the work was lost.
+**Decision.** A step of a route gets at least `ROUTE_RUN.turns` (60) turns; the dollar cap the user approved stays the real limit, a job started by hand keeps its island's number. `error_max_turns` pauses
+the route: "go" continues the same session. Other errors still end it. The page says when its data is a sample ("Örnek veri").
+
 ## D-246: Dosyalar is one list, Ayarlar has the same settings as the map tools (TASK-760) — 2026-12-28
 
 **Dosyalar.** Projects, brands, notes, knowledge and reports are rows of one list (`fleet/files.ts`) with one search and a filter by kind; a row opens in the list's place. Paths, sizes, tags, cost and turns
