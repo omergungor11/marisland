@@ -33,11 +33,14 @@ export const INBOX = {
     open: 'İşe bak',
   },
   route: {
-    kind: 'Plan',
+    paused: 'Plan duraklatıldı. Devam etsin mi?',
+    cut: 'Plan yarıda kaldı. Devam etsin mi?',
+    why: (text: string): string => `Neden: ${text}`,
     elsewhere: 'Plan kartından sürdürülür. Sen devam ettirmeden sonraki adım başlamaz.',
   },
   /** Fold with the agent, time, turns and cost of the step that asks. */
   facts: 'Ayrıntı',
+  agent: (name: string): string => `Agent: ${name}`,
   sending: 'Gönderiliyor…',
   offline: 'Bridge bağlı değil, cevap gitmedi.',
   refused: (why: string): string => `Bridge kabul etmedi: ${why}`,
@@ -71,9 +74,8 @@ export const INBOX = {
  */
 export const TODAY = {
   waiting: (n: number): string => (n ? `${n} iş seni bekliyor` : 'Seni bekleyen iş yok'),
-  /** Nothing waits. */
+  /** Nothing waits, something runs. */
   calm: 'Şu an yapman gereken bir şey yok. Süren işler bitince sonucu burada görürsün.',
-  calmIdle: 'Şu an yapman gereken bir şey yok. İstersen yeni bir iş ver.',
   running: (n: number): string => `Sürüyor · ${n}`,
   finished: (n: number): string => `Bugün bitti · ${n}`,
   /** Rows of each column. */

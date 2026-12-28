@@ -13,7 +13,6 @@ import {
   questionText,
   sinceText,
   type InboxItem,
-  type RouteWait,
 } from '../fleet/inbox.ts';
 import {
   formatDuration,
@@ -120,26 +119,18 @@ export function createInbox(o: InboxOptions): Inbox {
     `<span class="mar-fgate-disc" style="background:${o.accents[t]}">${o.iconFor(t)}</span>`;
   const name = (t: ThemeId): string => esc(THEMES[t].displayName);
 
-  /** The island a held route would go on with. */
-  const nextIsland = ({ run }: RouteWait): ThemeId | undefined => {
-    const at = run.steps.findIndex((x) => x.state !== 'done');
-    return (run.route.steps[at] ?? run.route.steps.at(-1))?.island;
+  /** The island that asks; of a held route the one that worked last. */
+  const islandOf = (it: InboxItem): ThemeId | undefined => {
+    if (it.kind === 'gate') return it.gate.fromIsland;
+    if (it.kind === 'ask') return it.session.island;
+    const mine = [...store.sessions.values()].filter((s) => s.requestId === it.run.id);
+    return mine.sort((x, y) => y.startedAt - x.startedAt)[0]?.island;
   };
-  /** The island that asks. */
-  const islandOf = (it: InboxItem): ThemeId | undefined =>
-    it.kind === 'route'
-      ? nextIsland(it)
-      : it.kind === 'gate'
-        ? it.gate.fromIsland
-        : it.session.island;
+  /** The job's title, as İşler has it. */
   const titleOf = (it: InboxItem, job: string): string =>
     clipWords(
       tidyPaths(
-        it.kind === 'route'
-          ? it.run.route.title
-          : it.kind === 'ask'
-            ? it.session.title
-            : requestTitle(store, job) || it.session?.title || it.gate.prompt.split('\n')[0],
+        requestTitle(store, job) || (it.kind === 'gate' ? it.gate.prompt.split('\n')[0] : job),
       ),
       JOBS.titleMax,
     );
@@ -150,7 +141,7 @@ export function createInbox(o: InboxOptions): Inbox {
     const s = it.session;
     return s
       ? [
-          it.kind === 'ask' ? `${TERMINAL_VIEW.name} · ${whoOf(s)}` : s.agent,
+          it.kind === 'ask' ? `${TERMINAL_VIEW.name} · ${whoOf(s)}` : I.agent(s.agent),
           sessionSpan(s, now),
           T.turns(s.turns),
           ...(s.costUsd !== undefined ? [T.cost(s.costUsd)] : []),
@@ -160,7 +151,8 @@ export function createInbox(o: InboxOptions): Inbox {
   /** What is asked, then what an answer does. */
   const askHtml = (it: InboxItem): string => {
     const what = `<p class="mar-inb-what">${esc(questionText(it))}</p>`;
-    if (it.kind === 'route') return `${what}<p class="mar-inb-note">${I.route.elsewhere}</p>`;
+    if (it.kind === 'route')
+      return `${what}${it.run.why ? `<p class="mar-inb-note">${esc(I.route.why(it.run.why))}</p>` : ''}<p class="mar-inb-note">${I.route.elsewhere}</p>`;
     if (it.kind === 'ask') return `${what}<p class="mar-inb-note">${I.ask.elsewhere}</p>`;
     const g = it.gate;
     const whole = full.has(g.id);

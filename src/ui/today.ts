@@ -49,7 +49,7 @@ export function createTodayPage(o: TodayOptions, inbox: HTMLElement): TodayPage 
   el.className = 'mar-td';
   el.innerHTML = `
     <p class="mar-td-link" role="status" hidden></p>
-    <p class="mar-td-calm" hidden></p>
+    <p class="mar-td-calm" hidden>${esc(T.calm)}</p>
     <section class="mar-td-first" hidden><h3>${esc(T.first.title)}</h3><p>${esc(T.first.text)}</p><button class="mar-td-go" type="button" data-td="give">${esc(T.give)}</button></section>
     <div class="mar-td-cols">${COLUMNS.map(
       (c) =>
@@ -109,8 +109,8 @@ export function createTodayPage(o: TodayOptions, inbox: HTMLElement): TodayPage 
     if (inbox.parentElement !== el) cols.before(inbox);
     inbox.hidden = !known;
     first.hidden = !known || !t.first;
-    calm.hidden = t.link !== 'on' || t.first || waiting > 0;
-    if (!calm.hidden) put(calm, running ? T.calm : T.calmIdle);
+    // nothing runs either: that column says what to do next
+    calm.hidden = t.link !== 'on' || waiting > 0 || !running;
     cols.hidden = !known || t.first;
     for (const c of columns) {
       const rows = t[c.id];

@@ -1,7 +1,6 @@
 /** What waits for the user (TASK-722): order, count, the open item. Pure, no DOM. */
 import { FLEET_GATE as G } from '../content/fleet.ts';
 import { INBOX } from '../content/inbox.ts';
-import { JOBS } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import { isLive, type FleetGate, type FleetSession, type RouteRun } from './protocol.ts';
 import { formatDuration, gateLineShown, pendingGates } from './rows.ts';
@@ -145,8 +144,8 @@ export const questionText = (it: InboxItem): string =>
     : it.kind === 'ask'
       ? INBOX.ask.said(it.what)
       : it.run.status === 'paused'
-        ? JOBS.routePaused(it.run.why ?? '')
-        : JOBS.routeCut;
+        ? INBOX.route.paused
+        : INBOX.route.cut;
 
 export const sinceText = (since: number, now: number): string =>
   now - since < 60_000 ? INBOX.sinceNow : INBOX.since(formatDuration(now - since));

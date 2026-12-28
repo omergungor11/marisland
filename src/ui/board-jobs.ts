@@ -1,4 +1,5 @@
 import { ADMIN, FLEET_DURATION, FLEET_TERM } from '../content/fleet.ts';
+import { TODAY } from '../content/inbox.ts';
 import { SCHEDULE } from '../content/schedule.ts';
 import { JOBS as J, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
@@ -35,6 +36,7 @@ import {
   type JobWait,
 } from '../fleet/jobs.ts';
 import type { FleetProject, FleetSession } from '../fleet/protocol.ts';
+import { reasonText } from '../fleet/reason.ts';
 import { costText, turnsText, workText } from '../fleet/report.ts';
 import { clipWords, tidyPaths } from '../fleet/report-text.ts';
 import { formatDuration, glyphSvg, sessionSpan, syncKeyed, terminalMark } from '../fleet/rows.ts';
@@ -534,9 +536,12 @@ export function createJobsTab(
         : '';
     const files = report?.files ?? [];
     return [
-      s.status === 'error' || s.status === 'stopped'
-        ? `<p class="mar-jreason">${esc(tidyPaths(s.reason ?? ''))}</p>`
-        : '',
+      // in words, as the row that led here; the raw text under it
+      s.status === 'error'
+        ? `<p class="mar-jreason">${esc(TODAY.cut(reasonText(s.reason)))}</p>${s.reason ? `<p class="mar-jquiet">${esc(tidyPaths(s.reason))}</p>` : ''}`
+        : s.status === 'stopped'
+          ? `<p class="mar-jreason">${esc(TODAY.stopped)}</p>`
+          : '',
       summary
         ? `<p class="mar-jtext">${esc(summary)}</p>`
         : none

@@ -139,7 +139,7 @@ describe('a question in words (TASK-757)', () => {
     const by = (kind: string) => questionText(inboxItems(c).find((i) => i.kind === kind)!);
     expect(by('gate')).toBe('Sıradaki adımı Design adası yapsın mı?');
     expect(by('ask')).toBe(INBOX.ask.said('Soru sordu'));
-    expect(by('route')).toMatch(/^Plan /);
+    expect(by('route')).toBe('Plan yarıda kaldı. Devam etsin mi?');
     c.dispose();
   });
 });
