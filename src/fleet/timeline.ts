@@ -161,14 +161,24 @@ function barOf(s: FleetSession, o: LaneOptions): Bar {
   };
 }
 
+/** Px a title takes beside its bar, and what a bar must be wide to hold it. */
+const besideW = (chars: number): number =>
+  Math.min(T.outMax, Math.ceil(chars * T.charPx) + T.outPad);
+const insideW = (chars: number): number => Math.ceil(chars * T.charPx) + T.inPad;
+
 /**
- * Give each bar the first row where its box is free (a short live one with room for its title), at most `rows`; `bars` come most important
- * first, so what is left over (returned) is the least important.
+ * Give each bar the first row where its box is free (a live one with room for its title), at most
+ * `rows`; `bars` come most important first, so what is left over (returned) is the least important.
  */
-function pack(bars: readonly Bar[], rows: number): { placed: Bar[]; left: Bar[] } {
+function pack(
+  bars: readonly Bar[],
+  rows: number,
+  titleOf: (id: string) => number,
+): { placed: Bar[]; left: Bar[] } {
   const used: Bar[][] = [];
   const left: Bar[] = [];
-  const from = (b: Bar): number => b.hitX - (b.live && b.w < T.inMin ? T.liveTitle : 0);
+  const from = (b: Bar): number =>
+    b.hitX - (b.live && b.w < insideW(titleOf(b.id)) ? besideW(titleOf(b.id)) : 0);
   for (const b of bars) {
     let r = 0;
     while (
@@ -200,7 +210,7 @@ function placeLabels(row: Bar[], width: number, titleOf: (id: string) => number)
     const next = i + 1 < row.length ? row[i + 1].hitX : width;
     const roomL = b.hitX - from;
     const roomR = next - T.rowGap - (b.hitX + b.hitW);
-    const need = Math.ceil(titleOf(b.id) * T.charPx) + T.inPad;
+    const need = insideW(titleOf(b.id));
     b.dur = b.w >= Math.max(T.durMin, need + T.durPx);
     if (
       b.w >= T.inMin &&
@@ -213,7 +223,7 @@ function placeLabels(row: Bar[], width: number, titleOf: (id: string) => number)
     const side = roomR >= T.outMin && !(b.live && roomL >= T.outMin) ? 'right' : 'left';
     const room = side === 'right' ? roomR : roomL;
     if (room >= T.outMin) {
-      const w = Math.min(room, T.outMax, Math.ceil(titleOf(b.id) * T.charPx) + 10);
+      const w = Math.min(room, besideW(titleOf(b.id)));
       b.label = side;
       if (side === 'left') b.hitX -= w;
       b.hitW += w;
@@ -254,12 +264,13 @@ export function layoutLanes(sessions: Iterable<FleetSession>, o: LaneOptions): L
     byId.set(s.id, s);
     queue[i].push(barOf(s, o));
   }
+  const titleOf = (id: string): number => byId.get(id)?.title.length ?? 0;
   const at = (b: Bar): number => (byId.get(b.id) as FleetSession).startedAt;
   for (const q of queue)
     q.sort((a, b) => RANK[a.state] - RANK[b.state] || at(b) - at(a) || (a.id < b.id ? -1 : 1));
 
   // one row each, then the spare rows go one by one to the lane that hides the most
-  const packed = queue.map((q) => pack(q, 1));
+  const packed = queue.map((q) => pack(q, 1, titleOf));
   let used = lanes.length;
   const weight = (left: readonly Bar[]): number =>
     left.reduce((n, b) => n + HIDDEN[RANK[b.state]], 0);
@@ -275,7 +286,7 @@ export function layoutLanes(sessions: Iterable<FleetSession>, o: LaneOptions): L
     });
     if (best < 0) break;
     lanes[best].rows++;
-    packed[best] = pack(queue[best], lanes[best].rows);
+    packed[best] = pack(queue[best], lanes[best].rows, titleOf);
     used++;
   }
 
@@ -288,7 +299,7 @@ export function layoutLanes(sessions: Iterable<FleetSession>, o: LaneOptions): L
       placeLabels(
         placed.filter((b) => b.row === r),
         o.width,
-        (id) => byId.get(id)?.title.length ?? 0,
+        titleOf,
       );
     lane.bars = placed.sort((a, b) => a.x - b.x || a.row - b.row);
     lane.hidden = left.length;

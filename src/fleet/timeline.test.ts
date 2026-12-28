@@ -119,6 +119,25 @@ describe('fleet timeline (TASK-720)', () => {
     expect(lane(layoutLanes([mine, done], opts({ ...o, rows: 4 })), 'coding').hidden).toBe(0);
   });
 
+  it('a live session keeps its whole title: what ended just before it goes to another row', () => {
+    const title = 'Sepet toplamı yuvarlama hatası';
+    const live = sess({ ago: 10 * MIN, title });
+    const done = sess({ ago: 80 * MIN, ran: 20 * MIN });
+    const l = lane(layoutLanes([live, done], opts({ rows: 4 })), 'coding');
+    const b = l.bars.find((x) => x.id === live.id) as Lane['bars'][number];
+    expect(l).toMatchObject({ rows: 2, hidden: 0 });
+    expect(b.label).toBe('left');
+    expect(b.hitW - b.w).toBeGreaterThanOrEqual(title.length * T.charPx);
+  });
+
+  it('a title that does not fit in its bar stands beside it, and takes the room of the duration', () => {
+    const long = sess({ ago: H, title: 'Ada paneli için yeni ikon seti ve boş durum metni' });
+    const short = sess({ ago: 3 * H, title: 'Kısa iş' });
+    const { bars } = lane(layoutLanes([long, short], opts({ rows: 4 })), 'coding');
+    expect(bars.find((x) => x.id === long.id)).toMatchObject({ label: 'left', dur: false });
+    expect(bars.find((x) => x.id === short.id)).toMatchObject({ label: 'in', dur: true });
+  });
+
   it('counts what ended before the range', () => {
     const l = layoutLanes([sess({ ago: 30 * H, ran: H })], opts());
     expect(lane(l, 'coding')).toMatchObject({ older: 1, lastEnd: NOW - 29 * H, bars: [] });

@@ -201,7 +201,7 @@ export const JOB_CSS = `
 .mar-job[hidden],.mar-jredo[hidden],.mar-job [hidden]{display:none!important;}
 .mar-job>*,.mar-jredo>*{flex:none;max-width:100%;}
 .mar-jobs .mar-job-back{max-width:100%;min-height:36px;margin:0 0 -4px;border:0;border-radius:10px;padding:0 14px;background:#3B3A5A14;font:800 14px/1.2 ${nun};color:${UI.ink};}
-.mar-job-title{font:600 25px/1.25 'Fredoka',sans-serif;outline:none;max-width:34ch;}
+.mar-job-title{font:600 25px/1.25 'Fredoka',sans-serif;outline:none;max-width:46ch;}
 .mar-jobs .mar-job-head{display:flex;align-items:center;gap:8px;margin-top:-8px;font:700 15px/1.4 ${nun};color:${quiet};}
 .mar-job-head::before{content:'';flex:none;width:10px;height:10px;border-radius:50%;background:#7F7A96;}
 .mar-job[data-kind="waiting"] .mar-job-head::before{background:#E0A21F;}

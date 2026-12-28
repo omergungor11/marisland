@@ -73,8 +73,8 @@ export const DESK = {
       { minH: 880, row: 22, rows: 12 },
     ],
     /** Timeline inside the panel: row height, rows, width under which its head drops words. */
-    line: { row: 30, max: 22, min: 8, tightW: 560 },
-    headH: 38,
+    line: { row: 34, max: 22, min: 8, tightW: 560 },
+    headH: 42,
     axisH: 20,
     padY: 6,
     padX: 10,
@@ -106,8 +106,6 @@ export const DESK = {
     minBar: 5,
     /** Click / focus box of a short bar (px). */
     minHit: 24,
-    /** Px a short live bar keeps free on its left for its title (finished sessions make room). */
-    liveTitle: 110,
     /** Free px kept between two boxes of a row. */
     rowGap: 3,
     /** The title goes inside a bar this wide, beside a shorter one when `outMin` px are free. */
@@ -116,8 +114,9 @@ export const DESK = {
     outMax: 340,
     /** Px per character of the bar label font: reserves room for a title beside its bar. */
     charPx: 6.7,
-    /** Beside the title inside a bar: its glyphs and air; and what the duration takes. */
+    /** Beside the title, in a bar and beside one: its glyphs and air; and what the duration takes. */
     inPad: 34,
+    outPad: 28,
     durPx: 74,
     /** A terminal session's mark fits a bar this wide. */
     markMin: 22,

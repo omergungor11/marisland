@@ -50,7 +50,7 @@ const W = J.filter;
 const COLUMNS = ['waiting', 'running', 'done'] as const satisfies readonly JobColumn[];
 
 /** Deep links of the tab besides "open this job" (`admin=sessionlar:@…`, `board.ts`). */
-export type JobsShow = 'menu' | 'cevap' | 'tekrar' | 'sabit' | 'arsiv';
+export type JobsShow = 'menu' | 'cevap' | 'tekrar' | 'sabit' | 'arsiv' | 'suz';
 
 /**
  * İşler (TASK-744, D-221; the look of Phase 8 since TASK-759): the jobs in three groups under each
@@ -72,7 +72,7 @@ export interface JobsTab {
   query: string;
   /** Deep link: open this job (`done`: the first of the finished ones). */
   open(id: string): void;
-  /** Deep link: a job's menu, reply box or form; marks (capture only), ids joined by `~`. */
+  /** Deep link: a job's menu, reply box or form, or "Süz"; marks (capture only), ids joined by `~`. */
   show(what: JobsShow, arg: string): void;
   /** Close what is open (menu, reply box, form, file, job); false when the list is on screen already. */
   back(): boolean;
@@ -1015,6 +1015,7 @@ export function createJobsTab(
       if (what === 'menu') menuId = arg;
       else if (what === 'cevap') replyId = arg;
       else if (what === 'tekrar') wantRedo = arg;
+      else if (what === 'suz') extraOpen = true;
       else if (o.capture) {
         // a shot's marks; a link never writes into the user's own
         const kind = what === 'sabit' ? 'pins' : 'archive';

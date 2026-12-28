@@ -89,6 +89,8 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
   const techList = q<HTMLElement>('details>ol');
   const log = createSessionLog(() => h.render());
   log.el.classList.add('mar-job-log');
+  // its content is drawn only while it is open
+  tech.addEventListener('toggle', () => tech.open && h.render());
 
   const nodes = new Map<string, TechNode>();
   let order: string[] = [];

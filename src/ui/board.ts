@@ -449,10 +449,10 @@ export function createBoard(
         // `sessionlar:@zamanli[,<ScheduleView.show>]`, `sessionlar:@studyo[,<StudioView.show>]`,
         // `sessionlar:@goruntu` (TASK-760),
         // `sessionlar:@is,<job id>` (TASK-744); `@menu|@cevap|@tekrar,<job id>` and
-        // `@sabit|@arsiv,<id~id>` (TASK-745, `JobsTab.show`)
+        // `@sabit|@arsiv,<id~id>` (TASK-745, `JobsTab.show`), `@suz` (TASK-759)
         // `sessionlar:@cizelge,<job id>`: a job opened from the timeline (TASK-759)
         const m =
-          /^@(cizelge|zamanli|studyo|goruntu|is|menu|cevap|tekrar|sabit|arsiv)(?:,(.*))?$/.exec(
+          /^@(cizelge|zamanli|studyo|goruntu|is|menu|cevap|tekrar|sabit|arsiv|suz)(?:,(.*))?$/.exec(
             arg,
           );
         sessView =
