@@ -381,6 +381,10 @@ export function createInbox(o: InboxOptions): Inbox {
     watch(open === null ? undefined : nodes.get(open));
     guard.press(answerOf(e), e.timeStamp);
   };
+  /** The next question's button comes up under a double click: its second half must not focus it. */
+  const onMouseDown = (e: MouseEvent): void => {
+    if (e.detail > 1 && answerOf(e)) e.preventDefault();
+  };
   const onKey = (e: KeyboardEvent): void => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     // a held key does nothing anywhere in here: it neither answers nor walks on
@@ -389,6 +393,7 @@ export function createInbox(o: InboxOptions): Inbox {
   };
   el.addEventListener('click', onClick);
   el.addEventListener('pointerdown', onDown);
+  el.addEventListener('mousedown', onMouseDown);
   el.addEventListener('keydown', onKey);
 
   return {
@@ -402,6 +407,7 @@ export function createInbox(o: InboxOptions): Inbox {
     dispose() {
       el.removeEventListener('click', onClick);
       el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('mousedown', onMouseDown);
       el.removeEventListener('keydown', onKey);
       el.remove();
     },
