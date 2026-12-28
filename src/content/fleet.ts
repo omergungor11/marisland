@@ -28,24 +28,24 @@ export const FLEET_PANEL = {
   fonts: { header: "600 18px/1.1 'Fredoka',sans-serif", row: "700 13px/1.3 'Nunito',sans-serif" },
   statusLabel: {
     queued: 'sırada',
-    running: 'çalışıyor',
+    running: 'sürüyor',
     waiting: 'onay bekliyor',
     done: 'bitti',
-    error: 'hata',
+    error: 'yarıda kaldı',
     stopped: 'durduruldu',
   } satisfies Record<SessionStatus, string>,
   /** Jobs with work going on (`fleet/counts.ts`). */
   runningCount: (n: number): string => `${n} iş sürüyor`,
   /** Under the list: sessions past `rowCap` (opens the İşler tab). */
   more: (n: number): string => `+${n} daha`,
-  empty: 'Bu adada session yok · + ile başlat',
+  empty: 'Bu adada iş yok · + ile başlat',
   /** TASK-583: the "+" button of the header / an island block opens the new-session prompt box. */
-  newSession: 'Yeni session',
+  newSession: 'Yeni iş',
   /** The whole fleet (M41): title and the search box. */
-  fleetTitle: 'Filo',
+  fleetTitle: 'Ekip',
   fleetIslands: (n: number): string => `${n} ada`,
   searchPlaceholder: 'Ara: başlık, agent, ada, durum',
-  searchEmpty: 'Eşleşen session yok',
+  searchEmpty: 'Eşleşen iş yok',
 } as const;
 
 /**
@@ -100,13 +100,13 @@ export const FLEET_KEY_CARD = {
 
 /** Session view (M41, `ui/fleet-term.ts`): buttons, result bar; its states and copy are in `content/session-view.ts`. */
 export const FLEET_TERM = {
-  newTitle: 'Bu adada yeni session',
+  newTitle: 'Bu adada yeni iş',
   send: 'Gönder',
   start: 'Başlat',
   stop: 'Durdur',
   noLines: 'Henüz satır yok',
   newHint:
-    'İlk yazdığın session’ı başlatır; ilk satırı başlık olur. Enter gönderir, Shift+Enter yeni satır açar.',
+    'İlk yazdığın işi başlatır; ilk satırı başlık olur. Enter gönderir, Shift+Enter yeni satır açar.',
   offline: 'Bridge bağlı değil, komut gitmedi',
   turns: (n: number): string => `${n} tur`,
   cost: (usd: number): string => money(usd),
@@ -117,7 +117,7 @@ export const FLEET_TERM = {
    * terminal shows "tamamlandı · 13 tur · $0.41 · 59 dk". Status words by prefix (`error_max_turns`
    * reads as `error`); the run time in `sec` under a minute, else `FLEET_DURATION` minutes / hours.
    */
-  resultStatus: { done: 'tamamlandı', error: 'hata', stopped: 'durduruldu' } as Readonly<
+  resultStatus: { done: 'tamamlandı', error: 'yarıda kaldı', stopped: 'durduruldu' } as Readonly<
     Record<string, string>
   >,
   sec: 'sn',
@@ -266,7 +266,7 @@ export const FLEET_MOCK = {
       'Ada bütçe tavanlarını ayarla',
       'Karar defterine D-142 ekle',
       'Agent izin listesini denetle',
-      'Aylık filo özeti hazırla',
+      'Aylık ekip özeti hazırla',
     ],
     coding: [
       'Liman iskelesi gölge acne düzeltmesi',
@@ -561,7 +561,7 @@ export const FLEET_MOCK = {
       },
     ] as readonly { kind: LineKind; text: string; tool?: string }[],
     /** The parent row's last line while the gates wait. */
-    parentLast: '2 devir onay bekliyor: design, coding',
+    parentLast: '2 iş onay bekliyor: design, coding',
     /** One gate per hand-off section; `handoff` = the gate prompt (the section's text). */
     gates: [
       {
@@ -595,10 +595,10 @@ export const FLEET_MOCK = {
     ],
     /** Child prompt = context header + hand-off (the bridge's `childPrompt`, short). */
     childPrompt: (title: string, from: string, handoff: string): string =>
-      `İstek: ${title}\n${from} adasından devir.\n\n${handoff}`,
+      `İstek: ${title}\n${from} adasından gelen iş.\n\n${handoff}`,
     /** The parent's resume after the round: one block per gate. */
     report: (island: string, text: string): string => `${island} adasından rapor:\n${text}`,
-    denied: (island: string): string => `${island} adasına devir reddedildi`,
+    denied: (island: string): string => `${island} adasına verilen iş reddedildi`,
   },
 } as const;
 
@@ -676,9 +676,9 @@ export const ADMIN = {
     start: 'Bu projede başlat',
     startGo: 'Başlat',
     cancel: 'Vazgeç',
-    promptPlaceholder: 'Ne yapılsın? Proje dizini session’a eklenir.',
+    promptPlaceholder: 'Ne yapılsın? Proje dizini işe eklenir.',
     add: '+ proje',
-    addHint: 'Fleet’in çalışabileceği bir dizin kaydet',
+    addHint: 'Ekibin çalışabileceği bir dizin kaydet',
     fields: { name: 'Ad', dir: 'Dizin (mutlak yol)', note: 'Not' },
     addGo: 'Kaydet',
     remove: 'Kaldır',
@@ -730,7 +730,7 @@ export const ADMIN = {
     weekDays: 7,
     /** The fold with the rest of the filters. */
     filter: (on: number): string => (on ? `Filtre · ${on}` : 'Filtre'),
-    failedOnly: 'yalnız hata · durdu',
+    failedOnly: 'yalnız yarıda · durmuş',
     sort: [
       ['new', 'Yeni'],
       ['duration', 'Süre'],
@@ -781,12 +781,12 @@ export const ADMIN = {
     none: '—',
     atLeast: '≥ ',
     long: 'uzun',
-    longHint: (dur: string): string => `${dur} süredir çalışıyor`,
+    longHint: (dur: string): string => `${dur} süredir sürüyor`,
     noteTerminal: (n: number): string =>
       `Terminal (${n}): maliyet yok, tur alt sınır, süre boş beklemeyi de sayar; yalnız son saatler listelenir.`,
-    noteUnknown: (n: number): string => `${n} session’ın maliyeti henüz belli değil.`,
+    noteUnknown: (n: number): string => `${n} adımın maliyeti henüz belli değil.`,
     noteEstimated: (n: number): string =>
-      `${n} session’da koşu kaydı yok: süre açılıştan son harekete.`,
+      `${n} adımda çalışma kaydı yok: süre açılıştan son harekete.`,
   },
   /** The mock bridge's 400 texts for `POST /api/projects`. */
   mockErrors: {
@@ -839,7 +839,7 @@ export const FLEET_MOCK_PROJECTS = {
       id: 'marisland',
       name: 'Marisland',
       dir: '/Users/ornek/Projeler/marisland',
-      note: 'three.js takımada dioraması, fleet’in kendi evi',
+      note: 'three.js takımada dioraması, ekibin kendi evi',
       color: '#4FC3C9',
       createdAgoD: 40,
     },
@@ -909,8 +909,8 @@ export const FLEET_CARD = {
   },
   /** More pending gates of this island behind the shown one. */
   more: (n: number): string => `+${n} onay daha`,
-  openChild: 'Alt session’ı aç',
-  openParent: 'Ana session’ı aç',
+  openChild: 'Alt adımı aç',
+  openParent: 'Ana adımı aç',
   /** Idle ship: the island's last voyage ("Son sefer → Design · tamamlandı · 12 dk önce"). */
   last: (to: string, status: string, ago: string): string =>
     `Son sefer → ${to} · ${status} · ${ago}${ago === FLEET_DURATION.justNow ? '' : ' önce'}`,

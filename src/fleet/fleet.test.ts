@@ -367,7 +367,7 @@ describe('fleet: search (M41)', () => {
     const s = sess('a', { title: 'Su shader’ında köpük', agent: 'engine', status: 'running' });
     const isle = 'Kodlama Sunny Cove';
     expect(matchesQuery(s, isle, 'SHADER')).toBe(true);
-    expect(matchesQuery(s, isle, 'kopuk calisiyor')).toBe(true); // title + status label
+    expect(matchesQuery(s, isle, 'kopuk suruyor')).toBe(true); // title + status label
     expect(matchesQuery(s, isle, 'ENGİNE coding')).toBe(true);
     expect(matchesQuery(s, isle, 'sunny')).toBe(true);
     expect(matchesQuery(s, isle, 'shader bitti')).toBe(false);
@@ -400,7 +400,7 @@ describe('fleet: terminal lines (M41)', () => {
     );
     expect(resultBar('done · 1 turns · $0.1311 · 4.2 s')).toBe('tamamlandı · 1 tur · $0.13 · 4 sn');
     expect(resultBar('error_max_turns · 9 turns · $1.2000 · 3900.0 s · ran out')).toBe(
-      'hata · 9 tur · $1.20 · 1 sa 5 dk · ran out',
+      'yarıda kaldı · 9 tur · $1.20 · 1 sa 5 dk · ran out',
     );
     expect(resultBar('stopped · 2 turns')).toBe('durduruldu · 2 tur');
     expect(resultBar('Bir şey oldu')).toBe('Bir şey oldu');
@@ -415,7 +415,7 @@ describe('fleet: terminal lines (M41)', () => {
     );
     expect(
       resultBar('error_during_execution · 4 turns · $0.2000 · 61.0 s · Bağlantı koptu, yeni…'),
-    ).toBe('hata · 4 tur · $0.20 · 1 dk · Bağlantı koptu, yeni…');
+    ).toBe('yarıda kaldı · 4 tur · $0.20 · 1 dk · Bağlantı koptu, yeni…');
     expect(resultBar('Edit src/content/fleet.ts')).toBe('Edit src/content/fleet.ts');
     expect(resultBar('')).toBe('');
   });

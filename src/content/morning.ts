@@ -37,7 +37,7 @@ export const MORNING = {
   /* ---- Zamanlanmış ---- */
   meta: (time: string): string => `Genel agent · Her gün ${time}`,
   about:
-    'Son özetten beri biten, hata veren ve seni bekleyen işleri, maliyetiyle birlikte kısa bir mesajda anlatır. Yeni bir şey olmadıysa çalışmaz ve harcamaz.',
+    'Son özetten beri biten, yarıda kalan ve seni bekleyen işleri, maliyetiyle birlikte kısa bir mesajda anlatır. Yeni bir şey olmadıysa çalışmaz ve harcamaz.',
   cap: 'Sınır',
   capText: (n: number): string => `en çok ${money(n)}, her gün`,
   switchLabel: 'Sabah özeti her gün yazılsın',
@@ -50,14 +50,14 @@ export const MORNING = {
     running: 'yazılıyor',
     done: 'yazıldı',
     stopped: 'durduruldu',
-    error: 'hata verdi',
+    error: 'yarıda kaldı',
     interrupted: 'yarıda kaldı',
   },
   ask: {
     title: (cap: number): string => `Sabah özeti yazılsın mı? En çok ${money(cap)}, her gün.`,
     lines: [
       'Bu onay her gün için geçerli: seçtiğin saatte sana yeniden sorulmadan çalışır ve Claude kotandan harcar. Kapatana kadar sürer.',
-      'Günde en çok bir kez çalışır. Hata verirse o gün yeniden denenmez. Sınırı aşan bir çalışmadan sonra kendini kapatır.',
+      'Günde en çok bir kez çalışır. Yarıda kalırsa o gün yeniden denenmez. Sınırı aşan bir çalışmadan sonra kendini kapatır.',
       'Yalnız anlatır: dosya okuyamaz, komut çalıştıramaz, iş başlatamaz.',
     ],
     time: 'Saat',
@@ -103,14 +103,14 @@ Kurallar:
   period: (from: string, to: string): string => `Dönem: ${from} – ${to}`,
   sections: {
     waiting: 'Kullanıcıyı bekleyenler',
-    failed: 'Hata verenler',
+    failed: 'Yarıda kalanlar',
     done: 'Bitenler',
     stopped: 'Durdurulanlar',
     cost: 'Maliyet (işler ve sohbetler)',
   },
-  route: 'Rota',
+  route: 'Plan',
   job: 'İş',
-  gate: 'Devir onayı',
+  gate: 'Onay sorusu',
   ask: 'Terminal sorusu',
   noBrand: 'markasız',
   total: 'Toplam',

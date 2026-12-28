@@ -89,7 +89,7 @@ describe('schedule texts', () => {
     );
     expect(c).toMatchObject({ known: 2, unknown: 2, max: 0.4 });
     expect(c.total).toBeCloseTo(0.6);
-    expect(costText(c, 'coding')).toMatch(/2 panel session.*0[.,]60.*0[.,]30.*0[.,]40.*2 session/);
+    expect(costText(c, 'coding')).toMatch(/2 panel işi.*0[.,]60.*0[.,]30.*0[.,]40.*2 işin/);
     const none = costText(pastCost([ses({})], 'coding', NOW), 'coding');
     expect(none).toMatch(/bilinmiyor/);
     expect(none).not.toContain('$');
@@ -100,7 +100,7 @@ describe('schedule texts', () => {
     const line = (p: Partial<ScheduleLogEntry>, s?: FleetSession): string =>
       logText({ ...e, kind: 'start', ...p }, s);
     expect(line({}, ses({}))).toBe('kendiliğinden başladı → bitti');
-    expect(line({ manual: true })).toBe('elle başlatıldı → session kaydı yok');
+    expect(line({ manual: true })).toBe('elle başlatıldı → iş kaydı yok');
     expect(line({ kind: 'skip', skip: 'cap' })).toContain('sınırı doldu');
     expect(line({ kind: 'fail', reason: 'x' })).toBe('başlatılamadı: x');
     expect(line({ kind: 'off', reason: '3' })).toContain('3 çalışma');
