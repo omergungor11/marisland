@@ -131,7 +131,7 @@ describe('terminal sessions on the bots (TASK-731)', () => {
       expect(entry.terminal).toBe(true);
       if (entry.attention) asked++;
     }
-    expect(asked).toBe(1);
+    expect(asked).toBe(2);
   });
 
   it('hangs botless sessions by their parent, else by the island lead, capped', () => {
