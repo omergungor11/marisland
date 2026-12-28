@@ -3088,7 +3088,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     cam: 'overview',
     time: 14,
     simt: 2,
-    ...(height === 720 ? { quality: 'medium' as const } : {}),
+    ...(height === 720 || height === 860 ? { quality: 'medium' as const } : {}),
     width,
     height,
     hud: true,
