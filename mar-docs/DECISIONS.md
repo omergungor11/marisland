@@ -2,6 +2,14 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-245: A job is given from the map; one approval path, one inbox (TASK-757, TASK-758) — 2026-12-28
+
+**Bugün** is a page of its own (`fleet/today.ts`): the waiting jobs, then at most five running and five finished ones. The board, its filters and "Durdur" are İşler's. A job opened from Bugün goes back there.
+**Giving a job** is a general conversation read as steps (`fleet/give.ts`: write, think, plan, started, and what else an answer can be). One element does it, on the command card or on the page "Yeni iş ver".
+**Approval.** `ui/route-card.ts` alone builds `op: 'approve'`, behind the guard and with the key of what was drawn; `ui/one-approval.test.ts` holds that. The second half of a double click neither
+presses nor focuses an approval that came up under the pointer (`onMouseDown` in `inbox.ts`, `route-card.ts`, `give.ts`).
+**Map.** A plan nobody approved yet is drawn like a run that has not begun, while its conversation is on screen (`routeOnMap`), so the numbers on the sea are the numbers of the plan.
+
 ## D-244: Counts are jobs; a fitted view follows the free part of the screen (TASK-755, TASK-756) — 2026-12-28
 
 **Counts.** `fleet/counts.ts` is the only place that decides what waits, runs or finished today. It counts jobs; a job is in one group, waiting wins. An open terminal whose turn ended is in none.

@@ -29,7 +29,13 @@ export const DESK = {
       width: 800,
       min: 440,
       tall: 194,
-      short: 124,
+      short: 146,
+      /**
+       * With something to read (TASK-758: a plan, a question): the most it takes, by the same two
+       * heights; on a phone this share of the screen; never less than `highMin`.
+       */
+      high: { tall: 392, short: 330, phoneShare: 0.5 },
+      highMin: 260,
       /** Viewport height from which the tall one fits. */
       tallFrom: 800,
       bottom: 28,

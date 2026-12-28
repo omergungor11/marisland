@@ -42,6 +42,21 @@ describe('routeOnMap', () => {
     expect(routeOnMap([running, { ...running, id: 'x', chat: 'y' }], null, NOW)).toBeNull();
     expect(routeOnMap([paused], null, NOW)).toBeNull();
   });
+
+  it('a plan nobody approved yet is on the map while its conversation is, not another job (TASK-758)', () => {
+    const asked = { id: 't1', prompt: 'x', status: 'done' as const, at: NOW, route: paused.route };
+    const turns = (id: string) => (id === 'mine' ? [asked] : undefined);
+    const plan = routeOnMap([running], 'mine', NOW, turns)!;
+    expect(plan.route).toBe(paused.route);
+    expect(plan.steps.map((s) => s.state)).toEqual(paused.route.steps.map(() => 'planned'));
+    // read every frame: the same object each time
+    expect(routeOnMap([running], 'mine', NOW, turns)).toBe(plan);
+    // started: its run; over: nothing; another conversation: as before
+    const run = { ...paused, chat: 'mine', turn: 't1' };
+    expect(routeOnMap([run], 'mine', NOW, turns)).toBe(run);
+    expect(routeOnMap([{ ...run, status: 'done' }], 'mine', NOW, turns)).toBeNull();
+    expect(routeOnMap([running], 'other', NOW, turns)).toBe(running);
+  });
 });
 
 describe('routePlan', () => {

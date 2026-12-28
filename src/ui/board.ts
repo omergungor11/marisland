@@ -13,9 +13,11 @@ import { createChatTab } from './board-chat.ts';
 import type { BoardContext } from './board-context.ts';
 import { createJobsTab, type JobsHome, type JobsShow } from './board-jobs.ts';
 import { createLookView } from './board-look.ts';
+import { createNewView } from './board-new.ts';
 import { createScheduleView } from './board-schedule.ts';
 import { createStudioView } from './board-studio.ts';
 import { createFilesPage } from './files.ts';
+import type { Give } from './give.ts';
 import { escHtml as esc } from './md.ts';
 import { createTodayPage } from './today.ts';
 
@@ -30,6 +32,8 @@ import { createTodayPage } from './today.ts';
  *   Dosyalar  — one list of projects, brands, notes, knowledge and reports (`files.ts`, TASK-760)
  *   Ayarlar   — Zamanlanmış işler, Agent'lar ve skill'ler, Görüntü ve ses (`sessionlar:@zamanli`,
  *               `:@studyo`, `:@goruntu`)
+ *
+ * "Yeni iş ver" (`yeni`, TASK-758) is a page of its own, opened from any of them; it goes back there.
  */
 export interface Board {
   el: HTMLElement;
@@ -41,7 +45,8 @@ export interface Board {
   heading(): string;
   /** Bugün is on screen, no job over it: the inbox stands in it. */
   today(): boolean;
-  chatOpen(): boolean;
+  /** The page "Yeni iş ver" is open: the steps of giving a job stand in it. */
+  newOpen(): boolean;
   /** The timeline is on screen (while the panel is). */
   line(): boolean;
   /** Work waiting for the user: the number in the menu. */
@@ -49,11 +54,11 @@ export interface Board {
   setWaiting(n: number, hint: string): void;
   /** The menu runs left to right (a phone). */
   setMenuRow(row: boolean): void;
-  /** A new general conversation with this text in its field (`ChatTab.compose`). */
+  /** The page "Yeni iş ver", with this text in its box; nothing is sent. */
   compose(text: string): boolean;
   /**
-   * `bugun` or `<tab>[:<arg>]` (`admin=`): `sessionlar` searches the arg; `dosyalar` and the four old tabs
-   * it took over (`projeler`, `hafiza`, `bilgi`, `raporlar`) are `FilesPage.show`.
+   * `bugun`, `yeni` or `<tab>[:<arg>]` (`admin=`): `sessionlar` searches the arg; `dosyalar` and the four
+   * old tabs it took over (`projeler`, `hafiza`, `bilgi`, `raporlar`) are `FilesPage.show`.
    */
   show(spec: string): void;
   /** Esc inside the card: true when a tab closed a question or stepped back a level itself. */
@@ -67,8 +72,11 @@ export interface Board {
   dispose(): void;
 }
 
-/** What is on screen; İşler and Ayarlar are views of `sessionlar`, as their links are. */
-type Tab = 'bugun' | 'sessionlar' | 'sohbet' | 'dosyalar';
+/**
+ * What is on screen; İşler and Ayarlar are views of `sessionlar`, as their links are. `yeni`: the page
+ * "Yeni iş ver".
+ */
+type Tab = 'bugun' | 'sessionlar' | 'sohbet' | 'dosyalar' | 'yeni';
 type SessView = 'liste' | 'cizelge' | SettingsView;
 
 /** Tabs whose links Dosyalar answers. */
@@ -76,12 +84,12 @@ const FILE_LINKS: readonly string[] = ['dosyalar', 'projeler', 'hafiza', 'bilgi'
 const isSetting = (v: SessView): v is SettingsView => v !== 'liste' && v !== 'cizelge';
 
 /**
- * `slots`: elements of the panel that a screen shows (the inbox, the timeline); `give`: its "Yeni iş
- * ver".
+ * `slots`: what a screen shows but does not own (the inbox, the timeline, the steps of a new job);
+ * `give`: "Yeni iş ver" was pressed.
  */
 export function createBoard(
   o: BoardContext & { iconFor(theme: ThemeId): string },
-  slots: { inbox: HTMLElement; line: HTMLElement; give(): void },
+  slots: { inbox: HTMLElement; line: HTMLElement; steps: Give; give(): void },
 ): Board {
   const menu = document.createElement('nav');
   menu.className = 'mar-menu';
@@ -136,8 +144,12 @@ export function createBoard(
   let sessView: SessView = 'liste';
   /** Back from a job to Bugün: the job whose row takes the keyboard. */
   let standOn: string | null = null;
-  const section = (): FrameSection =>
-    tab !== 'sessionlar' ? tab : isSetting(sessView) ? 'ayarlar' : 'isler';
+  /** Where "Yeni iş ver" was opened from. */
+  let before: Exclude<Tab, 'yeni'> = 'bugun';
+  const section = (): FrameSection => {
+    const t = tab === 'yeni' ? before : tab;
+    return t !== 'sessionlar' ? t : isSetting(sessView) ? 'ayarlar' : 'isler';
+  };
 
   const files = createFilesPage(o, (id) => openChat(id));
   const jobs = createJobsTab({ ...o, openChat: (id) => openChat(id) }, files.projects, () =>
@@ -147,6 +159,15 @@ export function createBoard(
   const studio = createStudioView(o);
   const chat = createChatTab({ ...o, openJob: (id) => openJob(id) }, files.projects);
   const look = createLookView();
+  const nameOf = (id: FrameSection): string =>
+    (FRAME.sections.find(([x]) => x === id) ?? FRAME.sections[0])[1];
+  const newJob = createNewView({
+    ...o,
+    give: slots.steps,
+    from: () => nameOf(section()),
+    onBack: () => leaveNew(),
+    onChange: () => o.onSection(),
+  });
   const today = createTodayPage(
     {
       ...o,
@@ -191,10 +212,9 @@ export function createBoard(
       .find((e) => !e.closest('[hidden]'))
       ?.focus({ preventScroll: true });
   }
-  body.append(chat.el, jobs.el, slots.line, files.el, schedule.el, studio.el, look.el);
+  body.append(chat.el, jobs.el, slots.line, files.el, schedule.el, studio.el, look.el, newJob.el);
 
-  const title = (): string =>
-    (FRAME.sections.find(([id]) => id === section()) ?? FRAME.sections[0])[1];
+  const title = (): string => (tab === 'yeni' ? FRAME.newJob : nameOf(section()));
   const onTodayPage = (): boolean => tab === 'bugun' && !jobs.covering;
 
   /**
@@ -237,6 +257,7 @@ export function createBoard(
     todayEl.hidden = !onToday;
     today.el.hidden = over;
     chat.el.hidden = tab !== 'sohbet';
+    newJob.el.hidden = tab !== 'yeni';
     files.el.hidden = tab !== 'dosyalar';
     jobs.el.hidden = !board && !over;
     slots.line.hidden = tab !== 'sessionlar' || sessView !== 'cizelge';
@@ -268,11 +289,21 @@ export function createBoard(
       if (sessView === 'zamanli') schedule.render();
       else if (sessView === 'studyo') studio.render();
       else if (sessView === 'goruntu') look.render();
-    }
+    } else if (tab === 'yeni') newJob.render();
   }
   /** The search field shows the text the board is filtered by. */
   function syncSearch(): void {
     if (search.value !== jobs.query) search.value = jobs.query;
+  }
+  /** "Yeni iş ver" opened, and left for the page it was opened from. */
+  const openNew = (): void => {
+    if (tab !== 'yeni') before = tab;
+    tab = 'yeni';
+  };
+  function leaveNew(): void {
+    setTab(before);
+    o.onSection();
+    if (!o.capture) secBtn(section()).focus({ preventScroll: true });
   }
   const setTab = (t: Tab): void => {
     if (t === tab) return;
@@ -357,7 +388,7 @@ export function createBoard(
     title,
     heading: () => (onTodayPage() ? today.title() : title()),
     today: onTodayPage,
-    chatOpen: () => tab === 'sohbet',
+    newOpen: () => tab === 'yeni',
     line: () => tab === 'sessionlar' && sessView === 'cizelge',
     setWaiting(n, hint) {
       if (secBtn('bugun').title !== hint) secBtn('bugun').title = hint;
@@ -373,9 +404,10 @@ export function createBoard(
       menuList.setAttribute('aria-orientation', on ? 'horizontal' : 'vertical');
     },
     compose(text) {
-      tab = 'sohbet';
+      openNew();
+      slots.steps.write(text);
       render();
-      return chat.compose(text);
+      return true;
     },
     show(spec) {
       const { tab: t, arg } = adminSpec(spec);
@@ -385,6 +417,11 @@ export function createBoard(
         // `bugun:@is,<job id>`: a job opened from there (TASK-757)
         const m = /^@is,(.+)$/.exec(arg);
         if (m) jobs.open(m[1]);
+      }
+      // `yeni`, `yeni:<Give.show>`
+      if (t === 'yeni') {
+        openNew();
+        slots.steps.show(arg);
       }
       if (t === 'sessionlar' || t === 'sohbet') tab = t;
       if (FILE_LINKS.includes(t)) {
@@ -421,8 +458,13 @@ export function createBoard(
     },
     render,
     // TASK-749: the conversation whose route the map shows; '' on another tab
-    mapFocus: () => (tab === 'sohbet' ? chat.current() || null : ''),
+    mapFocus: () =>
+      tab === 'sohbet' ? chat.current() || null : tab === 'yeni' ? (slots.steps.focus() ?? '') : '',
     back: () => {
+      if (tab === 'yeni') {
+        if (!newJob.back()) leaveNew();
+        return true;
+      }
       if (tab === 'sohbet') return chat.back();
       if (tab === 'dosyalar') return files.back();
       if (tab === 'bugun') return jobs.back();
@@ -441,6 +483,7 @@ export function createBoard(
       schedule.dispose();
       studio.dispose();
       chat.dispose();
+      newJob.dispose();
       search.removeEventListener('input', onSearch);
       today.dispose();
       files.dispose();

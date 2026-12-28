@@ -166,3 +166,6 @@ export function cardModel(c: CardInput): CardModel {
 }
 
 export const approveLabel = (m: CardModel): string => R.approve(m.steps.length, m.capUsd);
+
+/** A task in one line: its first one (TASK-758). */
+export const taskLine = (task: string): string => task.trim().split('\n')[0].trim();
