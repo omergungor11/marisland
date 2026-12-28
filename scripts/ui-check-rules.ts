@@ -16,14 +16,22 @@ type Exceptions = Readonly<Record<string, string>>;
 
 export const EXCEPTIONS = {
   small: {},
-  target: {},
+  target: {
+    '.mar-md a': 'a link inside the running text of a document',
+  },
   overlap: {},
-  wide: {},
+  wide: {
+    '.mar-fl-kinds': 'the kinds of files are one row to push sideways in a narrow list',
+  },
   wordsOk: {
     '.mar-how code': 'the exact command, behind "Nasıl açılır?" only',
-    '.mar-tech': 'the fold "Teknik ayrıntılar" holds the raw names and reasons',
+    '.mar-fold': 'the fold "Teknik ayrıntılar" holds the raw names and reasons',
   },
-  data: {},
+  data: {
+    '.mar-lg-call': 'a command the job ran, quoted from its log',
+    '.mar-term-call': 'the same in the terminal strip',
+    '.mar-frow .mar-fline': 'the last line of the job, quoted from its log',
+  },
 } satisfies Record<string, Exceptions>;
 
 const keys = (o: Exceptions): string[] => Object.keys(o);

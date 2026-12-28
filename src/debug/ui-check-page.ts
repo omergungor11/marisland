@@ -3,6 +3,10 @@
  * world, so a view stands in milliseconds and every one of them can be measured at every size.
  * Nothing in the app imports this file; `scripts/ui-check.ts` builds it by itself.
  */
+import '@fontsource/fredoka/600.css';
+import '@fontsource/fredoka/700.css';
+import '@fontsource/nunito/700.css';
+import '@fontsource/nunito/800.css';
 import { FLEET } from '../content/fleet.ts';
 import { THEME_ACCENTS } from '../content/islands-ui.ts';
 import { THEMES } from '../content/themes.ts';
@@ -178,9 +182,9 @@ interface Edges {
   r: number;
   b: number;
 }
-/** What scrolls an element up and down: the nearest box that does. */
+/** What scrolls the text of an element up and down: the nearest box that does, itself included. */
 const scroller = (e: Element): Element | null => {
-  for (let p = e.parentElement; p; p = p.parentElement)
+  for (let p: Element | null = e; p; p = p.parentElement)
     if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
   return null;
 };
@@ -189,18 +193,21 @@ const scroller = (e: Element): Element | null => {
  * The part of a box its clipping ancestors leave. `raw`: what is only scrolled away still counts;
  * `seen`: only what is on screen now.
  */
-function clipped(e: Element, r: DOMRect): { raw: Edges; seen: Edges } {
+function clipped(e: Element, r: DOMRect, text = false): { raw: Edges; seen: Edges } {
   const raw = { l: r.left, t: r.top, r: r.right, b: r.bottom };
   const seen = { ...raw };
   for (let p: Element | null = e; p; p = p.parentElement) {
     const s = getComputedStyle(p);
     const q = p.getBoundingClientRect();
     for (const b of [raw, seen]) {
-      if (s.overflowX !== 'visible' && p !== e) {
+      if (s.overflowX !== 'visible' && (text || p !== e)) {
         b.l = Math.max(b.l, q.left);
         b.r = Math.min(b.r, q.right);
       }
-      if (/hidden|clip/.test(s.overflowY) || (b === seen && s.overflowY !== 'visible' && p !== e)) {
+      if (
+        /hidden|clip/.test(s.overflowY) ||
+        (b === seen && s.overflowY !== 'visible' && (text || p !== e))
+      ) {
         b.t = Math.max(b.t, q.top);
         b.b = Math.min(b.b, q.bottom);
       }
@@ -263,7 +270,7 @@ function measure(R: CheckRules): Finding[] {
     const range = document.createRange();
     range.selectNodeContents(n);
     for (const q of range.getClientRects()) {
-      const c = clipped(e, q);
+      const c = clipped(e, q, true);
       const b = c.raw;
       if (b.r - b.l < 3 || b.b - b.t < 3) continue;
       if ((b.r > vw + 1 || b.l < -1) && !inAny(e, R.wide)) add('wide', where(e), cut(text));
