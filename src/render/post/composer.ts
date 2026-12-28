@@ -45,7 +45,11 @@ export interface PostChain {
   /** The target the scene is drawn into (a program's key holds its colour space). */
   sceneTarget: THREE.WebGLRenderTarget;
   render(dt: number): void;
-  setSize(w: number, h: number): void;
+  /**
+   * `w` × `h` in CSS px, drawn at `dpr`; the last pass scales it to the canvas. The canvas keeps its
+   * size: `canvas.width = …` alone holds the page for 130–160 ms, new targets do not (D-242).
+   */
+  setSize(w: number, h: number, dpr: number): void;
   /** Zoom tier 0–3: the blur fallback without a pinned focus. Also polled from SHARED.uTier in render(). */
   setTier(tier: number): void;
   /** Golden-hour overlay + debug-mask bypass. Also polled from SHARED in render(). */
@@ -214,8 +218,12 @@ export function createPostChain(
       if (dofPass?.enabled && !focusPinned) centreFocus();
       composer.render(dt);
     },
-    setSize(w, h) {
-      composer.setSize(w, h);
+    setSize(w, h, dpr) {
+      const x = Math.max(1, Math.floor(w * dpr));
+      const y = Math.max(1, Math.floor(h * dpr));
+      composer.inputBuffer.setSize(x, y);
+      composer.outputBuffer.setSize(x, y);
+      for (const pass of composer.passes) pass.setSize(x, y);
     },
     setTier(t) {
       tier = t;

@@ -2,6 +2,21 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-242: The canvas keeps its size; the scene's resolution finds its own level (TASK-754) — 2026-12-28
+
+**Context.** The user saw stutter and freezes. On an M5 in a 1512×860 window at DPR 2, high started at DPR 1.75 (2.9 M pixels) and ran at 25–33 fps on a busy machine. Each governor step then
+held the page for 130–260 ms, two or three times per visit: every long frame of the runs was a step, and nearly all of it was `canvas.width = …`. `pnpm bench` runs at 1920×1080, DPR 1, with
+the governor off, so it could not show either. The rest of the cost is pixels: at DPR 0.5 the same scene takes 3.7 ms.
+
+**Decision (approved by the user).** (1) With a composer the canvas stays at the quality's DPR cap and only the targets change size (`PostChain.setSize`); the last pass scales up. Low has no
+composer, so a step there still resizes the canvas, and it may go up once. (2) A first visit starts at DPR 1.27 on medium and high. The governor goes up while p90 ≤ 17.5 ms holds for 5 s; a
+level that does not hold is left within about 4 s and tried again after 60 s, then 120, 240 …. The ratio that held is stored per quality. High's floor is 1 (was 1.25). (3) While the wide
+panel is open the map runs at 30 fps and at most DPR 1, at full rate while the camera moves; the governor holds meanwhile. (4) `pnpm bench --screen` measures a visit on that window.
+
+**Unchanged.** Capture, `?perf=1`, `?dpr=` and the gallery use the configured ratio and store nothing; capture frames are the same pixels on medium and high.
+
+**Consequence.** `backend.dpr` is the canvas, not what the scene is drawn at. A window resize still resizes the canvas.
+
 ## D-241: Hillside works are a stage of their own, after the scatter (TASK-714) — 2026-12-27
 
 **Decision.** `gen/hillworks.ts` builds what D-239 chose: signal ring and bank mast on HQ, delivery line on DevOps, cypresses on the Star Stair. It runs on the finished world, searches by

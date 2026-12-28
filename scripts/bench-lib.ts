@@ -16,11 +16,17 @@ const FLIGHTS = Object.keys(PERF_FLIGHTS) as Flight[];
 /** 1-minute load average above this makes a result `unreliable`. */
 export const LOAD_LIMIT = 8;
 
+/** What a flight is drawn on, CSS px. `SCREEN`: a browser window on the 14" MacBook Pro (D-242). */
+export const FIXED = { width: 1920, height: 1080, dpr: 1 } as const;
+export const SCREEN = { width: 1512, height: 860, dpr: 2 } as const;
+
 export interface BenchArgs {
   qualities: Quality[];
   flights: Flight[];
   runs: number;
   assert: boolean;
+  /** A visitor's screen (`SCREEN`) with the governor running, instead of a fixed size and DPR 1. */
+  screen: boolean;
   build: boolean;
   port: number;
   seed: number;
@@ -47,6 +53,7 @@ export function parseArgs(argv: readonly string[]): BenchArgs {
     flights: ['day'],
     runs: 1,
     assert: false,
+    screen: false,
     build: true,
     port: 4180,
     seed: 1001,
@@ -61,6 +68,7 @@ export function parseArgs(argv: readonly string[]): BenchArgs {
     const key = eq < 0 ? arg : arg.slice(0, eq);
     const value = eq < 0 ? null : arg.slice(eq + 1);
     if (value === null && key === '--assert') a.assert = true;
+    else if (value === null && key === '--screen') a.screen = true;
     else if (value === null && key === '--no-build') a.build = false;
     else if (value === null && key === '--full') full = true;
     else if (value !== null && key === '--quality') a.qualities = list('quality', value, QUALITIES);

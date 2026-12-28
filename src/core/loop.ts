@@ -18,7 +18,12 @@ export interface LoopOptions {
   render: () => void;
   /** Wall-clock provider for the live loop (RAF timestamps). */
   now?: () => number;
+  /** Least time between two frames, ms (0 = every frame of the screen); read on each of them. */
+  minFrameMs?: () => number;
 }
+
+/** A frame may come this much before `minFrameMs`: half a frame of a 120 Hz screen. */
+const EARLY_MS = 4;
 
 /**
  * One RAF, one clock (ARCHITECTURE §1). In manual (capture) mode the loop
@@ -73,6 +78,11 @@ export class Loop {
     this.last = -1;
     const tick = (ts: number): void => {
       if (!this.running) return;
+      const min = this.opts.minFrameMs?.() ?? 0;
+      if (min > 0 && this.last >= 0 && ts - this.last < min - EARLY_MS) {
+        this.raf = requestAnimationFrame(tick);
+        return;
+      }
       const t0 = this.opts.now ? this.opts.now() : ts;
       const dt = this.last < 0 ? FIXED_STEP : (ts - this.last) / 1000;
       this.last = ts;

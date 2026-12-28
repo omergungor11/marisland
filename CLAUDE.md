@@ -42,6 +42,7 @@ pnpm build && pnpm preview       # VITE_BASE=/marisland/ ile Pages alt yolu
 pnpm typecheck && pnpm lint && pnpm test
 pnpm shots [ci|dev|wow] [--assert] [--gpu]   # ekran görüntüsü seti + manifest + contact.jpg
 pnpm bench [--full] [--runs=N] [--assert]    # gerçek GPU'da kare süresi; makine yükü 8'in altında olmalı
+                                             # --screen: MacBook penceresi, DPR 2, governor açık
 ```
 
 Bir iş bitmiş sayılmadan önce typecheck + lint + test geçmeli; **görsel bir iş ayrıca

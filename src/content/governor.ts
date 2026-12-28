@@ -1,7 +1,8 @@
 /**
  * Quality governor thresholds (ARCHITECTURE §8 "Auto quality"). The governor is the safety
- * net for budget breaches on real GPUs: DPR first, then the detail-tier cap. Off in capture,
- * `?perf=1` and photo-mode freeze.
+ * net for budget breaches on real GPUs: DPR first, then the detail-tier cap. It also looks for the
+ * sharpest DPR a device holds, from `GOVERNOR_START_DPR` up (D-242). Off in capture, `?perf=1` and
+ * photo-mode freeze.
  */
 export interface GovernorConfig {
   /** Rolling window the p90 is taken over, s. */
@@ -12,7 +13,7 @@ export interface GovernorConfig {
   downP90Ms: number;
   /** … continuously for at least this long, s. */
   downHoldSeconds: number;
-  /** Upgrade (once per session) when p90 < this, ms … */
+  /** Upgrade when p90 < this, ms (a screen at 60 Hz never shows less than 16.7) … */
   upP90Ms: number;
   /** … continuously for at least this long, s. */
   upHoldSeconds: number;
@@ -24,8 +25,14 @@ export interface GovernorConfig {
   outlierMs: number;
   /** Ignore the first seconds after boot / regen / context restore / a governor step, s. */
   settleSeconds: number;
-  /** Upgrades allowed per session (ARCHITECTURE §8: at most once). */
+  /** Upgrades allowed per session. */
   maxUpgrades: number;
+  /** A downgrade this soon after an upgrade means that level does not hold on this device, s. */
+  trialSeconds: number;
+  /** … and during that time the downgrade waits only this long, s. */
+  trialHoldSeconds: number;
+  /** No upgrade for this long after a downgrade, s; doubled each time a trial fails. */
+  retrySeconds: number;
 }
 
 export const GOVERNOR: GovernorConfig = {
@@ -33,20 +40,36 @@ export const GOVERNOR: GovernorConfig = {
   evalInterval: 0.25,
   downP90Ms: 20,
   downHoldSeconds: 2,
-  upP90Ms: 12,
-  upHoldSeconds: 10,
+  upP90Ms: 17.5,
+  upHoldSeconds: 5,
   dprStep: 0.85,
   minTierCap: 2,
   outlierMs: 1000,
   settleSeconds: 1.5,
-  maxUpgrades: 1,
+  maxUpgrades: Infinity,
+  trialSeconds: 30,
+  trialHoldSeconds: 1,
+  retrySeconds: 60,
 };
 
-/** DPR floor per quality: high 1.75 → 1.5 (ARCHITECTURE §8) and one more step to 1.25. */
+/** Low has no composer: its DPR is the size of the canvas, and a step freezes the page (D-242). */
+export const GOVERNOR_LOW_UPGRADES = 1;
+
+/** The DPR of a first visit, before the governor knows the device; later visits start at the last one. */
+export const GOVERNOR_START_DPR: Record<'low' | 'medium' | 'high', number> = {
+  low: 1,
+  medium: 1.27,
+  high: 1.27,
+};
+
+/** While the wide panel is open the map is a backdrop: at most this DPR and frame rate, full rate while the camera moves. */
+export const PANEL_LOAD = { dpr: 1, fps: 30 } as const;
+
+/** DPR floor per quality. */
 export const GOVERNOR_DPR_FLOOR: Record<'low' | 'medium' | 'high', number> = {
   low: 0.75,
   medium: 1,
-  high: 1.25,
+  high: 1,
 };
 
 /** `?perf=1` flight (ARCHITECTURE §8 "Measurement"): camera presets visited evenly over `seconds`. */

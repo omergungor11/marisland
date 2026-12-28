@@ -107,6 +107,8 @@ export interface SlowFrame {
 /** `api.perf()` flight; defaults to `PERF_PATH`. */
 export interface PerfFlight {
   presets: readonly string[];
+  /** Leave the quality governor running, as on a visit (`pnpm bench --screen`). */
+  adapt?: boolean;
 }
 
 export interface MarislandApi {

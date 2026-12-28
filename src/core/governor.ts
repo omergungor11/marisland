@@ -6,9 +6,10 @@ import type { GovernorConfig } from '../content/governor.ts';
  *
  * Levels run from 0 (the start quality) downwards: first DPR steps (× `dprStep` down to the
  * floor), then the detail-tier cap (3 → `minTierCap`). A level drops when the rolling p90
- * frame time stays above `downP90Ms` for `downHoldSeconds`; it rises back one level only
- * after `upHoldSeconds` under `upP90Ms`, at most `maxUpgrades` times per session (so the
- * governor can never oscillate).
+ * frame time stays above `downP90Ms` for `downHoldSeconds`; it rises one level after
+ * `upHoldSeconds` under `upP90Ms`. On a screen with vsync the frame time does not show how much room
+ * is left, so an upgrade is a trial: a level that does not hold is left within seconds and tried
+ * again only after `retrySeconds`, twice as long after every failure (no oscillation).
  */
 export interface GovernorLevel {
   dpr: number;
@@ -51,11 +52,22 @@ export function governorLevels(
   let dpr = startDpr;
   // round to 1/100 so stepped values are stable and readable in the overlay
   while (dpr > dprFloor + 1e-6) {
-    dpr = Math.max(dprFloor, Math.round(dpr * cfg.dprStep * 100) / 100);
+    dpr = Math.round(dpr * cfg.dprStep * 100) / 100;
+    if (dpr < dprFloor * 1.1) dpr = dprFloor; // the last step is a real one
     levels.push({ dpr, tierCap: maxTier });
   }
   for (let cap = maxTier - 1; cap >= cfg.minTierCap; cap--) levels.push({ dpr, tierCap: cap });
   return levels;
+}
+
+/** The sharpest level at or under `dpr` that takes no detail away (NaN: the top). */
+export function startLevel(levels: readonly GovernorLevel[], dpr: number): number {
+  let at = 0;
+  for (let i = 1; i < levels.length; i++) {
+    if (levels[i].tierCap < levels[0].tierCap || !(levels[at].dpr > dpr + 1e-6)) break;
+    at = i;
+  }
+  return at;
 }
 
 /** p-th percentile (0–1) of `a[0..n)`; sorts `a` in place. NaN for an empty range. */
@@ -88,11 +100,24 @@ export class Governor {
   private overSince = NaN;
   private underSince = NaN;
   private lastP90 = NaN;
+  private upAt = -Infinity;
+  private noUpUntil = -Infinity;
+  private retry: number;
 
-  constructor(levels: readonly GovernorLevel[], cfg: GovernorConfig, t0 = 0) {
+  /** `trusted`: `level` held on an earlier visit, so the ones above it are not tried at once. */
+  constructor(
+    levels: readonly GovernorLevel[],
+    cfg: GovernorConfig,
+    t0 = 0,
+    level = 0,
+    trusted = false,
+  ) {
     if (levels.length === 0) throw new Error('governor needs at least one level');
     this.levels = levels;
     this.cfg = cfg;
+    this.level = level;
+    this.retry = cfg.retrySeconds;
+    if (trusted) this.noUpUntil = t0 + cfg.retrySeconds;
     this.reset(t0);
   }
 
@@ -167,12 +192,18 @@ export class Governor {
     if (p90 > c.downP90Ms) {
       this.underSince = NaN;
       if (Number.isNaN(this.overSince)) this.overSince = t;
-      if (t - this.overSince >= c.downHoldSeconds && this.level < this.levels.length - 1)
+      const hold = this.onTrial(t) ? c.trialHoldSeconds : c.downHoldSeconds;
+      if (t - this.overSince >= hold && this.level < this.levels.length - 1)
         return this.step('down', p90, t);
     } else if (p90 < c.upP90Ms) {
       this.overSince = NaN;
       if (Number.isNaN(this.underSince)) this.underSince = t;
-      if (t - this.underSince >= c.upHoldSeconds && this.level > 0 && this.upgrades < c.maxUpgrades)
+      if (
+        t - this.underSince >= c.upHoldSeconds &&
+        t >= this.noUpUntil &&
+        this.level > 0 &&
+        this.upgrades < c.maxUpgrades
+      )
         return this.step('up', p90, t);
     } else {
       this.overSince = NaN;
@@ -181,11 +212,24 @@ export class Governor {
     return null;
   }
 
+  private onTrial(t: number): boolean {
+    return t - this.upAt < this.cfg.trialSeconds;
+  }
+
   private step(kind: 'down' | 'up', p90: number, t: number): GovernorAction {
     const from = this.current;
     this.level += kind === 'down' ? 1 : -1;
-    if (kind === 'up') this.upgrades++;
-    else this.downgrades++;
+    if (kind === 'up') {
+      this.upgrades++;
+      this.upAt = t;
+    } else {
+      this.downgrades++;
+      if (this.onTrial(t)) {
+        this.noUpUntil = t + this.retry;
+        this.retry *= 2;
+      } else this.noUpUntil = t + this.cfg.retrySeconds;
+      this.upAt = -Infinity;
+    }
     const to = this.current;
     this.reset(t);
     return { kind, level: this.level, from, to, p90, t };

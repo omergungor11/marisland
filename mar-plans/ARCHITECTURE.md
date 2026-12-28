@@ -240,7 +240,7 @@ These are worst case across tiers. CI enforces them **as counts**, because fps u
 
 | Metric | Low (phone) | Medium | High (M1 Air) |
 |---|---|---|---|
-| DPR cap | 1.0 | 1.5 | 1.75 (governor → 1.5) |
+| DPR cap | 1.0 | 1.5 | 1.75 (first visit 1.27, floor 1; D-242) |
 | Draw calls incl. shadow | ≤120 | ≤220 | ≤350 |
 | Triangles | ≤350k | ≤800k | ≤1.6M |
 | Prop instances in view | ≤6k | ≤15k | ≤30k |
@@ -265,7 +265,7 @@ These are worst case across tiers. CI enforces them **as counts**, because fps u
 
 **Auto quality.**
 - Initial pick from: the renderer string (SwiftShader → low), `deviceMemory`, core count, touch support, screen size.
-- **Governor:** if p90 frame time > 20 ms, drop DPR first, then the tier. Upgrades happen at most once.
+- **Governor:** if p90 frame time > 20 ms, drop DPR first, then the tier. It goes up again while 60 fps holds; a level that fails is tried again after 60 s, doubling (D-242). The canvas keeps its size, only the post targets change.
 - `?quality=` or Settings overrides it. The result persists in localStorage, wrapped in try/catch.
 
 ## 9. Testing & visual QA

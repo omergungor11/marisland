@@ -48,6 +48,8 @@ export interface AppEvents extends Record<string, unknown> {
   governorChanged: { level: number; dpr: number; tierCap: number; p90: number };
   /** Sandbox edit mode entered / left (TASK-212: `E`, the HUD edit button). */
   editModeChanged: { active: boolean };
+  /** The wide panel opened / closed: the map beside it is a backdrop (TASK-754). */
+  panelOpen: { open: boolean };
   /** The WebGL context was lost (`lost: true`) or restored and the world rebuilt (`false`). */
   contextLost: { lost: boolean };
 }

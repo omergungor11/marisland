@@ -85,7 +85,10 @@ export function createFleetUi(d: FleetUiDeps): FleetUi {
       h.setTopBar(l.bar !== null);
       h.relayout();
     },
-    onState: ({ board, waiting }) => h.setState({ admin: board ? 'open' : 'closed', waiting }),
+    onState: ({ board, waiting }) => {
+      h.setState({ admin: board ? 'open' : 'closed', waiting });
+      events.emit('panelOpen', { open: board });
+    },
     covered: () => h.el.classList.contains('mar-panel-settings'),
     cardOpen: () => cc.onScreen,
   });

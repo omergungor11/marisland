@@ -138,6 +138,11 @@ describe('isSoftwareRenderer', () => {
 });
 
 describe('parseArgs', () => {
+  it('takes --screen, off by default', () => {
+    expect(parseArgs([]).screen).toBe(false);
+    expect(parseArgs(['--screen']).screen).toBe(true);
+  });
+
   it('defaults to three qualities and the day flight', () => {
     expect(parseArgs([])).toMatchObject({
       qualities: ['low', 'medium', 'high'],
@@ -153,6 +158,7 @@ describe('parseArgs', () => {
     const a = parseArgs([
       '--',
       '--full',
+      '--screen',
       '--assert',
       '--no-build',
       '--runs=3',
@@ -166,6 +172,7 @@ describe('parseArgs', () => {
       flights: ['day', 'night', 'close'],
       runs: 3,
       assert: true,
+      screen: true,
       build: false,
       port: 4181,
       seed: 42,

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { GOVERNOR, GOVERNOR_DPR_FLOOR } from '../content/governor.ts';
+import { GOVERNOR, GOVERNOR_DPR_FLOOR, GOVERNOR_START_DPR } from '../content/governor.ts';
 import {
   Governor,
   governorLabel,
   governorLevels,
   percentile,
+  startLevel,
   type GovernorAction,
 } from './governor.ts';
 
@@ -28,12 +29,20 @@ function run(
 describe('governorLevels', () => {
   it('steps DPR to the floor, then caps the tier', () => {
     const l = governorLevels(1.75, GOVERNOR_DPR_FLOOR.high, GOVERNOR);
-    expect(l[0]).toEqual({ dpr: 1.75, tierCap: 3 });
-    expect(l[1]).toEqual({ dpr: 1.49, tierCap: 3 }); // ARCHITECTURE §8: 1.75 → ~1.5
-    expect(l[2]).toEqual({ dpr: 1.27, tierCap: 3 });
-    expect(l[3]).toEqual({ dpr: 1.25, tierCap: 3 });
-    expect(l[4]).toEqual({ dpr: 1.25, tierCap: 2 });
-    expect(l).toHaveLength(5);
+    // no 1.08 before 1: a step that changes a tenth of the ratio is not worth a step
+    expect(l.map((x) => x.dpr)).toEqual([1.75, 1.49, 1.27, 1, 1]);
+    expect(l.map((x) => x.tierCap)).toEqual([3, 3, 3, 3, 2]);
+  });
+
+  it('starts at the remembered ratio, else at the default of the quality', () => {
+    const l = governorLevels(1.75, GOVERNOR_DPR_FLOOR.high, GOVERNOR);
+    expect(startLevel(l, GOVERNOR_START_DPR.high)).toBe(2);
+    expect(startLevel(l, 1.75)).toBe(0);
+    expect(startLevel(l, 1)).toBe(3); // never a level that takes detail away
+    expect(startLevel(l, 0.4)).toBe(3);
+    expect(startLevel(l, NaN)).toBe(0);
+    // a plain screen: the only ratio there is
+    expect(startLevel(governorLevels(1, 1, GOVERNOR), GOVERNOR_START_DPR.high)).toBe(0);
   });
 
   it('skips DPR steps when already at the floor', () => {
@@ -56,7 +65,7 @@ describe('percentile', () => {
 describe('Governor', () => {
   const levels = governorLevels(1.75, GOVERNOR_DPR_FLOOR.high, GOVERNOR);
 
-  it('does nothing while frames are fast', () => {
+  it('does nothing at the top while frames are fast', () => {
     const g = new Governor(levels, GOVERNOR);
     expect(run(g, 0, 30, 16.7).actions).toEqual([]);
     expect(g.state.level).toBe(0);
@@ -85,21 +94,47 @@ describe('Governor', () => {
     const g = new Governor(levels, GOVERNOR);
     const r = run(g, 0, 60, 40);
     expect(r.actions.map((a) => a.kind)).toEqual(['down', 'down', 'down', 'down']);
-    expect(g.current).toEqual({ dpr: 1.25, tierCap: 2 });
+    expect(g.current).toEqual({ dpr: 1, tierCap: 2 });
   });
 
-  it('upgrades at most once, only after ≥ 10 s of p90 < 12 ms', () => {
-    const g = new Governor(levels, GOVERNOR);
-    let r = run(g, 0, 12, 40);
+  it('goes up while the frame rate holds, also on a 60 Hz screen', () => {
+    const g = new Governor(levels, GOVERNOR, 0, 2);
+    const r = run(g, 0, 60, 16.7);
+    expect(r.actions.map((a) => a.kind)).toEqual(['up', 'up']);
+    expect(g.current.dpr).toBe(1.75);
+  });
+
+  it('comes back fast from a level that does not hold, and leaves it alone for longer each time', () => {
+    const g = new Governor(levels, GOVERNOR, 0, 2);
+    // a device that holds level 2 and nothing above it
+    const ups: number[] = [];
+    const slow: number[] = [];
+    let t = 0;
+    while (t < 1200) {
+      const ms = g.state.level < 2 ? 30 : 16.7;
+      t += ms / 1000;
+      const a = g.sample(ms, t);
+      if (a?.kind === 'up') ups.push(t);
+      if (a?.kind === 'down') slow.push(t - ups[ups.length - 1]);
+    }
+    expect(ups.length).toBeGreaterThanOrEqual(3);
+    expect(ups.length).toBeLessThanOrEqual(5);
+    const gaps = ups.slice(1).map((x, i) => x - ups[i]);
+    expect(gaps[0]).toBeGreaterThan(GOVERNOR.retrySeconds);
+    for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeGreaterThan(gaps[i - 1] * 1.7);
+    expect(Math.max(...slow)).toBeLessThan(4);
     expect(g.state.level).toBe(2);
-    r = run(g, r.t, 9, 8);
-    expect(r.actions).toEqual([]);
-    r = run(g, r.t, 5, 8);
-    expect(r.actions.map((a) => a.kind)).toEqual(['up']);
-    expect(g.state.level).toBe(1);
-    r = run(g, r.t, 60, 8);
-    expect(r.actions).toEqual([]);
-    expect(g.state.upgrades).toBe(1);
+  });
+
+  it('a remembered level is trusted: nothing above it is tried at once', () => {
+    const g = new Governor(levels, GOVERNOR, 0, 2, true);
+    expect(run(g, 0, GOVERNOR.retrySeconds - 1, 16.7).actions).toEqual([]);
+    expect(run(g, GOVERNOR.retrySeconds, 15, 16.7).actions[0].kind).toBe('up');
+  });
+
+  it('honours a limit on upgrades (low: every step there resizes the canvas)', () => {
+    const g = new Governor(levels, { ...GOVERNOR, maxUpgrades: 1 }, 0, 3);
+    expect(run(g, 0, 120, 8).actions).toHaveLength(1);
   });
 
   it('is a no-op while disabled and starts a fresh window when re-enabled', () => {

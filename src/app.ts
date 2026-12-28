@@ -4,7 +4,14 @@ import '@fontsource/fredoka/700.css';
 import '@fontsource/nunito/700.css';
 import '@fontsource/nunito/800.css';
 import { parseParams, type Params } from './core/params.ts';
-import { loadStoredQuality, pickQuality, QUALITY_PRESETS, storeQuality } from './core/quality.ts';
+import {
+  loadStoredDpr,
+  loadStoredQuality,
+  pickQuality,
+  QUALITY_PRESETS,
+  storeDpr,
+  storeQuality,
+} from './core/quality.ts';
 import { Loop } from './core/loop.ts';
 import { Scope } from './core/scope.ts';
 import { createLatest } from './core/latest.ts';
@@ -21,8 +28,21 @@ import { injectStyles, preloadFonts } from './ui/styles.ts';
 import { createStatsOverlay, readInfo, type StatsOverlay } from './debug/stats.ts';
 import type { ShotPreset } from './content/shots.ts';
 import type { Counters, MarislandApi, PerfResult, RenderInfo } from './capture/api.ts';
-import { Governor, governorLabel, governorLevels, type GovernorAction } from './core/governor.ts';
-import { GOVERNOR, GOVERNOR_DPR_FLOOR, PERF_PATH } from './content/governor.ts';
+import {
+  Governor,
+  governorLabel,
+  governorLevels,
+  startLevel,
+  type GovernorAction,
+} from './core/governor.ts';
+import {
+  GOVERNOR,
+  GOVERNOR_DPR_FLOOR,
+  GOVERNOR_LOW_UPGRADES,
+  GOVERNOR_START_DPR,
+  PANEL_LOAD,
+  PERF_PATH,
+} from './content/governor.ts';
 import { runPerfPath } from './debug/perf.ts';
 import { createGpuTimer, type GpuTimer } from './render/gpu-timer.ts';
 import { measureGpuMemory, type GpuMemory } from './render/gpu-memory.ts';
@@ -296,6 +316,8 @@ export async function boot(): Promise<void> {
     if (preset.composer)
       ctx.post = createPostChain(backend.renderer, scene, camera, preset.msaa, appScope);
 
+    /** What the scene is drawn at. With a composer the canvas stays at `backend.dpr` (D-242). */
+    let sceneDpr = backend.dpr;
     const resize = (): void => {
       const w = Math.max(1, root.clientWidth);
       const h = Math.max(1, root.clientHeight);
@@ -304,7 +326,7 @@ export async function boot(): Promise<void> {
       backend.resize(w, h);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      ctx.post?.setSize(w, h);
+      ctx.post?.setSize(w, h, sceneDpr);
       events.emit('resized', { width: w, height: h, dpr: backend.dpr });
     };
     resize();
@@ -398,20 +420,42 @@ export async function boot(): Promise<void> {
     };
     let frameMs = 16.7;
     let lastT = now();
-    const loop = new Loop({ manual: params.freeze, render, now });
+    const loop = new Loop({
+      manual: params.freeze,
+      render,
+      now,
+      minFrameMs: () => (panelOpen && !cam.controls.active ? 1000 / PANEL_LOAD.fps : 0),
+    });
     ctx.loop = loop;
 
     // ---- quality governor (TASK-191, ARCHITECTURE §8): DPR first, then the detail-tier cap.
     // Off in capture (determinism), under `perf=1` (measure the quality as configured) and while
-    // photo mode is frozen. An explicit `?dpr=` pins the pixel ratio (tier steps only).
+    // photo mode is frozen. An explicit `?dpr=` pins the pixel ratio (tier steps only). A first visit
+    // starts in the middle and works its way up; the ratio that held is remembered (D-242).
     const dprFloor = Number.isFinite(params.dpr)
       ? backend.dpr
       : Math.min(backend.dpr, GOVERNOR_DPR_FLOOR[quality]);
+    const dprLevels = governorLevels(backend.dpr, dprFloor, GOVERNOR);
+    /** The quality as configured: nothing to look for, nothing to remember. */
+    const measured = params.freeze || params.perf || params.gallery || Number.isFinite(params.dpr);
+    const storedDpr = measured ? 0 : loadStoredDpr(quality);
     const governor = new Governor(
-      governorLevels(backend.dpr, dprFloor, GOVERNOR),
-      GOVERNOR,
+      dprLevels,
+      ctx.post ? GOVERNOR : { ...GOVERNOR, maxUpgrades: GOVERNOR_LOW_UPGRADES },
       now() / 1000,
+      measured ? 0 : startLevel(dprLevels, storedDpr || GOVERNOR_START_DPR[quality]),
+      storedDpr > 0,
     );
+    const setSceneDpr = (dpr: number): void => {
+      if (dpr === sceneDpr) return;
+      sceneDpr = dpr;
+      if (ctx.post) ctx.post.setSize(ctx.width, ctx.height, dpr);
+      else {
+        backend.setPixelRatio(dpr);
+        resize();
+      }
+    };
+    setSceneDpr(governor.current.dpr);
     if (params.freeze) governor.setDisabled('capture', true, 0);
     if (params.perf) governor.setDisabled('perf', true, 0);
     if (params.gallery) governor.setDisabled('gallery', true, 0);
@@ -425,11 +469,12 @@ export async function boot(): Promise<void> {
       editing = active;
       governor.setDisabled('edit', active, now() / 1000);
     });
+    let provenAt = Infinity;
     const applyGovernor = (a: GovernorAction): void => {
-      if (a.to.dpr !== backend.dpr) {
-        backend.setPixelRatio(a.to.dpr);
-        resize();
-      }
+      setSceneDpr(a.to.dpr);
+      // a level that was just gone up to is remembered once it has held
+      provenAt = a.kind === 'up' ? a.t + GOVERNOR.trialSeconds : Infinity;
+      if (a.kind === 'down' && !measured) storeDpr(quality, a.to.dpr);
       tierCap = a.to.tierCap;
       ctx.timings.govLevel = a.level;
       ctx.timings.govDpr = a.to.dpr;
@@ -453,7 +498,21 @@ export async function boot(): Promise<void> {
         if (!governor.enabled) return;
         const a = governor.sample(frameMs, t / 1000);
         if (a) applyGovernor(a);
+        else if (t / 1000 > provenAt) {
+          provenAt = Infinity;
+          if (!measured) storeDpr(quality, governor.current.dpr);
+        }
       },
+    });
+    // TASK-754: beside the open panel the map is a backdrop. The governor holds meanwhile: 30 fps by
+    // choice says nothing about the device.
+    let panelOpen = false;
+    events.on('panelOpen', ({ open }) => {
+      if (open === panelOpen || measured) return;
+      panelOpen = open;
+      governor.setDisabled('panel', open, now() / 1000);
+      const { dpr } = governor.current;
+      if (ctx.post) setSceneDpr(open ? Math.min(dpr, PANEL_LOAD.dpr) : dpr);
     });
     if (!Number.isNaN(params.time)) loop.clock.dayTime = params.time;
     if (params.freeze) loop.clock.daySpeed = 0;
@@ -1220,7 +1279,7 @@ export async function boot(): Promise<void> {
       if (perfRun) return perfRun;
       tour.setBlocked('perf', true);
       // measure the quality as configured: no DPR / tier steps during the flight
-      governor.setDisabled('perf', true, now() / 1000);
+      if (!flight?.adapt) governor.setDisabled('perf', true, now() / 1000);
       const gl = backend.renderer.getContext() as WebGL2RenderingContext;
       gpuTimer = params.freeze ? null : createGpuTimer(gl);
       const run = runPerfPath({
@@ -1484,6 +1543,7 @@ export async function boot(): Promise<void> {
     }
     await loader.finish();
     booted = true;
+    governor.reset(now() / 1000);
     if (!params.freeze) loop.start();
     if (!params.freeze && !runIntro && params.tour === 'now') tour.start();
     if (!runIntro && !introCapture) hud?.show();

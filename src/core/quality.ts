@@ -90,3 +90,23 @@ export function storeQuality(q: Quality): void {
     /* private mode etc. */
   }
 }
+
+const DPR_KEY = 'marisland.dpr.';
+
+/** The pixel ratio this device held at `q` on an earlier visit (0: none). */
+export function loadStoredDpr(q: Quality): number {
+  try {
+    const v = Number(globalThis.localStorage?.getItem(DPR_KEY + q));
+    return v >= 0.5 && v <= 4 ? v : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function storeDpr(q: Quality, dpr: number): void {
+  try {
+    globalThis.localStorage?.setItem(DPR_KEY + q, String(dpr));
+  } catch {
+    /* private mode etc. */
+  }
+}

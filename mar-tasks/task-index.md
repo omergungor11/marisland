@@ -713,3 +713,4 @@ Plan `mar-plans/PHASE7.md`, briefs `phases/phase-7.md`, decision D-221.
 | TASK-751 | Morning summary by the general agent (scheduled, off by default) | engine | S | DONE | TASK-739 |
 | TASK-752 | Bridge: a secret per start for the panel; key-text test of the web guard | engine | M | DONE | TASK-748 |
 | TASK-753 | Brand page: sources as numbered notes under each section, colour swatches | orchestrator | XS | DONE | TASK-738 |
+| TASK-754 | Stutter and freezes: resolution steps without a canvas resize, start low and find the level, lighter map beside the panel, `bench --screen` (D-242) | orchestrator | M | DONE | TASK-191 |

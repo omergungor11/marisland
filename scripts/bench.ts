@@ -1,10 +1,11 @@
 /* eslint-disable no-console */
 /**
  * Frame times on the real GPU: `pnpm bench [--full] [--assert] [--runs=N] [--quality=low,medium,high]
- * [--flight=day,night,close] [--port=4180] [--seed=1001] [--tag=name] [--no-build]` (TASK-704).
+ * [--flight=day,night,close] [--screen] [--port=4180] [--seed=1001] [--tag=name] [--no-build]` (TASK-704).
  * Builds into dist-bench[-tag]/, serves it on a strict port, opens the installed Chrome (Metal
  * ANGLE, vsync and frame limit off) at 1920×1080 DPR 1 and flies `api.perf()` once per quality and
- * flight, each on a fresh page. Writes shots/bench[-tag]/bench.json and prints the table.
+ * flight, each on a fresh page. `--screen`: a MacBook window at DPR 2 with the governor running, as a
+ * first visit has it (TASK-754). Writes shots/bench[-tag]/bench.json and prints the table.
  * Exit: 0 ok, 1 error or over a limit (`--assert`), 2 `--assert` on a loaded machine (not judged),
  * 130 interrupted. The preview server, the build and the browser are stopped on every path.
  */
@@ -18,6 +19,7 @@ import { FRAME_LIMITS } from '../src/content/budgets.ts';
 import { PERF_FLIGHTS } from '../src/content/governor.ts';
 import {
   aggregate,
+  FIXED,
   exitCode,
   formatTable,
   frameStats,
@@ -25,6 +27,7 @@ import {
   judge,
   loadGuard,
   parseArgs,
+  SCREEN,
   type Flight,
   type Quality,
   type RunRecord,
@@ -129,6 +132,7 @@ async function fly(
   quality: Quality,
   flight: Flight,
   seed: number,
+  screen: boolean,
 ): Promise<RunRecord> {
   if (!browser) throw new Error('no browser');
   const { presets, time } = PERF_FLIGHTS[flight];
@@ -139,12 +143,13 @@ async function fly(
     fleet: '0',
     tour: '0',
     weather: 'clear',
-    dpr: '1',
   });
+  const size = screen ? SCREEN : FIXED;
+  if (!screen) q.set('dpr', '1');
   if (time !== null) q.set('time', String(time));
   const context = await browser.newContext({
-    viewport: { width: 1920, height: 1080 },
-    deviceScaleFactor: 1,
+    viewport: { width: size.width, height: size.height },
+    deviceScaleFactor: size.dpr,
   });
   try {
     const page = await context.newPage();
@@ -161,7 +166,7 @@ async function fly(
     renderer = boot.renderer;
     if (isSoftwareRenderer(renderer))
       throw new Error(`software renderer "${renderer}": bench needs the real GPU`);
-    const arg: PerfFlight = { presets };
+    const arg: PerfFlight = { presets, adapt: screen };
     let timer: NodeJS.Timeout | undefined;
     const r = await Promise.race([
       page.evaluate<PerfResult>(`window.__marisland.perf(${JSON.stringify(arg)})`),
@@ -229,7 +234,7 @@ async function main(): Promise<number> {
         const key = `${quality} ${flight}`;
         records.set(key, [
           ...(records.get(key) ?? []),
-          await fly(base, quality, flight, args.seed),
+          await fly(base, quality, flight, args.seed, args.screen),
         ]);
       }
   const results = args.qualities.flatMap((quality) =>
@@ -251,6 +256,7 @@ async function main(): Promise<number> {
         renderer,
         chrome,
         seed: args.seed,
+        screen: args.screen,
         load,
         limits: FRAME_LIMITS,
         verdict,
@@ -261,7 +267,10 @@ async function main(): Promise<number> {
     ),
   );
 
-  console.log(`\n${renderer} · Chrome ${chrome} · 1920×1080 · vsync off · times in ms`);
+  const size = args.screen ? SCREEN : FIXED;
+  console.log(
+    `\n${renderer} · Chrome ${chrome} · ${size.width}×${size.height} @${size.dpr} · vsync off · times in ms`,
+  );
   console.log(formatTable(results));
   console.log(
     `load (1 min) ${load.before.toFixed(1)} before, ${load.after.toFixed(1)} after` +
