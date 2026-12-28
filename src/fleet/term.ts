@@ -3,6 +3,7 @@
  * reducer as the session view) become rows of one height, so that only the rows near the view have
  * to be in the DOM; which session is shown; what its prompt line offers.
  */
+import { CONTINUE } from '../content/continue.ts';
 import { DOCK_TERM as D } from '../content/dock-term.ts';
 import { SESSION_VIEW as V, TERMINAL_VIEW as X, WORK_STATE as W } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
@@ -216,15 +217,22 @@ export interface PromptLine {
   stop: boolean;
   /** Why there is no prompt, or what it does ('' nothing to say). */
   why: string;
+  /** A terminal job the panel can answer or go on with (TASK-763); the form is in the panel. */
+  answer: boolean;
   /** Conversation of the route the session is a step of, while the route is not over. */
   chat: string;
 }
 
 /** What the strip offers for a session: nothing that the bridge would refuse (D-229). */
 export function promptLine(s: FleetSession, run: RouteRun | undefined): PromptLine {
-  if (isTerminal(s)) return { input: false, stop: false, why: D.why.terminal, chat: '' };
-  if (run && routeOpen(run)) return { input: false, stop: false, why: D.why.route, chat: run.chat };
-  return { input: true, stop: isLive(s), why: s.web ? D.why.web : '', chat: '' };
+  const none = { input: false, stop: false, answer: false, chat: '' };
+  if (isTerminal(s)) {
+    if (s.parentId) return { ...none, why: D.why.sub };
+    if (s.status === 'running') return { ...none, why: D.why.terminal };
+    return { ...none, answer: true, why: s.continued ? CONTINUE.continued : D.why.answer };
+  }
+  if (run && routeOpen(run)) return { ...none, why: D.why.route, chat: run.chat };
+  return { ...none, input: true, stop: isLive(s), why: s.web ? D.why.web : '' };
 }
 
 export type DockFace = 'timeline' | 'terminal';

@@ -91,6 +91,7 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
       <p class="mar-term-note" role="status" id="mar-term-note"></p>
       <div class="mar-term-line"><i aria-hidden="true">${D.mark.prompt}</i><textarea class="mar-term-prompt" rows="1" spellcheck="false" aria-label="${V.box.label}" aria-describedby="mar-term-note"></textarea><button class="mar-term-go" type="button">${D.send}</button></div>
       <button class="mar-term-route" type="button" hidden>${D.route}</button>
+      <button class="mar-term-answer" type="button" hidden>${D.answer}</button>
     </div>`;
   el.prepend(log.el);
   const q = <E extends HTMLElement>(from: HTMLElement, sel: string): E =>
@@ -111,6 +112,7 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
   const field = q<HTMLTextAreaElement>(el, '.mar-term-prompt');
   const go = q<HTMLButtonElement>(el, '.mar-term-go');
   const routeBtn = q<HTMLButtonElement>(el, '.mar-term-route');
+  const answerBtn = q<HTMLButtonElement>(el, '.mar-term-answer');
 
   let sessionId = '';
   let at = 0;
@@ -231,6 +233,7 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
     line.hidden = !p.input;
     routeBtn.hidden = !p.chat;
     routeBtn.dataset.chat = p.chat;
+    answerBtn.hidden = !p.answer;
     put(note, p.input ? b.note || p.why : p.why);
     note.classList.toggle('mar-term-warn', p.input && b.warn);
     if (field.placeholder !== b.placeholder) field.placeholder = b.placeholder;
@@ -265,7 +268,7 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
     if (!s) {
       // left the store: the last output stays, named as such
       foot.hidden = !sessionId;
-      line.hidden = routeBtn.hidden = true;
+      line.hidden = routeBtn.hidden = answerBtn.hidden = true;
       decide.hidden = stopBtn.hidden = keepBtn.hidden = openBtn.hidden = true;
       put(note, sessionId ? V.gone : '');
       put(titleEl, sessionId ? titleEl.textContent : D.pick);
@@ -396,6 +399,9 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
   const onRepeat = (e: KeyboardEvent): void => {
     if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target !== field) e.preventDefault();
   };
+  const onAnswer = (e: MouseEvent): void => {
+    if (e.detail <= 1) o.onPanel(sessionId, e.detail === 0);
+  };
   const onRoute = (): void => o.onRoute(routeBtn.dataset.chat ?? '');
   head.addEventListener('click', onHead);
   head.addEventListener('keydown', onRepeat);
@@ -404,6 +410,7 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
   menu.addEventListener('keydown', onMenuKey);
   go.addEventListener('click', submit);
   routeBtn.addEventListener('click', onRoute);
+  answerBtn.addEventListener('click', onAnswer);
   field.addEventListener('keydown', onKey);
   field.addEventListener('input', onInput);
   window.addEventListener('keydown', onEsc, true);
@@ -432,6 +439,7 @@ export function createDockTerm(o: DockTermOptions): DockTerm {
       menu.removeEventListener('keydown', onMenuKey);
       go.removeEventListener('click', submit);
       routeBtn.removeEventListener('click', onRoute);
+      answerBtn.removeEventListener('click', onAnswer);
       field.removeEventListener('keydown', onKey);
       field.removeEventListener('input', onInput);
       window.removeEventListener('keydown', onEsc, true);

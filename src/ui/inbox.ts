@@ -25,6 +25,8 @@ import {
 import { clipWords, tidyPaths } from '../fleet/report-text.ts';
 import { stateGlyph, whoOf } from '../fleet/state.ts';
 import type { ThemeId } from '../world/types.ts';
+import type { Continues } from '../fleet/continue.ts';
+import { createContinueForm } from './continue.ts';
 import { put, setHtml, watchCard } from './dom.ts';
 import { escHtml as esc } from './md.ts';
 
@@ -34,6 +36,8 @@ import { escHtml as esc } from './md.ts';
  * others are one row. A second question of the open job is a row inside its card. An answer sends the
  * question off and opens the next one. Agent, time, turns and cost are behind "Ayrıntı", under the
  * buttons, so the fold never moves them.
+ *
+ * A question of a terminal job is the form of `continue.ts` (TASK-763).
  *
  * Safety: an approval starts a paid session, so only an open card has answer buttons, every item
  * keeps its own nodes (an update can never put another gate under a button), the focus goes to a
@@ -59,6 +63,10 @@ export interface InboxOptions {
   onRoute(chat: string): void;
   /** The last item went away with the focus on it. */
   onFocusLost(): void;
+  /** Shared by every form that answers a terminal job (TASK-763). */
+  answers: Continues;
+  /** Such a form started this copy. */
+  onCopy(id: string): void;
   /** Something the user did needs a render now. */
   onChange(): void;
 }
@@ -95,6 +103,13 @@ export function createInbox(o: InboxOptions): Inbox {
   ];
 
   const guard = createApproveGuard();
+  const form = createContinueForm({
+    store,
+    answers: o.answers,
+    onOpen: o.onSession,
+    onStarted: o.onCopy,
+    onChange: o.onChange,
+  });
   const nodes = new Map<string, Node>();
   const entries = new Map<string, Entry>();
   let entryOrder: string[] = [];
@@ -149,18 +164,17 @@ export function createInbox(o: InboxOptions): Inbox {
       : '';
   };
   /** What is asked, then what an answer does. */
-  const askHtml = (it: InboxItem): string => {
+  const askHtml = (it: Exclude<InboxItem, { kind: 'ask' }>): string => {
     const what = `<p class="mar-inb-what">${esc(questionText(it))}</p>`;
     if (it.kind === 'route')
       return `${what}${it.run.why ? `<p class="mar-inb-note">${esc(I.route.why(it.run.why))}</p>` : ''}<p class="mar-inb-note">${I.route.elsewhere}</p>`;
-    if (it.kind === 'ask') return `${what}<p class="mar-inb-note">${I.ask.elsewhere}</p>`;
     const g = it.gate;
     const whole = full.has(g.id);
     return `${what}<p class="mar-inb-prompt${whole ? '' : ' mar-inb-clamp'}">${esc(g.prompt)}</p><button class="mar-inb-more" type="button" data-k="more" data-more="${esc(g.id)}" aria-expanded="${whole}" hidden>${whole ? G.less : G.more}</button><p class="mar-inb-note">${I.gate.effect(name(g.toIsland), name(g.fromIsland))}</p>`;
   };
   const factsHtml = (it: InboxItem, now: number): string => {
     if (!unfolded.has(it.id)) return '';
-    const s = it.kind === 'gate' ? it.session : null;
+    const s = it.kind === 'route' ? null : it.session;
     return `<span>${esc(factsOf(it, now))}</span>${s ? `<button type="button" data-k="work" data-sid="${esc(s.id)}">${I.ask.open}</button>` : ''}`;
   };
   const actsHtml = (it: InboxItem, facts: boolean): string => {
@@ -169,8 +183,7 @@ export function createInbox(o: InboxOptions): Inbox {
       : '';
     if (it.kind === 'route')
       return `<button class="mar-inb-go" type="button" data-k="route" data-chat="${esc(it.run.chat)}">${JOBS.act.route}</button>${more}`;
-    if (it.kind === 'ask')
-      return `<button class="mar-inb-go" type="button" data-k="open" data-sid="${esc(it.session.id)}">${I.ask.open}</button>${more}`;
+    if (it.kind === 'ask') return more; // its form has the button
     const id = esc(it.gate.id);
     const sent = asked.has(it.gate.id);
     // not `disabled`: a focused button would drop the keyboard while the answer travels
@@ -267,7 +280,11 @@ export function createInbox(o: InboxOptions): Inbox {
       n.body.hidden = !on;
       if (!on) continue;
       const [ask, acts, held, facts] = n.body.children as unknown as HTMLElement[];
-      setHtml(ask, askHtml(it));
+      if (it.kind === 'ask') {
+        if (form.el.parentElement !== ask) ask.replaceChildren(form.el);
+        form.show(it.session.id);
+        form.render(now);
+      } else setHtml(ask, askHtml(it));
       setHtml(acts, actsHtml(it, factsOf(it, now) !== ''));
       put(held, it.kind === 'gate' ? (notes.get(it.gate.id) ?? '') : '');
       setHtml(facts, factsHtml(it, now));
@@ -275,6 +292,10 @@ export function createInbox(o: InboxOptions): Inbox {
       const more = n.body.querySelector<HTMLElement>('.mar-inb-more');
       if (p && more)
         more.hidden = p.classList.contains('mar-inb-clamp') && p.scrollHeight <= p.clientHeight + 1;
+    }
+    if (items.find((i) => i.id === open)?.kind !== 'ask') {
+      form.show('');
+      form.render(now);
     }
     none.hidden = items.length > 0;
 
@@ -309,13 +330,26 @@ export function createInbox(o: InboxOptions): Inbox {
     const n = open === null ? undefined : nodes.get(open);
     const card = jobs.find((e) => e.items.some((i) => i.id === open));
     const entry = card && entries.get(card.job);
-    if (reveal && entry) entry.li.scrollIntoView({ block: 'nearest' });
+    if (reveal && entry) bringIn(entry.li);
     if (focus) {
       if (entry) entry.head.focus({ preventScroll: true });
       else o.onFocusLost();
     }
     reveal = focus = false;
     watch(n);
+  };
+
+  /**
+   * Scrolls the box around the list only: `scrollIntoView` moves clipped ancestors, too. A card taller
+   * than the box shows its title, not its end.
+   */
+  const bringIn = (li: HTMLElement): void => {
+    let box: HTMLElement | null = el;
+    while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    if (!box) return;
+    const [r, b] = [li.getBoundingClientRect(), box.getBoundingClientRect()];
+    if (r.top < b.top || r.height > b.height) box.scrollTop += r.top - b.top;
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
   };
 
   /** Tell the guard what is on screen now. */
@@ -337,6 +371,7 @@ export function createInbox(o: InboxOptions): Inbox {
 
   const show = (id: string, byUser: boolean): void => {
     open = id;
+    form.leave();
     notes.clear();
     reveal = true;
     focus = byUser;
@@ -387,6 +422,7 @@ export function createInbox(o: InboxOptions): Inbox {
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target instanceof HTMLTextAreaElement) return;
     // a held key does nothing anywhere in here: it neither answers nor walks on
     if (e.repeat) return e.preventDefault();
     guard.press(answerOf(e), e.timeStamp);
@@ -399,6 +435,7 @@ export function createInbox(o: InboxOptions): Inbox {
   return {
     el,
     enter() {
+      form.leave();
       notes.clear();
       watchCard(guard, null);
     },
@@ -409,6 +446,7 @@ export function createInbox(o: InboxOptions): Inbox {
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('mousedown', onMouseDown);
       el.removeEventListener('keydown', onKey);
+      form.dispose();
       el.remove();
     },
   };

@@ -43,9 +43,13 @@ export const DOCK_TERM = {
   stopSure: 'Evet, durdur',
   decide: 'Karar ver',
   route: 'Plana git',
+  /** TASK-763: to the form in the panel. */
+  answer: 'Panelde cevapla',
   send: 'Gönder',
   why: {
-    terminal: 'Salt okunur: bu işi terminalde sen yürütüyorsun. Konuşma metni buraya gelmez.',
+    terminal: 'Bu iş şu anda terminalde çalışıyor. Durunca buradan devam ettirebilirsin.',
+    answer: 'Bu iş terminalde durdu. Cevabını panelde yaz, iş buradan devam etsin.',
+    sub: 'Bu, terminaldeki bir işin yardımcısı. Devam etmek için ana işi aç.',
     route: 'Plan adımı: plan sürerken buradan yazılmaz ve durdurulmaz; ikisi de plan kartında.',
     web: 'Web işi: yazdığın istek yine web profiliyle çalışır, komut ve proje dizini yoktur.',
   },

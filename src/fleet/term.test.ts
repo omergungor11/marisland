@@ -153,9 +153,20 @@ describe('what the strip offers', () => {
     expect(promptLine(session('a', { status: 'running' }), undefined).stop).toBe(true);
   });
 
-  it('a terminal session is read only and says why', () => {
-    const p = promptLine(session('a', { source: 'terminal', status: 'running' }), undefined);
-    expect(p).toMatchObject({ input: false, stop: false, why: D.why.terminal });
+  it('a terminal job is answered in the panel once it stands still (TASK-763)', () => {
+    const of = (over: Partial<FleetSession>) =>
+      promptLine(session('a', { source: 'terminal', ...over }), undefined);
+    const none = { input: false, stop: false };
+    expect(of({ status: 'running' })).toMatchObject({
+      ...none,
+      answer: false,
+      why: D.why.terminal,
+    });
+    expect(of({ status: 'waiting' })).toMatchObject({ ...none, answer: true, why: D.why.answer });
+    expect(of({ status: 'waiting', parentId: 'm' })).toMatchObject({
+      answer: false,
+      why: D.why.sub,
+    });
   });
 
   it('a step of an open route points to the route; once it is over it is a session again', () => {

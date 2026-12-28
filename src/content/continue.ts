@@ -32,6 +32,7 @@ export const CONTINUE = {
     plan: 'Cevabın',
     said: 'Şimdi ne yapsın?',
     placeholder: 'Bir seçeneğe bas ya da kendi cümlenle yaz.',
+    placeholderPlan: 'Planı onayla ya da neyin değişmesini istediğini yaz.',
     placeholderFree: 'Kendi cümlenle yaz.',
   },
   /** Before the press: what happens, and what must not. */
@@ -42,8 +43,9 @@ export const CONTINUE = {
   sample: 'Bu bir örnek iş: denemek serbest, kota harcanmaz.',
   offline: 'Panelin bilgisayarındaki programla bağlantısı yok. Bağlantı gelince devam edebilirsin.',
   late: 'Henüz cevap gelmedi. Yeniden basabilirsin, iş iki kez başlamaz.',
-  /** How long until `late` (ms). */
+  /** How long until `late`, until `unread` (ms). */
   lateMs: 15_000,
+  unreadMs: 8_000,
   terminal: {
     text: 'Terminalde sürdürmek istersen:',
     copy: 'Terminal komutunu kopyala',
@@ -75,10 +77,10 @@ export const CONTINUE = {
   },
   openCopy: 'Devam eden işi aç',
   /** On the terminal's job once a copy of it goes on. */
-  continued: 'Bu iş panelde devam ediyor.',
+  continued: 'Bu işi buradan devam ettirdin. Terminalde yeniden yazarsan burada yine görünür.',
   /** On the copy. */
-  from: (title: string): string => `Terminaldeki “${title}” işinin devamı`,
-  fromHint: 'Terminaldeki işi aç',
+  from: 'terminaldeki işin devamı',
+  fromHint: (title: string): string => `Terminaldeki işi aç: ${title}`,
   /** What the copy is told: the question again, because the copy may not hold an unanswered one. */
   prompt: {
     rules: 'Bu klasörde CLAUDE.md varsa önce onu oku ve ona uy.',

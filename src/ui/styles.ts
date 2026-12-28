@@ -2,6 +2,7 @@ import { LOADER_CSS } from './loader.ts';
 import { CURTAIN_CSS } from './curtain.ts';
 import { DESK_CSS } from './desk-styles.ts';
 import { DOCK_TERM_CSS } from './dock-term-styles.ts';
+import { CONTINUE_CSS } from './continue-styles.ts';
 import { INBOX_CSS } from './inbox-styles.ts';
 import { REPORT_CSS } from './report-styles.ts';
 import { CHAT_CSS } from './chat-styles.ts';
@@ -38,6 +39,7 @@ ${FLEET_PANEL_CSS}
 ${ADMIN_CSS}
 ${SESSION_CSS}
 ${INBOX_CSS}
+${CONTINUE_CSS}
 ${TODAY_CSS}
 ${DESK_CSS}
 ${DOCK_TERM_CSS}
