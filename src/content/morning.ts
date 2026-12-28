@@ -34,8 +34,8 @@ export const MORNING = {
     maxHours: 7 * 24,
   },
 
-  /* ---- Zamanlanmış ---- */
-  meta: (time: string): string => `Genel agent · Her gün ${time}`,
+  /* ---- Zamanlanmış işler ---- */
+  meta: (time: string): string => `Her gün ${time} · Genel agent`,
   about:
     'Son özetten beri biten, yarıda kalan ve seni bekleyen işleri, maliyetiyle birlikte kısa bir mesajda anlatır. Yeni bir şey olmadıysa çalışmaz ve harcamaz.',
   cap: 'Sınır',
@@ -70,6 +70,8 @@ export const MORNING = {
     cap: (cost: number, cap: number): string =>
       `Son özet ${money(cost)} tuttu, sınır ${money(cap)} idi: bridge sabah özetini kapattı.`,
   },
+  /** On top of the page: what to do about it. */
+  offWhatNow: 'Son özete bakabilirsin. İstersen yeniden aç, istemiyorsan kapalı kalsın.',
   /** The same in the log, where the amounts are not kept. */
   offLog: 'çalışma sınırı aştı, bridge sabah özetini kapattı',
   why: {

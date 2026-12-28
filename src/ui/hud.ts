@@ -175,6 +175,15 @@ export function createHud(
   el.className = instant ? 'mar-hud mar-hud-instant' : 'mar-hud';
   const toolRow = (k: Tool): string =>
     `<button class="mar-tool-row" type="button" role="menuitem" tabindex="-1" data-action="${k}"${k === 'sound' ? ' aria-disabled="true"' : ''}><i>${icon(k === 'weather' ? state.weather : k, 22)}</i><span>${T.items[k]}</span><em>${k === 'sound' ? T.soundOff : k === 'edit' ? 'B' : ''}</em></button>`;
+  /** The sheet's rows; the panel's "Görüntü ve ses" shows the same ones (`mar-settings`, TASK-760). */
+  const settingsRows = `<div class="mar-row"><span>${T.settings.quality}</span><div class="mar-seg">${(
+    ['low', 'medium', 'high'] as const
+  )
+    .map((q) => `<button data-q="${q}">${T.settings.levels[q]}</button>`)
+    .join('')}</div></div>
+    <div class="mar-row"><span>${T.settings.motion}</span><button class="mar-switch" data-set="rm" role="switch" aria-label="${T.settings.motion}"><i></i></button></div>
+    <div class="mar-row"><span>${T.settings.compass}</span><button class="mar-switch" data-set="compass" role="switch" aria-label="${T.settings.compass}"><i></i></button></div>
+    <button class="mar-wide" data-set="hide">${icon('hide', 20)}<span>${T.settings.hide}</span><kbd>H</kbd></button>`;
   // the compass N is a path: a rotated glyph came out one colour step off in some captures
   el.innerHTML = `
     <div class="mar-wordmark"><span class="mar-wm-in">Marisland</span></div>
@@ -202,14 +211,7 @@ export function createHud(
     <div class="mar-tools" role="menu" aria-label="${T.tools}" hidden>${TOOLS.map(toolRow).join('')}</div>
     <div class="mar-sheet mar-settings" role="dialog" aria-label="${T.settings.title}">
       <div class="mar-sheet-title">${T.settings.title}</div>
-      <div class="mar-row"><span>${T.settings.quality}</span><div class="mar-seg">${(
-        ['low', 'medium', 'high'] as const
-      )
-        .map((q) => `<button data-q="${q}">${T.settings.levels[q]}</button>`)
-        .join('')}</div></div>
-      <div class="mar-row"><span>${T.settings.motion}</span><button class="mar-switch" data-set="rm" role="switch" aria-label="${T.settings.motion}"><i></i></button></div>
-      <div class="mar-row"><span>${T.settings.compass}</span><button class="mar-switch" data-set="compass" role="switch" aria-label="${T.settings.compass}"><i></i></button></div>
-      <button class="mar-wide" data-set="hide">${icon('hide', 20)}<span>${T.settings.hide}</span><kbd>H</kbd></button>
+      ${settingsRows}
     </div>
     <div class="mar-photo" role="toolbar" aria-label="${T.photo.label}">
       <div class="mar-photo-panel">
@@ -418,23 +420,33 @@ export function createHud(
   }
 
   // ---- settings
-  el.querySelectorAll<HTMLButtonElement>('.mar-seg button').forEach((b) =>
-    on(b, 'click', () => {
-      const ql = b.dataset.q as Quality;
+  const checkAll = (set: string, on: boolean): void => {
+    for (const b of el.querySelectorAll(`[data-set="${set}"]`))
+      b.setAttribute('aria-checked', String(on));
+  };
+  // one listener on the root: the rows are in the sheet and, once it was opened, in the panel
+  on(el, 'click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('[data-set],.mar-seg [data-q]');
+    if (!b) return;
+    const { set, q: ql } = b.dataset;
+    if (ql) {
       if (ql === state.quality) return;
-      hud.setState({ quality: ql });
-      actions.onQuality(ql);
-    }),
-  );
-  on(q<HTMLButtonElement>('[data-set="rm"]'), 'click', () => {
-    hud.setState({ reducedMotion: !state.reducedMotion });
-    actions.onReducedMotion(state.reducedMotion);
+      hud.setState({ quality: ql as Quality });
+      actions.onQuality(ql as Quality);
+    } else if (set === 'rm') {
+      hud.setState({ reducedMotion: !state.reducedMotion });
+      actions.onReducedMotion(state.reducedMotion);
+    } else if (set === 'compass') {
+      hud.setState({ compass: !state.compass });
+      actions.onCompassVisible(state.compass);
+    } else if (set === 'hide') hud.setVisible(false);
   });
-  on(q<HTMLButtonElement>('[data-set="compass"]'), 'click', () => {
-    hud.setState({ compass: !state.compass });
-    actions.onCompassVisible(state.compass);
-  });
-  on(q<HTMLButtonElement>('[data-set="hide"]'), 'click', () => hud.setVisible(false));
+  const onSettingsHost = (e: Event): void => {
+    (e.target as HTMLElement).innerHTML = settingsRows;
+    const { quality, reducedMotion, compass } = state;
+    hud.setState({ quality, reducedMotion, compass });
+  };
+  el.addEventListener('mar-settings', onSettingsHost);
 
   // ---- photo bar
   on(timeInput, 'input', () => setHour(Number(timeInput.value)));
@@ -615,10 +627,9 @@ export function createHud(
         el.querySelectorAll<HTMLButtonElement>('.mar-seg button').forEach((b) =>
           b.setAttribute('aria-pressed', String(b.dataset.q === state.quality)),
         );
-      if (s.reducedMotion !== undefined)
-        q('[data-set="rm"]').setAttribute('aria-checked', String(state.reducedMotion));
+      if (s.reducedMotion !== undefined) checkAll('rm', state.reducedMotion);
       if (s.compass !== undefined) {
-        q('[data-set="compass"]').setAttribute('aria-checked', String(state.compass));
+        checkAll('compass', state.compass);
         el.classList.toggle('mar-no-compass', !state.compass);
       }
       if (s.fov !== undefined) {

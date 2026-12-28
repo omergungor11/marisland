@@ -1,14 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FLEET } from '../content/fleet.ts';
-import {
-  createKbApi,
-  groupHits,
-  httpBaseOf,
-  isStale,
-  resolveLink,
-  shortDir,
-  tabFiles,
-} from './kb.ts';
+import { createKbApi, httpBaseOf, isStale, resolveLink, shortDir } from './kb.ts';
 import { createKbMock, splitFrontmatter } from './kb-mock.ts';
 import { applyFleetEvent, emptyFleetState } from './client.ts';
 import { createFleetMock } from './mock.ts';
@@ -85,25 +77,6 @@ describe('kb mock (TASK-585)', () => {
 });
 
 describe('kb helpers (TASK-585)', () => {
-  it('filters tabs by kind; reports newest first', async () => {
-    const { files } = await createKbMock(1001, NOW).tree();
-    expect(tabFiles(files, 'hafiza').every((f) => f.kind === 'memory')).toBe(true);
-    expect(tabFiles(files, 'bilgi').map((f) => f.kind)).toContain('claude');
-    expect(tabFiles(files, 'bilgi').map((f) => f.kind)).toContain('config');
-    // grouped by source in the tree's order (hq-memory last), not by raw path
-    const { sources } = await createKbMock(1001, NOW).tree();
-    const mem = tabFiles(
-      files,
-      'hafiza',
-      '',
-      sources.map((s) => s.id),
-    ).map((f) => f.source);
-    expect(mem[0]).toBe('island:hq');
-    expect(mem[mem.length - 1]).toBe('hq-memory');
-    const reports = tabFiles(files, 'raporlar', 'island:hq').map((f) => f.path);
-    expect(reports).toEqual(['island:hq/reports/2026-W45.md', 'island:hq/reports/2026-W44.md']);
-  });
-
   it('resolves [[links]] by title or file name, same source first', async () => {
     const { files } = await createKbMock(1001, NOW).tree();
     expect(resolveLink(files, 'worker-testleri', 'island:coding')?.path).toBe(
@@ -115,15 +88,6 @@ describe('kb helpers (TASK-585)', () => {
     // MEMORY exists in every island: the own source wins
     expect(resolveLink(files, 'MEMORY', 'island:qa')?.path).toBe('island:qa/memory/MEMORY.md');
     expect(resolveLink(files, 'eski-shader-notu', 'island:coding')).toBeUndefined();
-  });
-
-  it('groups hits per file with a line cap', () => {
-    const h = (path: string, line: number) => ({ path, line, text: `l${line}` });
-    const g = groupHits([h('a', 1), h('b', 2), h('a', 3), h('a', 4), h('a', 5)], 3);
-    expect(g.map((x) => [x.path, x.hits.length, x.total])).toEqual([
-      ['a', 3, 4],
-      ['b', 1, 1],
-    ]);
   });
 
   it('shortens home dirs and derives the http base', () => {

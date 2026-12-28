@@ -102,7 +102,6 @@ Bölüm başına en çok ${o.facts} madde, madde başına en çok ${o.chars} kar
   open: 'Marka bilgisi',
   openHint: (name: string): string => `${name}: marka bilgisi`,
   title: (name: string): string => `${name} · marka bilgisi`,
-  back: 'Projelere dön',
   learn: 'Markayı tanı',
   learnNote: (usd: number, minutes: number): string =>
     `“Markayı tanı” markanın proje dizinlerini yalnız okur ve bir öneri hazırlar. Kotandan harcar: en çok yaklaşık ${money(usd)} ve ${minutes} dakika.`,

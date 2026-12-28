@@ -14,11 +14,13 @@ export const REPORT = {
   noticeMs: 2500,
   /** Assumed terminal window when an older bridge does not say (h). */
   assumedTerminalHours: 24,
-  views: [
-    ['ozet', 'Özet'],
-    ['dosyalar', 'Dosyalar'],
-  ] as const,
-  viewsLabel: 'Rapor görünümü',
+  /** The page's title: the days with a name, else the kind; the period stands beside the arrows. */
+  title: {
+    today: 'Bugünün raporu',
+    yesterday: 'Dünün raporu',
+    day: 'Günün raporu',
+    week: 'Haftanın raporu',
+  },
   kinds: [
     ['day', 'Gün'],
     ['week', 'Hafta'],
@@ -31,8 +33,10 @@ export const REPORT = {
   today: 'Bugün',
   yesterday: 'Dün',
   lastDays: (n: number): string => `Son ${n} gün`,
-  copy: 'Markdown kopyala',
-  download: 'İndir (.md)',
+  copy: 'Kopyala',
+  copyHint: 'Raporu Markdown olarak kopyala',
+  download: 'İndir',
+  downloadHint: 'Raporu Markdown dosyası (.md) olarak indir',
   copied: 'Kopyalandı',
   copyFailed: 'Kopyalanamadı, "İndir" kullan',
   heading: (scope: string, period: string): string => `${scope} raporu · ${period}`,
@@ -59,7 +63,7 @@ export const REPORT = {
       'Önceki dönemde terminal verisi kısmi: karşılaştırma yalnız panelden verilen işlerle yapılır.',
   },
   chart: {
-    title: 'Günlere göre çalışma süresi',
+    title: 'Başka bir güne bak',
     meta: (finished: number): string => `${finished} iş bitti`,
     metaNone: 'yok',
     part: 'kısmi',
@@ -96,8 +100,8 @@ export const REPORT = {
   idle: (n: number): string => `${n} açık terminalde sıra sende (sayılara girmez).`,
   statusNote: 'Süren işlerin durumu şu anki durumdur.',
   noSummary: 'özet kaydı yok',
-  more: (n: number): string => `${n} daha`,
-  less: 'daha az',
+  more: (n: number): string => `${n} tane daha göster`,
+  less: 'Daha az göster',
   noProject: 'proje yok',
   terminal: 'terminal',
   coverage: {
