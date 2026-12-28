@@ -236,6 +236,7 @@ export const NIGHT = {
   /** Prop geos whose lights never go dark late (street/landmark lights). */
   alwaysOn: [
     'lanternPost',
+    'lavaLantern',
     'lighthouse',
     'clocktower',
     'stoneLantern',

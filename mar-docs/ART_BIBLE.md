@@ -165,6 +165,9 @@ Tier = the first tier at which the prop appears.
 
 Tree species expansion (umbrella pine, cypress, olive, birch, willow, autumn maple, charred snag) and detail upgrades of palm / round tree / pine / blossom: `mar-docs/TREE_SPECIES.md` (spec, not yet built).
 
+Road hierarchy, junctions, plazas, empty-land fill and road lantern coverage:
+`mar-docs/ROADS_AND_LIGHT.md` (spec, not yet built).
+
 **Buildings**
 
 | Prop | Recipe | Size | Tier |

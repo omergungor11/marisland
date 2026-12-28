@@ -2,6 +2,14 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-250: Dark-path lanterns, empty-land clusters, wider small plazas (ROADS_AND_LIGHT, partial) — 2026-12-28
+- Lanterns are added only where a footpath runs dark (`content/road-light.ts`), ≥ 6 u apart, ≤ 40 per island; `lavaLantern` burns all night.
+- Voids are filled by clusters after every other scatter pass (`content/clearings.ts`), reusing the island's (def, variant) pairs: no new draw group.
+- Plaza radius: coding 3.2 → 5, marketing 2.6 → 4. DevOps stays 4: at 5 three placement invariants break.
+- The fall-foot stone pass may try 400 times (was 120); the world's snapshots and hash locks are re-based.
+- Tried and dropped: a cost on cells beside the road network (lost a QA lab, did not reduce doubled paths).
+- Not done: junction angles / doubled paths (K1–K5), road hierarchy (H1–H4), props standing on paths (C1).
+
 ## D-249: A waiting job from the terminal is answered in the panel, as a copy (TASK-763, changes D-207) — 2026-12-28
 
 **Decision.** The question and its options, the plan, or the last text of ONE opened terminal job go to the page that opened it: read by `transcript.ts` only, scrubbed line by line, capped; never in the

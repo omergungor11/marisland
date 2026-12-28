@@ -27,6 +27,7 @@ import {
 } from '../types.ts';
 import { slopeAtCell } from './zones.ts';
 import { OCC_STRUCTURE } from './occupancy-values.ts';
+import { ROAD_LIGHT } from '../../content/road-light.ts';
 import { pickBeaconSkerries } from './beacons.ts';
 import * as dm from '../../core/math/dmath.ts';
 import { TALUS } from '../../content/islands.ts';
@@ -41,6 +42,7 @@ import {
 } from '../../content/biome-scatter.ts';
 import { scatterHarbours, scatterLotEdges } from './biome-scatter.ts';
 import { scatterCoastFeatures } from './coast-scatter.ts';
+import { fillClearings } from './clearings.ts';
 
 /**
  * Prop scatter (ARCHITECTURE §2 step 7): Bridson Poisson per island per rule in
@@ -170,6 +172,10 @@ export function scatterProps(
   const store = createPropStore(PROP_CAPACITY);
   const counts: Record<string, number> = {};
   const h = world.height;
+  // the lantern posts themselves only: no site pad, so fall-foot stones keep their spots
+  for (const f of world.fixtures)
+    if (f.defId === ROAD_LIGHT.def || Object.values(ROAD_LIGHT.themeDef).includes(f.defId))
+      occupancy.mark(f.x, f.z, ROAD_LIGHT.radius, OCC_STRUCTURE);
   const noise = createNoise(root.fork('scatter-noise'));
   // the site marks alone (no props), for `openClear` (TASK-692)
   const sites = createOccupancy(world.genAux.siteOccupancy);
@@ -404,6 +410,7 @@ export function scatterProps(
       'coast-props',
       BIOME_SCATTER[island.theme],
     );
+  fillClearings(world, store, occupancy, root, counts);
   return { props: store, occupancy, counts, coastFeatures };
 }
 

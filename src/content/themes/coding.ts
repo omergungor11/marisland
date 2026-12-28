@@ -139,7 +139,7 @@ export const CODING_PLAN = {
     walk: 1.6,
     /** Paved spine (u, v) of blue-grey pavers: the central plaza disc between twin pools. */
     paving: [19, 6.2] as const,
-    plazaR: 3.2,
+    plazaR: 5,
     /** Twin reflecting pools (the pond): size (u, v), centres at ±poolU. */
     pool: [5.2, 3.2] as const,
     poolU: 6.2,

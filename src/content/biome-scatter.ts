@@ -667,7 +667,8 @@ export const COAST_FEATURES = {
     slopeMax: 0.7,
     /** Smaller than the old 0.7–1.3: the flat foot is a narrow strip, big stones filled it at 2–3. */
     scale: [0.5, 0.95] as const,
-    tries: 120,
+    // the first rolls are unchanged by a higher cap: only a short ring keeps trying
+    tries: 400,
   },
 } as const;
 

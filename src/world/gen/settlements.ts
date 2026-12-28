@@ -116,6 +116,7 @@ import {
   type SitePlan,
 } from './sites.ts';
 import * as dm from '../../core/math/dmath.ts';
+import { placeDarkRoadLanterns } from './road-lanterns.ts';
 
 /**
  * Settlements (ARCHITECTURE §2 step 5, TASK-131): plaza, lots, landmarks,
@@ -1134,6 +1135,8 @@ export function buildSettlements(input: SettlementInput, rng: Rng): SettlementRe
     writePaths(ctx.h, ctx.zone, ctx.sdf, late, new Uint8Array(ctx.zone.length).fill(1));
     appendPaths(built, late);
   }
+  // lanterns on the dark stretches of every footpath; before the story stages are cleared
+  for (const isl of input.islands) placeDarkRoadLanterns(ctx, isl, built.paths);
   // story stages stay clear of avenue / kit fixtures that are not the spot's own (TASK-485)
   const staged = clearStoryStages(
     ctx.fixtures,

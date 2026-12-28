@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PROP_DEFS } from '../content/props.ts';
 import { DOCK, FIXTURE_RADIUS, FLATTEN } from '../content/settlements.ts';
+import { ROAD_LIGHT } from '../content/road-light.ts';
 import { DEVOPS_CULTURE, DEVOPS_CULTURE_SITE } from '../content/cultures/devops.ts';
 import {
   DEVOPS_MOVERS,
@@ -441,7 +442,15 @@ describe('DevOps Ember Smiths culture (TASK-422) — 30 seeds', () => {
     // + the D12 switchback road lanterns on the cone (M22 TASK-482) and one per funicular
     // zig-zag vertex (M25 TASK-507: ≤ 6 legs per section, two sections)
     lavaLantern: {
-      n: [0, C.lanterns.quayMax + C.lanterns.railMax + DEVOPS_SITE.switchback.maxLanterns + 12],
+      // + the dark-path road lanterns (content/road-light.ts)
+      n: [
+        0,
+        C.lanterns.quayMax +
+          C.lanterns.railMax +
+          DEVOPS_SITE.switchback.maxLanterns +
+          12 +
+          ROAD_LIGHT.maxPerIsland,
+      ],
       share: 0.95,
     },
     ingotStack: { n: [0, C.ingots.count[1]], share: 0.9 },

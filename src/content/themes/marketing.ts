@@ -99,7 +99,7 @@ export const MARKETING_PLAN = {
   /** Ad Boulevard: street width, its length window (lighthouse → screen), side slot pitch. */
   boulevard: { width: 5, len: [10, 30] as const, slot: 5.8, start: 2, end: 1.5 },
   /** The boulevard's hub disc (Zone.plaza, the island network seed) mid-street. */
-  quadR: 2.6,
+  quadR: 4,
   /** Giant screen (geo giantScreen) on the summit's lee rim, both faces lit; footprint. */
   screen: { w: 8.4, d: 1.8, drop: 4.5, maxRelief: 2.2 },
   /**
