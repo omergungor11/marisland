@@ -22,6 +22,8 @@ export const FRAME = {
   settingsLabel: 'Ayar türü',
   /** The İşler button that swaps the list for the timeline, and back. */
   toLine: 'Zaman çizelgesi',
+  /** Way back from a job opened there. */
+  backToLine: 'Zaman çizelgesine dön',
   toList: 'Liste',
   newJob: 'Yeni iş ver',
   /** Narrow card → full panel; also the command card's own button. */

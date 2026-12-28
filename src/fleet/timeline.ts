@@ -189,20 +189,27 @@ function pack(bars: readonly Bar[], rows: number): { placed: Bar[]; left: Bar[] 
   return { placed: used.flat(), left };
 }
 
-/** Titles: inside a wide bar, else in the free px beside it (left first on the "now" line). */
+/**
+ * Titles: inside a bar that holds all of it (or as much as the free px beside it would), else beside
+ * it (left first on the "now" line). The duration only where it takes nothing from the title.
+ */
 function placeLabels(row: Bar[], width: number, titleOf: (id: string) => number): void {
   row.sort((a, b) => a.hitX - b.hitX);
   let from = 0;
   row.forEach((b, i) => {
-    b.dur = b.w >= T.durMin;
-    if (b.w >= T.inMin) {
+    const next = i + 1 < row.length ? row[i + 1].hitX : width;
+    const roomL = b.hitX - from;
+    const roomR = next - T.rowGap - (b.hitX + b.hitW);
+    const need = Math.ceil(titleOf(b.id) * T.charPx) + T.inPad;
+    b.dur = b.w >= Math.max(T.durMin, need + T.durPx);
+    if (
+      b.w >= T.inMin &&
+      (b.w >= need || b.w >= Math.min(need, T.outMax, Math.max(roomL, roomR)))
+    ) {
       b.label = 'in';
       from = b.hitX + b.hitW + T.rowGap;
       return;
     }
-    const next = i + 1 < row.length ? row[i + 1].hitX : width;
-    const roomL = b.hitX - from;
-    const roomR = next - T.rowGap - (b.hitX + b.hitW);
     const side = roomR >= T.outMin && !(b.live && roomL >= T.outMin) ? 'right' : 'left';
     const room = side === 'right' ? roomR : roomL;
     if (room >= T.outMin) {

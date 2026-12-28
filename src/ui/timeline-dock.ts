@@ -312,7 +312,8 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
   const byKey = (e: MouseEvent): boolean => e.detail === 0;
   const onClick = (e: MouseEvent): void => {
     const t = (e.target as Element).closest<HTMLElement>('button');
-    if (!t) return;
+    // a double click back from a job must not open the bar under the pointer
+    if (!t || e.detail > 1) return;
     const { sid, isle, span: sp } = t.dataset;
     if (sid) {
       setRove(sid);

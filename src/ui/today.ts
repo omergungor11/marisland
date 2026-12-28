@@ -36,10 +36,40 @@ export interface TodayOptions extends BoardContext {
   archive(): ReadonlySet<string>;
 }
 
-interface Row {
+/** One job as a row, here and in İşler (TASK-759): the whole row opens it, one button stands below. */
+export interface JobRowEl {
   li: HTMLLIElement;
   open: HTMLButtonElement;
-  retry: HTMLButtonElement;
+  /** "Tekrar dene" here; whatever the job needs first in İşler. */
+  act: HTMLButtonElement;
+}
+
+export function makeJobRow(id: string): JobRowEl {
+  const li = document.createElement('li');
+  li.innerHTML = `<button class="mar-td-row" type="button" data-job="${esc(id)}" data-k="job:${esc(id)}"><span class="mar-td-disc" aria-hidden="true"></span><b></b><time></time><span class="mar-td-line"><i></i> <span></span></span></button><button class="mar-td-retry" type="button" hidden></button>`;
+  const [open, act] = li.children as unknown as [HTMLButtonElement, HTMLButtonElement];
+  return { li, open, act };
+}
+
+/** Its texts; `mark`: a word before the island. The button is the caller's. */
+export function drawJobRow(
+  o: Pick<TodayOptions, 'accents' | 'iconFor'>,
+  { li, open }: JobRowEl,
+  r: TodayRow,
+  mark = '',
+): void {
+  const [disc, title, time, line] = open.children as unknown as HTMLElement[];
+  if (disc.dataset.t !== r.island) {
+    disc.dataset.t = r.island;
+    disc.style.background = o.accents[r.island];
+    disc.innerHTML = o.iconFor(r.island);
+  }
+  put(title, r.title);
+  put(time, r.time);
+  const name = THEMES[r.island].displayName;
+  put(line.firstElementChild as HTMLElement, mark ? `${mark} · ${name}` : name);
+  put(line.lastElementChild as HTMLElement, r.line);
+  li.classList.toggle('mar-td-cut', r.cut);
 }
 
 const COLUMNS = ['running', 'finished'] as const satisfies readonly TodayColumn[];
@@ -68,7 +98,7 @@ export function createTodayPage(o: TodayOptions, inbox: HTMLElement): TodayPage 
       list: s.querySelector('ul') as HTMLUListElement,
       none: s.querySelector('.mar-td-none') as HTMLElement,
       all: s.querySelector('.mar-td-all') as HTMLButtonElement,
-      rows: new Map<string, Row>(),
+      rows: new Map<string, JobRowEl>(),
       order: [] as string[],
     };
   });
@@ -77,26 +107,13 @@ export function createTodayPage(o: TodayOptions, inbox: HTMLElement): TodayPage 
     const now = o.now();
     return buildToday(o.store, now, o.tzMin(now), o.archive());
   };
-  const make = (id: string): Row => {
-    const li = document.createElement('li');
-    li.innerHTML = `<button class="mar-td-row" type="button" data-job="${esc(id)}"><span class="mar-td-disc" aria-hidden="true"></span><b></b><time></time><span class="mar-td-line"><i></i> <span></span></span></button><button class="mar-td-retry" type="button" data-retry="${esc(id)}" hidden>${esc(T.retry)}</button>`;
-    const [open, retry] = li.children as unknown as [HTMLButtonElement, HTMLButtonElement];
-    return { li, open, retry };
-  };
-  const draw = ({ li, open, retry }: Row, r: TodayRow): void => {
-    const [disc, title, time, line] = open.children as unknown as HTMLElement[];
-    if (disc.dataset.t !== r.island) {
-      disc.dataset.t = r.island;
-      disc.style.background = o.accents[r.island];
-      disc.innerHTML = o.iconFor(r.island);
-    }
-    put(title, r.title);
-    put(time, r.time);
-    put(line.firstElementChild as HTMLElement, THEMES[r.island].displayName);
-    put(line.lastElementChild as HTMLElement, r.line);
-    li.classList.toggle('mar-td-cut', r.cut);
-    retry.hidden = !r.retry;
-    retry.setAttribute('aria-label', T.retryLabel(r.title));
+  const draw = (row: JobRowEl, r: TodayRow): void => {
+    drawJobRow(o, row, r);
+    const { act } = row;
+    act.hidden = !r.retry;
+    act.dataset.retry = r.id;
+    put(act, T.retry);
+    act.setAttribute('aria-label', T.retryLabel(r.title));
   };
 
   const render = (): void => {
@@ -121,12 +138,12 @@ export function createTodayPage(o: TodayOptions, inbox: HTMLElement): TodayPage 
         c.order,
         rows.map((r) => r.id),
         {
-          make,
+          make: makeJobRow,
           insert: (n, ref) => c.list.insertBefore(n.li, ref ? ref.li : null),
           drop: (n) => n.li.remove(),
         },
       );
-      for (const r of rows) draw(c.rows.get(r.id) as Row, r);
+      for (const r of rows) draw(c.rows.get(r.id) as JobRowEl, r);
       c.none.hidden = total > 0;
       if (!total)
         setHtml(
@@ -150,6 +167,10 @@ export function createTodayPage(o: TodayOptions, inbox: HTMLElement): TodayPage 
     else if (td === 'all')
       o.all((b.closest<HTMLElement>('[data-col]') as HTMLElement).dataset.col as TodayColumn);
   };
+  /** Back from a job under the pointer: the second half of that double click takes no focus here. */
+  const onDown = (e: MouseEvent): void => {
+    if (e.detail > 1) e.preventDefault();
+  };
   /** A held key must not walk on into what comes up next. */
   const onKey = (e: KeyboardEvent): void => {
     if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
@@ -157,6 +178,7 @@ export function createTodayPage(o: TodayOptions, inbox: HTMLElement): TodayPage 
   // the inbox has its own listeners: only what is this page's
   for (const part of [first, cols]) {
     part.addEventListener('click', onClick);
+    part.addEventListener('mousedown', onDown);
     part.addEventListener('keydown', onKey);
   }
 
@@ -172,6 +194,7 @@ export function createTodayPage(o: TodayOptions, inbox: HTMLElement): TodayPage 
     dispose() {
       for (const part of [first, cols]) {
         part.removeEventListener('click', onClick);
+        part.removeEventListener('mousedown', onDown);
         part.removeEventListener('keydown', onKey);
       }
       el.remove();

@@ -191,8 +191,10 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     ...shared,
     onSession(id) {
       const s = store.sessions.get(id);
-      inspector.push({ kind: 'session', id });
-      if (s) o.onFly(s.island);
+      if (!s) return;
+      // the job of that bar, over the timeline (TASK-759)
+      inspector.showBoard(`sessionlar:@cizelge,${s.requestId}`);
+      o.onFly(s.island);
     },
     onIsland(t) {
       inspector.push({ kind: 'list', island: t });

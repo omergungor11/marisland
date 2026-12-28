@@ -73,9 +73,9 @@ export const DESK = {
       { minH: 880, row: 22, rows: 12 },
     ],
     /** Timeline inside the panel: row height, rows, width under which its head drops words. */
-    line: { row: 24, max: 22, min: 8, tightW: 560 },
+    line: { row: 30, max: 22, min: 8, tightW: 560 },
     headH: 38,
-    axisH: 16,
+    axisH: 20,
     padY: 6,
     padX: 10,
     /** Lane head column: disc, name, "+N", "+". */
@@ -112,17 +112,20 @@ export const DESK = {
     rowGap: 3,
     /** The title goes inside a bar this wide, beside a shorter one when `outMin` px are free. */
     inMin: 58,
-    outMin: 46,
-    outMax: 230,
+    outMin: 60,
+    outMax: 340,
     /** Px per character of the bar label font: reserves room for a title beside its bar. */
-    charPx: 6.1,
+    charPx: 7,
+    /** Beside the title inside a bar: its glyphs and air; and what the duration takes. */
+    inPad: 34,
+    durPx: 74,
     /** A terminal session's mark fits a bar this wide. */
     markMin: 22,
     /** Bars this wide also carry the duration. */
     durMin: 118,
     /** Tick steps; the first one at least `tickPx` wide is used. */
     steps: [30 * MIN, HOUR, 2 * HOUR, 3 * HOUR, 4 * HOUR, 6 * HOUR, 12 * HOUR, DAY, 2 * DAY],
-    tickPx: 58,
+    tickPx: 66,
     /** No tick label this close to the left edge / the "now" label (px). */
     tickEdge: [14, 46] as const,
   },
@@ -151,8 +154,8 @@ export const DESK = {
     back: 'Geri',
   },
   fonts: {
-    bar: "700 11.5px/1 'Nunito',sans-serif",
-    name: "600 13px/1 'Fredoka',sans-serif",
+    bar: "700 13px/1 'Nunito',sans-serif",
+    name: "600 14px/1 'Fredoka',sans-serif",
   },
   colors: {
     /** Waiting for the user (solid) and for a hand-off only (pale, dashed edge). */

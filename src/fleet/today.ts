@@ -8,7 +8,8 @@ import { TODAY as T } from '../content/inbox.ts';
 import { THEMES } from '../content/themes.ts';
 import { countJobs, groupOfJob, type Counts } from './counts.ts';
 import { jobActions } from './job-actions.ts';
-import { buildJobs, currentStep, resultText, type Job } from './jobs.ts';
+import { questionText, sinceText } from './inbox.ts';
+import { buildJobs, currentStep, resultText, type Job, type JobStep } from './jobs.ts';
 import type { FleetIsland } from './protocol.ts';
 import { reasonText } from './reason.ts';
 import { workText } from './report.ts';
@@ -61,19 +62,14 @@ export function doingText(last: string | undefined, terminal = false): string {
   return line(last.replace(/[*`#]/g, '')) || T.working;
 }
 
-function runningRow(job: Job): Pick<TodayRow, 'island' | 'line' | 'time'> {
-  const step = currentStep(job);
+/** What a step at work does now. */
+export function doingOf(step: JobStep | undefined): string {
   const s = step?.session;
-  return {
-    island: (step ?? job.steps[0]).island,
-    line:
-      step?.state === 'queued'
-        ? T.queued
-        : step?.state === 'handoff'
-          ? T.handoff
-          : doingText(s?.lastLine, !!s && isTerminal(s)),
-    time: workText(job.totals.workMs),
-  };
+  return step?.state === 'queued'
+    ? T.queued
+    : step?.state === 'handoff'
+      ? T.handoff
+      : doingText(s?.lastLine, !!s && isTerminal(s));
 }
 
 function finishedLine(job: Job): string {
@@ -91,11 +87,48 @@ function finishedLine(job: Job): string {
   return line(text) || T.noResult;
 }
 
-/** The column says "bugün": a clock time stands alone. */
+/** Today's stand under "Bugün bitti": a clock time stands alone. */
 const endedText = (at: number, now: number, tzMin: number): string =>
-  now - at < ADMIN.sessions.ago.minutesUpTo * 60_000
-    ? relTime(at, now, tzMin)
-    : clockTime(at, tzMin);
+  at >= dayStart(now, tzMin) && now - at >= ADMIN.sessions.ago.minutesUpTo * 60_000
+    ? clockTime(at, tzMin)
+    : relTime(at, now, tzMin);
+
+/** One job as a row: the same words in Bugün and in İşler (TASK-759). */
+export function jobRow(job: Job, now: number, tzMin: number, connected: boolean): TodayRow {
+  const row = { id: job.id, title: job.title, cut: false, retry: false };
+  if (job.column === 'waiting') {
+    const it = job.waits[0];
+    return {
+      ...row,
+      island:
+        it.kind === 'gate'
+          ? it.gate.fromIsland
+          : it.kind === 'ask'
+            ? it.session.island
+            : job.steps[0].island,
+      line: questionText(it),
+      time: sinceText(it.since, now),
+    };
+  }
+  if (job.column === 'running') {
+    const step = currentStep(job);
+    return {
+      ...row,
+      island: (step ?? job.steps[0]).island,
+      line: job.idle ? T.turn : doingOf(step),
+      time: job.idle ? relTime(job.updatedAt, now, tzMin) : workText(job.totals.workMs),
+    };
+  }
+  const main = jobActions(job, { connected, pinned: false, archived: false }).main;
+  return {
+    ...row,
+    island: job.steps[0].island,
+    line: finishedLine(job),
+    time: endedText(job.endedAt ?? job.updatedAt, now, tzMin),
+    cut: job.failed,
+    retry: job.failed && main === 'retry',
+  };
+}
 
 /** `archive`: jobs the user put away in İşler; they have no row here. */
 export function buildToday(
@@ -116,25 +149,8 @@ export function buildToday(
   return {
     link: store.connected ? 'on' : store.ready ? 'lost' : 'none',
     counts: countJobs(jobs, now, tzMin),
-    running: running.slice(0, T.rows).map((j) => ({
-      id: j.id,
-      title: j.title,
-      ...runningRow(j),
-      cut: false,
-      retry: false,
-    })),
-    finished: finished.slice(0, T.rows).map((j) => ({
-      id: j.id,
-      island: j.steps[0].island,
-      title: j.title,
-      line: finishedLine(j),
-      time: endedText(ended(j), now, tzMin),
-      cut: j.failed,
-      retry:
-        j.failed &&
-        jobActions(j, { connected: store.connected, pinned: false, archived: false }).main ===
-          'retry',
-    })),
+    running: running.slice(0, T.rows).map((j) => jobRow(j, now, tzMin, store.connected)),
+    finished: finished.slice(0, T.rows).map((j) => jobRow(j, now, tzMin, store.connected)),
     first: jobs.length === 0,
   };
 }

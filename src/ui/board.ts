@@ -170,9 +170,11 @@ export function createBoard(
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   const projects = createProjectsTab(o, (id) => openChat(id));
-  const jobs = createJobsTab({ ...o, openChat: (id) => openChat(id) }, projects.projects, () =>
-    syncSearch(),
+  const jobs = createJobsTab(
+    { ...o, openChat: (id) => openChat(id), give: slots.give },
+    projects.projects,
   );
+  bar.append(jobs.tools);
   const schedule = createScheduleView({ ...o, openChat: (id) => openChat(id) }, projects.projects);
   const studio = createStudioView(o);
   const chat = createChatTab({ ...o, openJob: (id) => openJob(id) }, projects.projects);
@@ -228,6 +230,19 @@ export function createBoard(
     leave(id) {
       standOn = id;
       o.onSection();
+    },
+  };
+  /** And the one opened from a bar of the timeline (TASK-759). */
+  const lineHome: JobsHome = {
+    back: FRAME.toLine,
+    backLabel: FRAME.backToLine,
+    leave(id) {
+      o.onSection();
+      if (o.capture) return;
+      const bars = [...slots.line.querySelectorAll<HTMLElement>('[data-sid]')];
+      const of = (b: HTMLElement): string | undefined =>
+        o.store.sessions.get(b.dataset.sid as string)?.requestId;
+      (bars.find((b) => of(b) === id) ?? secBtn('isler')).focus({ preventScroll: true });
     },
   };
   function showOverToday(): void {
@@ -290,8 +305,9 @@ export function createBoard(
 
     const board = tab === 'sessionlar' && sessView === 'liste';
     const onToday = tab === 'bugun';
-    jobs.home = onToday ? todayHome : null;
-    const over = onToday && jobs.covering;
+    const onLine = tab === 'sessionlar' && sessView === 'cizelge';
+    jobs.home = onToday ? todayHome : onLine ? lineHome : null;
+    const over = (onToday || onLine) && jobs.covering;
     // the one job page and the one inbox: an approval has one guarded place
     const host = onToday ? todayEl : body;
     if ((board || over) && jobs.el.parentElement !== host) host.append(jobs.el);
@@ -301,16 +317,21 @@ export function createBoard(
     newJob.el.hidden = tab !== 'yeni';
     projects.el.hidden = tab !== 'projeler';
     jobs.el.hidden = !board && !over;
-    slots.line.hidden = tab !== 'sessionlar' || sessView !== 'cizelge';
+    slots.line.hidden = !onLine || over;
     schedule.el.hidden = tab !== 'sessionlar' || sessView !== 'zamanli';
     studio.el.hidden = tab !== 'sessionlar' || sessView !== 'studyo';
     // the search is the list's
-    search.hidden =
-      tab === 'bugun' ||
-      tab === 'yeni' ||
-      tab === 'sohbet' ||
-      (tab === 'sessionlar' && sessView !== 'liste');
-    bar.hidden = tab === 'bugun' || tab === 'yeni' || tab === 'sohbet';
+    search.hidden = tab === 'bugun' || tab === 'yeni' || tab === 'sohbet' || tab === 'sessionlar';
+    // İşler has its own search; an open job stands alone, with its way back
+    const syncTools = (): void => {
+      jobs.tools.hidden = !board || jobs.covering;
+      bar.hidden =
+        tab === 'bugun' ||
+        tab === 'yeni' ||
+        tab === 'sohbet' ||
+        ((board || onLine) && jobs.covering);
+    };
+    syncTools();
     const fresh = kb.el.hidden === true;
     kb.el.hidden = !kbShown();
     report.el.hidden = !summary();
@@ -334,8 +355,18 @@ export function createBoard(
       const id = standOn;
       standOn = null;
       if (id !== null && !o.capture) today.focusJob(id);
-    } else if (board) jobs.render();
-    else if (tab === 'sessionlar') {
+    } else if (board) {
+      jobs.render();
+      // the job may be gone, or just opened by its own form
+      syncTools();
+    } else if (over) {
+      jobs.render();
+      if (!jobs.covering) {
+        jobs.el.hidden = true;
+        slots.line.hidden = false;
+        syncTools();
+      }
+    } else if (tab === 'sessionlar') {
       if (sessView === 'zamanli') schedule.render();
       else if (sessView === 'studyo') studio.render();
     } else if (summary()) report.render();
@@ -344,12 +375,9 @@ export function createBoard(
   }
   /** The search field shows the active tab's text: the sessions query or the KB search. */
   function syncSearch(): void {
-    const sess = tab === 'sessionlar' || tab === 'bugun';
-    const want = sess ? jobs.query : kbQuery;
-    if (search.value !== want) search.value = want;
-    const ph = sess ? A.sessions.placeholder : A.search.placeholder;
-    search.placeholder = ph;
-    search.setAttribute('aria-label', ph);
+    if (search.value !== kbQuery) search.value = kbQuery;
+    search.placeholder = A.search.placeholder;
+    search.setAttribute('aria-label', A.search.placeholder);
   }
   /** "Yeni iş ver" opened, and left for the page it was opened from. */
   const openNew = (): void => {
@@ -364,7 +392,7 @@ export function createBoard(
   const setTab = (t: Tab): void => {
     if (t === tab) return;
     // a job opened from Bugün is closed with it
-    if (tab === 'bugun' && jobs.covering) jobs.query = '';
+    if (jobs.covering) jobs.query = '';
     tab = t;
     // no search field there: nothing may be filtered unseen
     if (t === 'bugun') jobs.query = '';
@@ -402,7 +430,7 @@ export function createBoard(
   };
   const openSection = (id: FrameSection): void => {
     // the menu leads to the page, not to the job over it
-    if (id === 'bugun' && !onTodayPage()) jobs.query = '';
+    if ((id === 'bugun' || id === 'isler') && jobs.covering) jobs.query = '';
     if (id === 'bugun' || id === 'sohbet') setTab(id);
     else if (id === 'dosyalar') setTab(filesTab);
     else setSessView(id === 'ayarlar' ? setView : 'liste');
@@ -430,10 +458,6 @@ export function createBoard(
     o.onSection();
   };
   const onSearch = (): void => {
-    if (tab === 'sessionlar') {
-      jobs.query = search.value;
-      return render();
-    }
     kbQuery = search.value;
     if (searchTimer) clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
@@ -506,13 +530,14 @@ export function createBoard(
         // `sessionlar:@zamanli[,<ScheduleView.show>]`, `sessionlar:@studyo[,<StudioView.show>]`,
         // `sessionlar:@is,<job id>` (TASK-744); `@menu|@cevap|@tekrar,<job id>` and
         // `@sabit|@arsiv,<id~id>` (TASK-745, `JobsTab.show`)
+        // `sessionlar:@cizelge,<job id>`: a job opened from the timeline (TASK-759)
         const m = /^@(cizelge|zamanli|studyo|is|menu|cevap|tekrar|sabit|arsiv)(?:,(.*))?$/.exec(
           arg,
         );
         sessView =
           m?.[1] === 'cizelge' || m?.[1] === 'zamanli' || m?.[1] === 'studyo' ? m[1] : 'liste';
         jobs.query = m ? '' : arg;
-        if (m?.[1] === 'is') jobs.open(m[2] ?? '');
+        if (m?.[1] === 'is' || (m?.[1] === 'cizelge' && m[2])) jobs.open(m[2] ?? '');
         else if (sessView === 'zamanli' || sessView === 'studyo') {
           if (m?.[2]) (sessView === 'studyo' ? studio : schedule).show(m[2]);
         } else if (m && sessView === 'liste') jobs.show(m[1] as JobsShow, m[2] ?? '');
@@ -526,7 +551,11 @@ export function createBoard(
       }
       syncSearch();
       if (arg && kbShown()) kb.openPath(arg);
-      else if (o.active()) render();
+      else if (o.active()) {
+        render();
+        // from a bar of the timeline: the keyboard goes along
+        if (tab === 'sessionlar' && jobs.home && jobs.covering && !o.capture) focusJobPage();
+      }
       if (arg && tab === 'projeler') {
         // `projeler:<id>` asks to remove it, `projeler:<id>,<island>` opens its start form,
         // `projeler:@marka,<BrandView.show>` a brand's knowledge (TASK-738)
@@ -553,13 +582,16 @@ export function createBoard(
         ? schedule.back()
         : sessView === 'studyo'
           ? studio.back()
-          : sessView === 'liste' && jobs.back();
+          : jobs.back();
     },
     refresh() {
       if (!isKb(tab) || summary()) render();
       else renderAlert();
     },
-    settled: () => kb.settled(),
+    settled: async () => {
+      await kb.settled();
+      await jobs.settled();
+    },
     dispose() {
       if (searchTimer) clearTimeout(searchTimer);
       menu.removeEventListener('click', onMenu);
