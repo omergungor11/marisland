@@ -107,10 +107,10 @@ export const EDIT_PANEL = {
   tools: {
     raise: { label: 'Yükselt', hint: 'Yükseltmek için arazide sürükle' },
     lower: { label: 'Alçalt', hint: 'Kazmak için sürükle · deniz altında su dolar' },
-    flatten: { label: 'Düzleştir', hint: 'Korumak istediğin yükseklikten sürükle' },
+    flatten: { label: 'Düzle', hint: 'Korumak istediğin yükseklikten sürükle' },
     smooth: { label: 'Yumuşat', hint: 'Yamaçları yumuşatmak için sürükle' },
     paint: { label: 'Boya', hint: 'Zemini boyamak için sürükle' },
-    prop: { label: 'Yerleştir', hint: 'Yerleştirmek için tıkla' },
+    prop: { label: 'Ekle', hint: 'Yerleştirmek için tıkla' },
     erase: { label: 'Sil', hint: 'Kaldırmak istediğin nesneye tıkla' },
     move: { label: 'Taşı', hint: 'Nesneyi yeni yerine sürükle' },
   } as Readonly<Record<EditToolKind, { label: string; hint: string }>>,
