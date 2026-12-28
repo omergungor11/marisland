@@ -7,6 +7,7 @@ import { REPORT_CSS } from './report-styles.ts';
 import { CHAT_CSS } from './chat-styles.ts';
 import { SCHEDULE_CSS } from './schedule-styles.ts';
 import { STUDIO_CSS } from './studio-styles.ts';
+import { TODAY_CSS } from './today-styles.ts';
 import { JOB_CSS, SESSION_CSS } from './session-styles.ts';
 import { UI } from '../content/palette.ts';
 import { HUD } from '../content/ui.ts';
@@ -38,6 +39,7 @@ ${FLEET_PANEL_CSS}
 ${ADMIN_CSS}
 ${SESSION_CSS}
 ${INBOX_CSS}
+${TODAY_CSS}
 ${DESK_CSS}
 ${DOCK_TERM_CSS}
 ${CURTAIN_CSS}

@@ -6,7 +6,6 @@ import { createFleetClient } from './client.ts';
 import {
   answeredLines,
   idleTerminals,
-  nextItem,
   openItem,
   sinceText,
   waitingItems,
@@ -247,12 +246,6 @@ describe('inbox (TASK-722)', () => {
     expect(openItem(ids, ['c'], 'a')).toBe('c');
     expect(openItem(ids, ['x', 'a', 'b', 'c'], 'b')).toBe('b');
     expect(openItem(ids, [], 'a')).toBeNull();
-    expect([
-      nextItem(ids, 'a'),
-      nextItem(ids, 'c'),
-      nextItem(ids, null),
-      nextItem([], 'a'),
-    ]).toEqual(['b', 'a', 'a', null]);
   });
   it('waiting time in words', () => {
     expect(sinceText(NOW - 20_000, NOW)).toBe(INBOX.sinceNow);

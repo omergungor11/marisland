@@ -1,5 +1,6 @@
 import { ADMIN as A, type AdminTab } from '../content/fleet.ts';
 import { FRAME, type FrameSection } from '../content/frame.ts';
+import { TODAY } from '../content/inbox.ts';
 import { MORNING } from '../content/morning.ts';
 import { REPORT as R } from '../content/report.ts';
 import { SCHEDULE as S } from '../content/schedule.ts';
@@ -8,22 +9,24 @@ import { adminSpec } from '../core/params.ts';
 import { hasUnread } from '../fleet/chat-view.ts';
 import { tabStep } from '../fleet/rows.ts';
 import { needsLook } from '../fleet/schedule-view.ts';
+import type { ThemeId } from '../world/types.ts';
 import { createChatTab } from './board-chat.ts';
 import type { BoardContext } from './board-context.ts';
-import { createJobsTab, type JobsShow } from './board-jobs.ts';
+import { createJobsTab, type JobsHome, type JobsShow } from './board-jobs.ts';
 import { createKbView, type KbTab } from './board-kb.ts';
 import { createProjectsTab } from './board-projects.ts';
 import { createReportView } from './board-report.ts';
 import { createScheduleView } from './board-schedule.ts';
 import { createStudioView } from './board-studio.ts';
 import { escHtml as esc } from './md.ts';
+import { createTodayPage } from './today.ts';
 
 /**
  * The full panel (TASK-756, D-243; the wide mode of TASK-720): a named menu and the screens it opens.
  * This file is the frame: which screen stands where. The screens keep their own files and the ids of
  * their links (`admin=`).
  *
- *   Bugün     — the inbox, and today's board under it (without the column that says the same)
+ *   Bugün     — the inbox, then what runs and what finished today (`today.ts`); a job opens in its place
  *   İşler     — the board (`sessionlar`), or the timeline
  *   Sohbet    — conversations
  *   Dosyalar  — Projeler, Hafıza, Bilgi, Raporlar (its two views: the computed report, the files)
@@ -35,7 +38,9 @@ export interface Board {
   menu: HTMLElement;
   /** Name of the open section. */
   title(): string;
-  /** The open section is Bugün: the inbox stands in it. */
+  /** The title on screen: Bugün says what waits for the user (TASK-757). */
+  heading(): string;
+  /** Bugün is on screen, no job over it: the inbox stands in it. */
   today(): boolean;
   chatOpen(): boolean;
   /** The timeline is on screen (while the panel is). */
@@ -69,10 +74,13 @@ const FILES = A.tabs.filter(([id]) => id !== 'sohbet' && id !== 'sessionlar');
 const isKb = (t: Tab): t is KbTab =>
   t !== 'bugun' && t !== 'sohbet' && t !== 'projeler' && t !== 'sessionlar';
 
-/** `slots`: elements of the panel that a screen shows (the inbox, the timeline). */
+/**
+ * `slots`: elements of the panel that a screen shows (the inbox, the timeline); `give`: its "Yeni iş
+ * ver".
+ */
 export function createBoard(
-  o: BoardContext,
-  slots: { inbox: HTMLElement; line: HTMLElement },
+  o: BoardContext & { iconFor(theme: ThemeId): string },
+  slots: { inbox: HTMLElement; line: HTMLElement; give(): void },
 ): Board {
   const menu = document.createElement('nav');
   menu.className = 'mar-menu';
@@ -138,8 +146,8 @@ export function createBoard(
   let view: (typeof R.views)[number][0] = 'ozet';
   /** The view of the `sessionlar` tab: two of them stand in İşler, two in Ayarlar. */
   let sessView: SessView = 'liste';
-  /** A job or a form covers the board: Bugün starts at its top. */
-  let covered = false;
+  /** Back from a job to Bugün: the job whose row takes the keyboard. */
+  let standOn: string | null = null;
   const section = (): FrameSection =>
     tab === 'bugun' || tab === 'sohbet'
       ? tab
@@ -169,9 +177,57 @@ export function createBoard(
     render: () => render(),
   });
   const report = createReportView(o, projects.projects);
+  const today = createTodayPage(
+    {
+      ...o,
+      give: slots.give,
+      archive: () => jobs.archived(),
+      openJob(id) {
+        jobs.open(id);
+        showOverToday();
+      },
+      retry(id) {
+        jobs.show('tekrar', id);
+        jobs.render();
+        showOverToday();
+      },
+      all(column) {
+        setSessView('liste');
+        o.onSection();
+        const head = jobs.el.querySelector<HTMLElement>(
+          `[data-col="${column === 'finished' ? 'done' : column}"] h3`,
+        );
+        if (!o.capture) head?.focus();
+      },
+    },
+    slots.inbox,
+  );
+  todayEl.append(today.el);
+  /** The job page opened from Bugün goes back there. */
+  const todayHome: JobsHome = {
+    back: TODAY.back,
+    backLabel: TODAY.backLabel,
+    leave(id) {
+      standOn = id;
+      o.onSection();
+    },
+  };
+  function showOverToday(): void {
+    o.onSection();
+    if (!o.capture) focusJobPage();
+  }
+  function focusJobPage(): void {
+    [...jobs.el.querySelectorAll<HTMLElement>('.mar-job-title')]
+      .find((e) => !e.closest('[hidden]'))
+      ?.focus({ preventScroll: true });
+  }
   kb.el.hidden = true;
   report.el.hidden = true;
   body.append(chat.el, projects.el, jobs.el, slots.line, schedule.el, studio.el, kb.el, report.el);
+
+  const title = (): string =>
+    (FRAME.sections.find(([id]) => id === section()) ?? FRAME.sections[0])[1];
+  const onTodayPage = (): boolean => tab === 'bugun' && !jobs.covering;
 
   /**
    * A mark on the menu and on the view: a task was switched off by the bridge, or all have stopped. And
@@ -205,18 +261,18 @@ export function createBoard(
     for (const b of bar.querySelectorAll<HTMLButtonElement>('[data-sub]'))
       b.setAttribute('aria-pressed', String(b.dataset.sub === sub));
 
-    const board = tab === 'bugun' || (tab === 'sessionlar' && sessView === 'liste');
-    const host = tab === 'bugun' ? todayEl : body;
-    // the one board and the one inbox: an approval has one guarded place
-    if (board && jobs.el.parentElement !== host) host.append(jobs.el);
-    if (tab === 'bugun') {
-      if (slots.inbox.parentElement !== todayEl) todayEl.prepend(slots.inbox);
-      slots.inbox.hidden = false;
-    }
-    todayEl.hidden = tab !== 'bugun';
+    const board = tab === 'sessionlar' && sessView === 'liste';
+    const onToday = tab === 'bugun';
+    jobs.home = onToday ? todayHome : null;
+    const over = onToday && jobs.covering;
+    // the one job page and the one inbox: an approval has one guarded place
+    const host = onToday ? todayEl : body;
+    if ((board || over) && jobs.el.parentElement !== host) host.append(jobs.el);
+    todayEl.hidden = !onToday;
+    today.el.hidden = over;
     chat.el.hidden = tab !== 'sohbet';
     projects.el.hidden = tab !== 'projeler';
-    jobs.el.hidden = !board;
+    jobs.el.hidden = !board && !over;
     slots.line.hidden = tab !== 'sessionlar' || sessView !== 'cizelge';
     schedule.el.hidden = tab !== 'sessionlar' || sessView !== 'zamanli';
     studio.el.hidden = tab !== 'sessionlar' || sessView !== 'studyo';
@@ -233,12 +289,22 @@ export function createBoard(
     renderAlert();
     if (tab === 'sohbet') chat.render();
     else if (tab === 'projeler') projects.render();
-    else if (board) {
-      jobs.render();
-      const was = covered;
-      covered = !!jobs.el.querySelector('.mar-jobs-list[hidden]');
-      if (covered !== was) todayEl.scrollTop = 0;
-    } else if (tab === 'sessionlar') {
+    else if (onToday) {
+      if (over) {
+        const had = jobs.el.contains(document.activeElement);
+        jobs.render();
+        if (jobs.covering) return;
+        // the job is gone, or its form was sent
+        jobs.el.hidden = true;
+        today.el.hidden = false;
+        if (had) standOn ??= '';
+      }
+      today.render();
+      const id = standOn;
+      standOn = null;
+      if (id !== null && !o.capture) today.focusJob(id);
+    } else if (board) jobs.render();
+    else if (tab === 'sessionlar') {
       if (sessView === 'zamanli') schedule.render();
       else if (sessView === 'studyo') studio.render();
     } else if (summary()) report.render();
@@ -255,6 +321,8 @@ export function createBoard(
   }
   const setTab = (t: Tab): void => {
     if (t === tab) return;
+    // a job opened from Bugün is closed with it
+    if (tab === 'bugun' && jobs.covering) jobs.query = '';
     tab = t;
     // no search field there: nothing may be filtered unseen
     if (t === 'bugun') jobs.query = '';
@@ -291,6 +359,8 @@ export function createBoard(
     else setTab('sessionlar');
   };
   const openSection = (id: FrameSection): void => {
+    // the menu leads to the page, not to the job over it
+    if (id === 'bugun' && !onTodayPage()) jobs.query = '';
     if (id === 'bugun' || id === 'sohbet') setTab(id);
     else if (id === 'dosyalar') setTab(filesTab);
     else setSessView(id === 'ayarlar' ? setView : 'liste');
@@ -350,8 +420,9 @@ export function createBoard(
   return {
     el,
     menu,
-    title: () => (FRAME.sections.find(([id]) => id === section()) ?? FRAME.sections[0])[1],
-    today: () => tab === 'bugun',
+    title,
+    heading: () => (onTodayPage() ? today.title() : title()),
+    today: onTodayPage,
     chatOpen: () => tab === 'sohbet',
     line: () => tab === 'sessionlar' && sessView === 'cizelge',
     setWaiting(n, hint) {
@@ -377,6 +448,9 @@ export function createBoard(
       if (t === 'bugun') {
         tab = t;
         jobs.query = '';
+        // `bugun:@is,<job id>`: a job opened from there (TASK-757)
+        const m = /^@is,(.+)$/.exec(arg);
+        if (m) jobs.open(m[1]);
       }
       if (A.tabs.some(([id]) => id === t)) tab = t as AdminTab;
       if (t === 'sessionlar') {
@@ -444,6 +518,7 @@ export function createBoard(
       studio.dispose();
       chat.dispose();
       search.removeEventListener('input', onSearch);
+      today.dispose();
       projects.dispose();
       jobs.dispose();
       kb.dispose();

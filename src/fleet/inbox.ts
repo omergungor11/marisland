@@ -1,6 +1,8 @@
 /** What waits for the user (TASK-722): order, count, the open item. Pure, no DOM. */
 import { FLEET_GATE as G } from '../content/fleet.ts';
 import { INBOX } from '../content/inbox.ts';
+import { JOBS } from '../content/session-view.ts';
+import { THEMES } from '../content/themes.ts';
 import { isLive, type FleetGate, type FleetSession, type RouteRun } from './protocol.ts';
 import { formatDuration, gateLineShown, pendingGates } from './rows.ts';
 import { askOf, workState } from './state.ts';
@@ -136,6 +138,16 @@ export function waitingSummary(items: readonly InboxItem[]): string {
   ].join(' · ');
 }
 
+/** What it asks, in one sentence (TASK-757). */
+export const questionText = (it: InboxItem): string =>
+  it.kind === 'gate'
+    ? INBOX.gate.wants(THEMES[it.gate.toIsland].displayName)
+    : it.kind === 'ask'
+      ? INBOX.ask.said(it.what)
+      : it.run.status === 'paused'
+        ? JOBS.routePaused(it.run.why ?? '')
+        : JOBS.routeCut;
+
 export const sinceText = (since: number, now: number): string =>
   now - since < 60_000 ? INBOX.sinceNow : INBOX.since(formatDuration(now - since));
 
@@ -153,10 +165,6 @@ export function openItem(
   if (at >= 0) for (const id of before.slice(at + 1)) if (now.includes(id)) return id;
   return now[0] ?? null;
 }
-
-/** The item after `open` (wraps): "Sonraki". */
-export const nextItem = (ids: readonly string[], open: string | null): string | null =>
-  ids.length ? ids[(ids.indexOf(open ?? '') + 1) % ids.length] : null;
 
 /** Answered hand-offs that still show their line, the latest first ("izin verildi · 2 dk"). */
 export function answeredLines(
