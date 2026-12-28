@@ -137,7 +137,7 @@ export function jobRow(job: Job, now: number, tzMin: number, connected: boolean)
   };
 }
 
-/** `archive`: jobs the user put away in İşler; they have no row here. */
+/** `archive`: jobs the user put away in İşler; they have no row and are not counted. */
 export function buildToday(
   store: Store,
   now: number,
@@ -156,7 +156,7 @@ export function buildToday(
     .sort((a, b) => urgent(b) - urgent(a) || ended(b) - ended(a) || tie(a, b));
   return {
     link: store.connected ? 'on' : store.ready ? 'lost' : 'none',
-    counts: countJobs(jobs, now, tzMin),
+    counts: countJobs(jobs, now, tzMin, archive),
     running: running.slice(0, T.rows).map((j) => jobRow(j, now, tzMin, store.connected)),
     finished: finished.slice(0, T.rows).map((j) => jobRow(j, now, tzMin, store.connected)),
     first: jobs.length === 0,

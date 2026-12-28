@@ -128,11 +128,12 @@ describe('Bugün (TASK-757)', () => {
     expect(t.counts.finished).toBe(4);
   });
 
-  it('an archived job has no row; the number still counts it', () => {
+  it('an archived job has no row and is not counted, on the command card either', () => {
     const s = store([sess('bad', { status: 'error' }), sess('ok')]);
     const t = buildToday(s, NOW, TZ, new Set(['req-bad']));
     expect(t.finished.map((r) => r.id)).toEqual(['req-ok']);
-    expect(t.counts.finished).toBe(2);
+    expect(t.counts).toMatchObject({ finished: 1, failed: 0 });
+    expect(storeCounts(s, NOW, TZ, new Set(['req-bad']))).toEqual(t.counts);
   });
 
   it('empty days and a missing bridge are told apart', () => {

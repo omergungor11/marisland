@@ -10,9 +10,10 @@
  *
  * A terminal job whose turn merely ended is in **none**: it is open, nothing runs and nothing is
  * asked. İşler lists it apart ("Açık terminal, sıra sende"), the report says how many there are.
- * A job that ended before today is in none either.
+ * A job that ended before today is in none either, and so is one the user archived: it has no row
+ * (TASK-761). The report still counts it, it tells what was done.
  */
-import { buildJobs, type Board, type Job } from './jobs.ts';
+import { buildJobs, isArchived, type Board, type Job } from './jobs.ts';
 import { isLive, type FleetIsland } from './protocol.ts';
 import { dayStart } from './stats.ts';
 
@@ -35,12 +36,18 @@ export function groupOfJob(job: Job, from: number): JobGroup | null {
   return (job.endedAt ?? job.updatedAt) >= from ? 'finished' : null;
 }
 
-export function countJobs(jobs: readonly Job[], now: number, tzMin: number): Counts {
+/** `archive`: jobs the user put away in İşler. */
+export function countJobs(
+  jobs: readonly Job[],
+  now: number,
+  tzMin: number,
+  archive?: ReadonlySet<string>,
+): Counts {
   const from = dayStart(now, tzMin);
   const c: Counts = { waiting: 0, running: 0, finished: 0, failed: 0, stopped: 0 };
   for (const j of jobs) {
     const g = groupOfJob(j, from);
-    if (!g) continue;
+    if (!g || isArchived(j, archive)) continue;
     c[g]++;
     if (g !== 'finished') continue;
     if (j.failed) c.failed++;
@@ -53,7 +60,8 @@ export const storeCounts = (
   store: Parameters<typeof buildJobs>[0],
   now: number,
   tzMin: number,
-): Counts => countJobs(buildJobs(store, now), now, tzMin);
+  archive?: ReadonlySet<string>,
+): Counts => countJobs(buildJobs(store, now), now, tzMin, archive);
 
 /** İşler: the three columns as their heads count them (the board's filters already applied). */
 export const boardCounts = (board: Board, now: number, tzMin: number): Counts =>
