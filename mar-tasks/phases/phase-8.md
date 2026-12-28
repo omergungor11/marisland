@@ -131,3 +131,20 @@ A job is opened from Bugün, from "İşi gör" and from İşler, and lands on a 
   **Not yours:** TASK-760's files (`files.ts`, `board-kb/projects/brand/report/schedule/studio`), running now; `give.ts`, `route-card.ts`, `inbox.ts` beyond an export.
 - New text at least 13 px, targets at least 32 px, measured with a script. Shots: the job page in its four states, İşler, the filter open, the timeline, two phone frames.
 - Measure and report: clicks from the closed panel to a read result and to an opened result file.
+
+### TASK-763: a job from the terminal can be answered and continued in the panel (general-purpose, port 4190, tag t763)
+The user opened a waiting job that was started in the terminal: the card says "Soru sordu", not which question, and there is no field and no button. Goal: whoever opens a waiting job reads what is asked and
+can go on from there.
+- **What is asked:** the question and its options (`AskUserQuestion`), or that a plan waits (`ExitPlanMode`) with the plan's text, or, when the turn just ended, the last thing it wrote. This changes D-207
+  for exactly these named fields: read by `transcript.ts` only, scrubbed and capped like titles, sent only as the answer to a request for one opened job, never in the snapshot, a file or a log.
+- **"Buradan devam et":** options as buttons that fill the answer, a text field, one main button. The bridge continues a **copy** (`--resume <id> --fork-session`) as a panel session with its own id in the
+  project's directory; the terminal's own conversation is never written to. Said before the press, in plain words: a copy goes on here, the window in the terminal stays as it is and must not be answered,
+  too; it costs quota. Afterwards the page shows the new job, which names where it came from.
+- **When not:** the job is working right now (two would write the same files), its directory is no project of the panel, it is a subagent, the limits are reached, the bridge is off. The server decides, the
+  page says why in one sentence and what to do. Second way, always there: "Terminal komutunu kopyala" (`claude --resume <id>`).
+- **Safety:** same key, origin check, concurrency and cost limits, permission mode and tool limits as any job of the panel; nothing the terminal session was allowed carries over. id and directory come from
+  the bridge's own scan, never from the client. One press starts one copy, a double click too. Nothing under `~/.claude` is written by our code.
+- **Everywhere it waits:** the narrow card on the map, the job page, Bugün and the terminal strip lead to the same form (one component). "salt okunur" and "panel yalnız izler" go; with sample data the form
+  works and says that it is a sample.
+- Tests with the fake CLI of the bridge tests: the exact argv, refusals, double press, scrubbing, no text in the snapshot. No real `claude` run: how the CLI treats an open question in a copy is one of the
+  things the user's first real try has to show; say in the report what was not proven.
