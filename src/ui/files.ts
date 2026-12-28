@@ -437,13 +437,15 @@ export function createFilesPage(
       loadTree();
     const v = top();
     if (!v) return renderList();
-    if (v.k === 'project' && !projects.projects().some((p) => p.id === v.id)) return pop();
+    // a link opened before the bridge's first word: nothing is known yet, so nothing is missing either
+    const known = store.ready || (v.k !== 'project' && v.k !== 'brand');
+    if (known && v.k === 'project' && !projects.projects().some((p) => p.id === v.id)) return pop();
     put(title, titleOf(v));
     const from = stack.at(-2);
     const to = from ? titleOf(from) : T.back;
     put(backBtn, `‹ ${to}`);
     backBtn.setAttribute('aria-label', T.backLabel(to));
-    views[v.k].render();
+    if (known) views[v.k].render();
   }
 
   // ---- events ---------------------------------------------------------------------------------
