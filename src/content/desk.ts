@@ -31,7 +31,7 @@ export const DESK = {
       tall: 194,
       short: 124,
       /** Viewport height from which the tall one fits. */
-      tallFrom: 700,
+      tallFrom: 800,
       bottom: 28,
       phoneMargin: 8,
     },
@@ -52,7 +52,7 @@ export const DESK = {
       /** Height the card needs to stand on the terminal strip; else the strip narrows or goes. */
       stackMin: { narrow: 560, wide: 440 },
       /** Header and tool rows of the full panel over the timeline, and its padding (px). */
-      chrome: { top: 128, x: 40, bottom: 20 },
+      chrome: { top: 128, x: 40, phoneX: 18, bottom: 20 },
     },
     /** Compass box (`styles.ts`). */
     compass: { right: 16, top: 16, size: 64 },
@@ -66,8 +66,8 @@ export const DESK = {
       { minH: 640, row: 19, rows: 10 },
       { minH: 880, row: 22, rows: 12 },
     ],
-    /** Timeline inside the panel: row height, most rows. */
-    line: { row: 24, max: 22, min: 8 },
+    /** Timeline inside the panel: row height, rows, width under which its head drops words. */
+    line: { row: 24, max: 22, min: 8, tightW: 560 },
     headH: 38,
     axisH: 16,
     padY: 6,

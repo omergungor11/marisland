@@ -139,8 +139,12 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
   let trail: InspectorView[] = [];
   /** Bugün was on screen at the last render. */
   let inToday = false;
-  /** Where the focus was when the keyboard opened the card. */
+  /** Where the focus was when the card opened: closing gives it back. */
   let opener: HTMLElement | null = null;
+  const remember = (byKey: boolean): void => {
+    const a = document.activeElement as HTMLElement | null;
+    if ((!view || byKey) && !el.contains(a)) opener = a;
+  };
 
   const shared = {
     store,
@@ -277,7 +281,8 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     }
     newBtn.hidden = v.kind !== 'list' || !v.island;
     modeBtn.hidden = wide;
-    giveBtn.hidden = !wide;
+    // Sohbet has its own button for the same thing
+    giveBtn.hidden = !wide || board.chatOpen();
   };
 
   /** Put the view's parts on screen. */
@@ -359,6 +364,8 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       if (!el.contains(t)) return;
       e.preventDefault();
       t?.blur();
+      // the keyboard stays in the card: the next Esc steps back or closes
+      takeFocus();
       return;
     }
     if (view.kind !== 'board' && o.cardOpen()) return;
@@ -385,7 +392,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     },
     open(v, byKey = false) {
       if (v.kind === 'session' && !store.sessions.has(v.id)) return;
-      if (byKey) opener = document.activeElement as HTMLElement | null;
+      remember(byKey);
       go(v, 'reset');
       if (byKey) takeFocus();
     },
@@ -394,14 +401,14 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       return view?.kind === 'board' && board.line();
     },
     compose(text) {
-      opener = document.activeElement as HTMLElement | null;
+      remember(true);
       go({ kind: 'board' }, 'reset');
       const ok = board.compose(text);
       o.onChange();
       return ok;
     },
     showBoard(spec, byKey = false) {
-      if (byKey) opener = document.activeElement as HTMLElement | null;
+      remember(byKey);
       board.show(spec);
       go({ kind: 'board' }, 'reset');
       if (byKey) takeFocus();
@@ -418,12 +425,13 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       trail = [];
       term.close();
       el.classList.remove('mar-insp-on', 'mar-insp-wide');
-      if (had) {
-        if (opener?.isConnected) opener.focus({ preventScroll: true });
-        else (document.activeElement as HTMLElement | null)?.blur();
-      }
+      const to = opener;
       opener = null;
+      // first: the command card, where the focus came from, is hidden beside the full panel
       o.onView();
+      if (!had) return;
+      if (to?.isConnected) to.focus({ preventScroll: true });
+      if (el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     },
     setQuery: list.setQuery,
     firstLive(now) {

@@ -625,7 +625,7 @@ export function createHud(
         toolsBtn.classList.toggle('mar-on', state.tour);
       }
       if (s.admin !== undefined) {
-        adminBtn.hidden = (state.admin ?? 'off') === 'off';
+        adminBtn.hidden = (state.admin ?? 'off') !== 'closed';
       }
       if (s.waiting !== undefined) {
         badge.hidden = !s.waiting;

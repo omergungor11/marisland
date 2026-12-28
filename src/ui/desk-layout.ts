@@ -57,13 +57,19 @@ const BAR_W = L.bar.dial + L.bar.gap + L.bar.tools;
 
 const barBox = (l: number, t: number): Box => ({ l, t, r: l + BAR_W, b: t + L.bar.h });
 
-function lineSize(p: Box, menu: number): LineSize {
+/** `phone`: the menu stands under the screens, the paddings are smaller. */
+function lineSize(p: Box, phone = false): LineSize {
   const { chrome } = L.inspector;
   const { row, min, max } = L.line;
   const head = L.headH + L.axisH + L.padY;
-  const room = p.b - p.t - chrome.top - chrome.bottom - head;
+  const room = p.b - p.t - chrome.top - chrome.bottom - head - (phone ? L.menu.row : 0);
   const rows = clamp(Math.floor(room / row), min, max);
-  return { w: p.r - p.l - menu - chrome.x, h: head + rows * row, row, rows };
+  return {
+    w: p.r - p.l - (phone ? chrome.phoneX : L.menu.width + chrome.x),
+    h: head + rows * row,
+    row,
+    rows,
+  };
 }
 
 /** Width of the full panel: its screens get `wideRoom` while the map keeps `minFree`. */
@@ -106,7 +112,7 @@ export function deskLayout(
       const box = { l: vw - S.margin - w, t: S.margin, r: vw - S.margin, b: vh - S.margin };
       out.inspector = box;
       out.barAt = 'off';
-      if (wide) out.line = lineSize({ ...box, b: box.b - L.menu.row }, 0);
+      if (wide) out.line = lineSize(box, true);
     } else if (fleet) {
       out.commandShort = true;
       const b = vh - C.phoneMargin;
@@ -128,7 +134,7 @@ export function deskLayout(
     if (out.inspector) {
       out.inspector.b = vh - L.barClear;
       if (beside) out.compassShift = vw - box.l;
-      if (wide) out.line = lineSize(out.inspector, L.menu.width);
+      if (wide) out.line = lineSize(out.inspector);
     }
     return out;
   }
@@ -150,7 +156,7 @@ export function deskLayout(
 
   if (open && !beside) {
     out.barAt = 'off';
-    if (wide) out.line = lineSize(out.inspector as Box, L.menu.width);
+    if (wide) out.line = lineSize(out.inspector as Box);
     return out;
   }
 
@@ -158,7 +164,7 @@ export function deskLayout(
   if (open) out.compassShift = vw - box.l;
   out.compass = { l: right - K.right - K.size, t: K.top, r: right - K.right, b: K.top + K.size };
   if (wide) {
-    out.line = lineSize(box, L.menu.width);
+    out.line = lineSize(box);
     out.barAt = 'low';
     out.bar = barBox(m, (out.strip ? out.strip.t - gap : vh - m) - L.bar.h);
     return out;

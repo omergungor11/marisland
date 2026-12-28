@@ -37,6 +37,7 @@ export interface Board {
   title(): string;
   /** The open section is Bugün: the inbox stands in it. */
   today(): boolean;
+  chatOpen(): boolean;
   /** The timeline is on screen (while the panel is). */
   line(): boolean;
   /** Work waiting for the user: the number in the menu. */
@@ -350,6 +351,7 @@ export function createBoard(
     menu,
     title: () => (FRAME.sections.find(([id]) => id === section()) ?? FRAME.sections[0])[1],
     today: () => tab === 'bugun',
+    chatOpen: () => tab === 'sohbet',
     line: () => tab === 'sessionlar' && sessView === 'cizelge',
     setWaiting(n) {
       if (n === waiting) return;

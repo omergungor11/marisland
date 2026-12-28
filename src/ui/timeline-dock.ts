@@ -1,5 +1,4 @@
 import { DESK } from '../content/desk.ts';
-import { DOCK_TERM } from '../content/dock-term.ts';
 import { FLEET_PANEL as P } from '../content/fleet.ts';
 import { TERMINAL_VIEW, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
@@ -374,7 +373,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
       if (!size) return;
       el.style.width = px(size.w);
       el.style.height = px(size.h);
-      el.classList.toggle('mar-tl-tight', size.w < DOCK_TERM.tightW);
+      el.classList.toggle('mar-tl-tight', size.w < DESK.layout.line.tightW);
       width = size.w - 2 * DESK.layout.padX - DESK.layout.laneHead;
     },
     render(at) {
