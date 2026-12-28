@@ -2,6 +2,13 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-248: The job page says it in words, one main action per state (TASK-759) — 2026-12-28
+
+**Decision.** `ui/job-page.ts` with the pure `fleet/job-view.ts`: title, one line of state, then what matters for that state (question, what it does now, result and files, why it broke off), one main
+button, the rest behind "Diğer". Agent, model, turns, cost, ids, raw reason and the command log stand under "Teknik ayrıntılar", which reads the log only while it is open. İşler has the row of Bugün
+(`ui/today.ts`), three groups, one "Süz"; the timeline is the other view of the page and opens the same job page. Answering stays in Bugün's card: no second approval path.
+**Open.** Rows on a project's page and in the report still open the session view.
+
 ## D-247: A plan step ends by the approved dollars; out of turns is a pause — 2026-12-28
 
 **Context.** First real plan of the user: the Research step read code, wrote and ran a measurement, and was cut at the island's 15 turns ($1.16 of $8) before it wrote its findings. The route ended as an
