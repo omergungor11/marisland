@@ -24,7 +24,7 @@ export const REPORT = {
     ['week', 'Hafta'],
   ] as const,
   kindLabel: 'Rapor dönemi',
-  fleet: 'Tüm filo',
+  fleet: 'Tüm ekip',
   scopeLabel: 'Ada',
   prevPeriod: 'Önceki dönem',
   nextPeriod: 'Sonraki dönem',

@@ -233,6 +233,7 @@ export function createInbox(o: InboxOptions): Inbox {
     for (const { job, items: mine } of jobs) {
       const e = entries.get(job) as Entry;
       e.title.hidden = mine.length < 2;
+      e.li.classList.toggle('mar-inb-multi', mine.length > 1);
       if (mine.length > 1) put(e.title, I.entry(requestTitle(store, job) || job, mine.length));
       e.order = syncKeyed(
         nodes,

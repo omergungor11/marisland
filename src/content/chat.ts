@@ -285,22 +285,22 @@ export const CHAT_VIEW = {
 export const ROUTE_WHY = {
   shape: 'Plan kartı çıkmadı: öneri beklenen biçimde değil.',
   title: (max: number): string =>
-    `Rota kartı çıkmadı: başlık boş, birden çok satır ya da ${max} karakterden uzun.`,
+    `Plan kartı çıkmadı: başlık boş, birden çok satır ya da ${max} karakterden uzun.`,
   none: 'Plan kartı çıkmadı: planda adım yok.',
   many: (max: number): string =>
-    `Rota kartı çıkmadı: araştırmayla birlikte en çok ${max} adım olabilir.`,
-  island: (n: number): string => `Rota kartı çıkmadı: ${n}. adımdaki ada bir planda çalışamaz.`,
+    `Plan kartı çıkmadı: araştırmayla birlikte en çok ${max} adım olabilir.`,
+  island: (n: number): string => `Plan kartı çıkmadı: ${n}. adımdaki ada bir planda çalışamaz.`,
   task: (n: number, max: number): string =>
-    `Rota kartı çıkmadı: ${n}. adımın görevi boş ya da ${max} karakterden uzun.`,
+    `Plan kartı çıkmadı: ${n}. adımın görevi boş ya da ${max} karakterden uzun.`,
   gives: (n: number, max: number): string =>
-    `Rota kartı çıkmadı: ${n}. adım ne teslim edeceğini söylemiyor ya da bunu tek satırda, en çok ${max} karakterle yazmıyor.`,
+    `Plan kartı çıkmadı: ${n}. adım ne teslim edeceğini söylemiyor ya da bunu tek satırda, en çok ${max} karakterle yazmıyor.`,
   /** `n` = 0: the title. */
   hidden: (n: number): string =>
-    `Rota kartı çıkmadı: ${n ? `${n}. adımda` : 'başlıkta'} görünmeyen ya da yanıltıcı karakter var.`,
-  brand: 'Rota kartı çıkmadı: öneri bu sohbetin markası için değil ya da marka kayıtlı değil.',
-  project: 'Rota kartı çıkmadı: öneri bu markada kayıtlı olmayan bir projeyi gösteriyor.',
-  research: 'Rota kartı çıkmadı: önce araştırma gerekiyor ama Araştırma adası kullanılamıyor.',
-  failed: 'Rota kartı çıkmadı: öneri denetlenemedi. Yeniden iste.',
+    `Plan kartı çıkmadı: ${n ? `${n}. adımda` : 'başlıkta'} görünmeyen ya da yanıltıcı karakter var.`,
+  brand: 'Plan kartı çıkmadı: öneri bu sohbetin markası için değil ya da marka kayıtlı değil.',
+  project: 'Plan kartı çıkmadı: öneri bu markada kayıtlı olmayan bir projeyi gösteriyor.',
+  research: 'Plan kartı çıkmadı: önce araştırma gerekiyor ama Araştırma adası kullanılamıyor.',
+  failed: 'Plan kartı çıkmadı: öneri denetlenemedi. Yeniden iste.',
   old: 'Bu plan eski biçimde kaydedilmiş, onaylanamaz. Yeniden iste.',
 } as const;
 

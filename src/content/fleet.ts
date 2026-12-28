@@ -670,8 +670,17 @@ export const ADMIN = {
   },
   /** Projeler tab. */
   projects: {
+    /** Jobs (`fleet/counts.ts`); the card's head is narrow: what is zero is left out. */
     counts: (waiting: number, running: number, finished: number): string =>
-      `${waiting} iş seni bekliyor · ${running} sürüyor · ${finished} bugün bitti`,
+      [
+        waiting ? `${waiting} bekliyor` : '',
+        running ? `${running} sürüyor` : '',
+        finished ? `${finished} bitti` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ') || 'iş yok',
+    countsTip: (waiting: number, running: number, finished: number): string =>
+      `${waiting} iş seni bekliyor · ${running} iş sürüyor · ${finished} iş bugün bitti`,
     noAgents: 'Henüz agent yok',
     start: 'Bu projede başlat',
     startGo: 'Başlat',

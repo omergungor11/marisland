@@ -218,6 +218,7 @@ export function createProjectsTab(o: BoardContext, openChat: (id: string) => voi
     c.key = key;
     c.head.innerHTML = `<b class="mar-acard-name">${esc(p.name)}</b><code class="mar-acard-dir" title="${esc(p.dir)}">${esc(shortDir(p.dir))}</code>${p.note ? `<p class="mar-acard-note">${esc(p.note)}</p>` : ''}`;
     c.counts.textContent = A.projects.counts(n.waiting, n.running, n.finished);
+    c.counts.title = A.projects.countsTip(n.waiting, n.running, n.finished);
     c.chips.innerHTML = ss.length
       ? ss.map(chipHtml).join('')
       : `<span class="mar-achips-empty">${esc(A.projects.noAgents)}</span>`;
