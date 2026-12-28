@@ -1,5 +1,6 @@
 import { DESK } from '../content/desk.ts';
 import { FLEET_PANEL as P } from '../content/fleet.ts';
+import { TODAY } from '../content/inbox.ts';
 import { TERMINAL_VIEW, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
@@ -141,7 +142,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
         .join('')}</div>
     </header>
     <div class="mar-tl-body"><div class="mar-tl-grid" aria-hidden="true"></div></div>
-    <p class="mar-tl-empty" hidden>${esc(C.empty)}</p>
+    <p class="mar-tl-empty" hidden></p>
     <div class="mar-tl-tip" role="tooltip" id="mar-tl-tip"></div>`;
   root.appendChild(el);
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
@@ -404,10 +405,13 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
       }
       const jobs = buildJobs(store, now);
       put(liveEl, P.runningCount(countJobs(jobs, now, tz).running));
-      offEl.hidden = store.connected;
+      offEl.hidden = store.connected || !store.ready;
       olderBtn.hidden = older === 0;
       put(olderBtn, C.older(older));
       emptyEl.hidden = all.length > 0;
+      // without a word from a bridge nothing is known: no "no jobs"
+      const known = store.connected || store.ready;
+      put(emptyEl, known ? C.empty : TODAY.link.none.replace(/`/g, ''));
       for (const b of spansEl.children as unknown as HTMLElement[]) {
         const v = Number(b.dataset.span);
         b.setAttribute('aria-pressed', String(v === pinned));

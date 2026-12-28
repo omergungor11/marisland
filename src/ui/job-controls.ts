@@ -84,7 +84,7 @@ export interface ReplyBox {
 export function createReplyBox(): ReplyBox {
   const el = document.createElement('div');
   el.className = 'mar-jreply';
-  el.innerHTML = `<textarea class="mar-aprompt" rows="2" spellcheck="false" placeholder="${esc(J.reply.placeholder)}"></textarea><div><button class="mar-abtn" type="button" data-act="reply-cancel">${esc(J.reply.cancel)}</button><button class="mar-jact" type="button" data-act="reply-send"></button></div>`;
+  el.innerHTML = `<textarea rows="3" spellcheck="false" placeholder="${esc(J.reply.placeholder)}"></textarea><p class="mar-jquiet">${esc(J.reply.hint)}</p><div><button class="mar-jact" type="button" data-tone="quiet" data-act="reply-cancel">${esc(J.reply.cancel)}</button><button class="mar-jact" type="button" data-act="reply-send"></button></div>`;
   const field = el.querySelector('textarea') as HTMLTextAreaElement;
   const [cancel, send] = el.querySelectorAll('button');
   return {
@@ -147,15 +147,15 @@ export function createRedoForm(): RedoForm {
   el.className = 'mar-jredo';
   const R = J.redo;
   const select = (name: string, label: string): string =>
-    `<label data-row="${name}"><span>${esc(label)}</span><select class="mar-ainput" data-redo="${name}" data-k="redo:${name}"></select></label>`;
+    `<label data-row="${name}"><span>${esc(label)}</span><select data-redo="${name}" data-k="redo:${name}"></select></label>`;
   el.innerHTML = `
-    <button class="mar-asf mar-job-back" type="button" data-act="back" aria-label="${esc(J.backLabel)}">‹ ${esc(J.back)}</button>
+    <button class="mar-job-back" type="button" data-act="back" aria-label="${esc(J.backLabel)}">‹ ${esc(J.back)}</button>
     <h3 class="mar-job-title" tabindex="-1">${esc(R.head)}</h3>
     <p class="mar-jquiet">${esc(R.hint)}</p>
     ${select('island', R.island)}${select('agent', STUDIO.pick.label)}${select('project', R.project)}
-    <label data-row="text"><span>${esc(R.prompt)}</span><textarea class="mar-aprompt" rows="6" spellcheck="false" data-redo="text" data-k="redo:text"></textarea></label>
+    <label data-row="text"><span>${esc(R.prompt)}</span><textarea rows="6" spellcheck="false" data-redo="text" data-k="redo:text"></textarea></label>
     <p class="mar-jredo-note" role="status"></p>
-    <div class="mar-jredo-acts"><button class="mar-abtn" type="button" data-act="redo-cancel" data-k="redo:cancel">${esc(R.cancel)}</button><button class="mar-jact" type="button" data-act="redo-go" data-k="redo:go"></button></div>`;
+    <div class="mar-jredo-acts"><button class="mar-jact" type="button" data-tone="quiet" data-act="redo-cancel" data-k="redo:cancel">${esc(R.cancel)}</button><button class="mar-jact" type="button" data-act="redo-go" data-k="redo:go"></button></div>`;
   const q = <E extends Element>(s: string): E => el.querySelector(s) as E;
   const island = q<HTMLSelectElement>('[data-redo="island"]');
   const agent = q<HTMLSelectElement>('[data-redo="agent"]');

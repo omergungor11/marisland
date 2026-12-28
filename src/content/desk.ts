@@ -73,13 +73,13 @@ export const DESK = {
       { minH: 880, row: 22, rows: 12 },
     ],
     /** Timeline inside the panel: row height, rows, width under which its head drops words. */
-    line: { row: 24, max: 22, min: 8, tightW: 560 },
-    headH: 38,
-    axisH: 16,
+    line: { row: 34, max: 22, min: 8, tightW: 560 },
+    headH: 42,
+    axisH: 20,
     padY: 6,
     padX: 10,
     /** Lane head column: disc, name, "+N", "+". */
-    laneHead: 146,
+    laneHead: 162,
     /** Content width under which the screens use their two-column layout. */
     boardNarrow: 620,
   },
@@ -105,24 +105,26 @@ export const DESK = {
     /** The drawn bar is the true duration, never under this (px). */
     minBar: 5,
     /** Click / focus box of a short bar (px). */
-    minHit: 24,
-    /** Px a short live bar keeps free on its left for its title (finished sessions make room). */
-    liveTitle: 110,
+    minHit: 32,
     /** Free px kept between two boxes of a row. */
     rowGap: 3,
     /** The title goes inside a bar this wide, beside a shorter one when `outMin` px are free. */
     inMin: 58,
-    outMin: 46,
-    outMax: 230,
+    outMin: 60,
+    outMax: 340,
     /** Px per character of the bar label font: reserves room for a title beside its bar. */
-    charPx: 6.1,
+    charPx: 6.7,
+    /** Beside the title, in a bar and beside one: its glyphs and air; and what the duration takes. */
+    inPad: 34,
+    outPad: 28,
+    durPx: 74,
     /** A terminal session's mark fits a bar this wide. */
     markMin: 22,
     /** Bars this wide also carry the duration. */
     durMin: 118,
     /** Tick steps; the first one at least `tickPx` wide is used. */
     steps: [30 * MIN, HOUR, 2 * HOUR, 3 * HOUR, 4 * HOUR, 6 * HOUR, 12 * HOUR, DAY, 2 * DAY],
-    tickPx: 58,
+    tickPx: 66,
     /** No tick label this close to the left edge / the "now" label (px). */
     tickEdge: [14, 46] as const,
   },
@@ -137,7 +139,7 @@ export const DESK = {
     older: (n: number): string => `${n} eski adım`,
     olderHint: 'Bu aralıktan eski adımları listede aç',
     offline: 'Bridge koptu, son bilinen durum',
-    empty: 'Henüz iş yok. Bir adanın + düğmesiyle ya da bir bota tıklayarak başlat.',
+    empty: 'Henüz iş yok. “Yeni iş ver”e basarak ilkini başlat.',
     spans: 'Zaman aralığı',
     now: 'şimdi',
     hidden: (n: number): string => `+${n}`,
@@ -151,8 +153,8 @@ export const DESK = {
     back: 'Geri',
   },
   fonts: {
-    bar: "700 11.5px/1 'Nunito',sans-serif",
-    name: "600 13px/1 'Fredoka',sans-serif",
+    bar: "700 13px/1 'Nunito',sans-serif",
+    name: "600 14px/1 'Fredoka',sans-serif",
   },
   colors: {
     /** Waiting for the user (solid) and for a hand-off only (pale, dashed edge). */

@@ -1,11 +1,9 @@
-import { ADMIN, FLEET_DURATION, FLEET_TERM } from '../content/fleet.ts';
+import { ADMIN } from '../content/fleet.ts';
 import { TODAY } from '../content/inbox.ts';
-import { SCHEDULE } from '../content/schedule.ts';
-import { JOBS as J, WORK_STATE } from '../content/session-view.ts';
+import { JOBS as J } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import { boxKey, createDrafts } from '../fleet/composer.ts';
-import { countJobs, groupOfJob } from '../fleet/counts.ts';
-import { sinceText } from '../fleet/inbox.ts';
+import { groupOfJob } from '../fleet/counts.ts';
 import {
   jobActions,
   replyTarget,
@@ -16,71 +14,67 @@ import {
   type JobActions,
 } from '../fleet/job-actions.ts';
 import { createMarkStore, pruneMarks, setMark } from '../fleet/job-marks.ts';
-import { createSure } from '../fleet/sure.ts';
+import { filterWords } from '../fleet/job-view.ts';
 import {
   boardOf,
   buildJobs,
   DEFAULT_FILTERS,
   filtersActive,
-  jobLine,
   PROJECT_ALL,
   PROJECT_NONE,
-  stepsDone,
-  summaryText,
-  waitText,
   type Board,
   type Job,
   type JobColumn,
   type JobFilters,
-  type JobStep,
   type JobWait,
 } from '../fleet/jobs.ts';
-import type { FleetProject, FleetSession } from '../fleet/protocol.ts';
-import { reasonText } from '../fleet/reason.ts';
-import { costText, turnsText, workText } from '../fleet/report.ts';
-import { clipWords, tidyPaths } from '../fleet/report-text.ts';
-import { formatDuration, glyphSvg, sessionSpan, syncKeyed, terminalMark } from '../fleet/rows.ts';
-import { pageOf, relTime } from '../fleet/sessions.ts';
-import { dayStart, longRunning } from '../fleet/stats.ts';
+import type { KbTreeResponse } from '../fleet/kb.ts';
+import type { FleetProject } from '../fleet/protocol.ts';
+import { syncKeyed } from '../fleet/rows.ts';
+import { pageOf } from '../fleet/sessions.ts';
+import { dayStart } from '../fleet/stats.ts';
 import { usableAgents } from '../fleet/studio-view.ts';
-import { isTerminal, stateGlyph, whoOf } from '../fleet/state.ts';
+import { createSure } from '../fleet/sure.ts';
+import { jobRow } from '../fleet/today.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import type { BoardContext } from './board-context.ts';
-import { setHtml } from './dom.ts';
+import { guardSwap, put, setHtml } from './dom.ts';
 import { createJobMenu, createRedoForm, createReplyBox, type Redo } from './job-controls.ts';
+import { createJobFile } from './job-file.ts';
+import { createJobPage } from './job-page.ts';
 import { escHtml as esc } from './md.ts';
+import { drawJobRow, makeJobRow, type JobRowEl } from './today.ts';
 
 const F = ADMIN.sessions;
-const ST = ADMIN.stats;
-const LONG = { runMs: ST.longRunMs, openMs: ST.longOpenMs };
+const W = J.filter;
 const COLUMNS = ['waiting', 'running', 'done'] as const satisfies readonly JobColumn[];
 
 /** Deep links of the tab besides "open this job" (`admin=sessionlar:@…`, `board.ts`). */
-export type JobsShow = 'menu' | 'cevap' | 'tekrar' | 'sabit' | 'arsiv';
+export type JobsShow = 'menu' | 'cevap' | 'tekrar' | 'sabit' | 'arsiv' | 'suz' | 'ayrinti';
 
 /**
- * İşler tab (TASK-744, D-221; layout A of the Phase 7 study): jobs on a board of three columns
- * ("Seni bekliyor", "Çalışıyor", "Bitti"), one list on a narrow card. A card opens the job: every
- * step with what its report says, and from there the session view.
+ * İşler (TASK-744, D-221; the look of Phase 8 since TASK-759): the jobs in three groups under each
+ * other, in the rows of Bugün. A row opens the job (`job-page.ts`); its "…" has every action, and what
+ * waits or broke off has its first one as a button. Search and "Süz" stand in the panel's bar.
  *
- * No answer is sent from here. "Karar ver" opens the hand-off's card in the inbox, so an approval
+ * No answer is sent from here. "Cevapla" opens the hand-off's card in the inbox, so an approval
  * keeps its one guarded place (D-209).
  *
- * TASK-745: reply, stop, try again, pin and archive, by state (`fleet/job-actions.ts`). Nothing that
- * spends quota starts from one press: a reply is typed first, "try again" only fills a form.
+ * TASK-745: go on, stop, try again, pin and archive, by state (`fleet/job-actions.ts`). Nothing that
+ * spends quota starts from one press: a text is typed first, "try again" only fills a form.
  */
 export interface JobsTab {
   el: HTMLElement;
+  /** The search field and "Süz": the board shows them in its bar, over the list only. */
+  tools: HTMLElement;
   render(): void;
-  /** Tab label count ("30", or "4/30" once a filter or the search narrows the board). */
-  count(): string;
-  /** Search text (the board's search field while this tab is active); setting it shows the board. */
+  /** Search text; setting it shows the list. */
   query: string;
   /** Deep link: open this job (`done`: the first of the finished ones). */
   open(id: string): void;
-  /** Deep link: a job's menu, reply box or form; marks (capture only), ids joined by `~`. */
+  /** Deep link: a job's menu, reply box, form or technical fold, or "Süz"; marks (capture only), ids joined by `~`. */
   show(what: JobsShow, arg: string): void;
-  /** Close what is open (menu, reply box, form, job); false when the board is on screen already. */
+  /** Close what is open (menu, reply box, form, file, job); false when the list is on screen already. */
   back(): boolean;
   /** TASK-757: a job or its form is open, so the list is covered. */
   readonly covering: boolean;
@@ -88,6 +82,8 @@ export interface JobsTab {
   home: JobsHome | null;
   /** Jobs put away by the user. */
   archived(): ReadonlySet<string>;
+  /** Everything a job asked for is on screen (capture). */
+  settled(): Promise<void>;
   dispose(): void;
 }
 
@@ -99,15 +95,13 @@ export interface JobsHome {
   leave(id: string): void;
 }
 
-interface Card {
-  el: HTMLLIElement;
-  open: HTMLButtonElement;
+interface Card extends JobRowEl {
   more: HTMLButtonElement;
-  acts: HTMLElement;
   note: HTMLElement;
 }
 
 interface Column {
+  el: HTMLElement;
   head: HTMLElement;
   list: HTMLUListElement;
   none: HTMLElement;
@@ -126,78 +120,65 @@ function browserStorage(): Storage | null {
 }
 
 export function createJobsTab(
-  o: BoardContext & { openChat(id: string): void },
+  o: BoardContext & {
+    openChat(id: string): void;
+    iconFor(theme: ThemeId): string;
+    /** "Yeni iş ver". */
+    give(): void;
+  },
   projects: () => FleetProject[],
-  /** The tab cleared its search itself ("filtreleri temizle"). */
-  onQuery: () => void,
 ): JobsTab {
   const { store } = o;
   const el = document.createElement('div');
   el.className = 'mar-jobs';
+  const chips = (label: string, cls: string, items: string): string =>
+    `<div class="mar-jf-row ${cls}" role="group" aria-label="${esc(label)}"><span aria-hidden="true">${esc(label)}</span><div>${items}</div></div>`;
+  const chip = (attr: string, value: string, label: string, disc = ''): string =>
+    `<button type="button" ${attr}="${value}" aria-pressed="false">${disc}${esc(label)}</button>`;
   el.innerHTML = `
-    <div class="mar-jobs-list">
-      <div class="mar-jobs-bar">
-        <div class="mar-jobs-isles" role="group" aria-label="${esc(F.islandsLabel)}"><button class="mar-asf mar-jobs-all" type="button" data-sisle="" aria-pressed="true">${esc(F.islandsAll)}</button>${THEME_IDS.map(
-          (t) =>
-            `<button class="mar-asdisc" type="button" data-sisle="${t}" aria-pressed="false" style="--acc:${o.accents[t]}" title="${esc(THEMES[t].displayName)}" aria-label="${esc(THEMES[t].displayName)}"></button>`,
-        ).join('')}</div>
-        <select class="mar-asess-proj" data-sel="project" aria-label="${esc(F.project.label)}"></select>
-        <select class="mar-asess-proj" data-sel="period" aria-label="${esc(F.periodLabel)}">${F.period
-          .map(([v, l]) => `<option value="${v}">${esc(l)}</option>`)
-          .join('')}</select>
-        <button class="mar-asf mar-jobs-filter" type="button" data-act="filter" aria-expanded="false"></button>
+    <div class="mar-td mar-jobs-list">
+      <div class="mar-jf" id="mar-jf" hidden>
+        ${chips(
+          W.islands,
+          'mar-jf-isles',
+          THEME_IDS.map((t) =>
+            chip(
+              'data-sisle',
+              t,
+              THEMES[t].displayName,
+              `<i style="background:${o.accents[t]}" aria-hidden="true"></i>`,
+            ),
+          ).join(''),
+        )}
+        <label class="mar-jf-row"><span>${esc(W.project)}</span><select data-sel="project"></select></label>
+        ${chips(W.period, '', F.period.map(([v, l]) => chip('data-period', v, l)).join(''))}
+        ${chips(W.show, '', chip('data-act', 'failed', W.failed) + chip('data-act', 'archived', W.archived))}
+        ${chips(W.sort, '', F.sort.map(([id]) => chip('data-sort', id, W.sorts[id])).join(''))}
       </div>
-      <div class="mar-jobs-extra" hidden>
-        <span class="mar-jobs-grp" role="group" aria-label="${esc(F.sortLabel)}"><span aria-hidden="true">${esc(F.sortLabel)}</span>${F.sort
-          .map(
-            ([id, label]) =>
-              `<button class="mar-asf" type="button" data-sort="${id}" aria-pressed="false">${esc(label)}</button>`,
-          )
-          .join('')}</span>
-        <button class="mar-asf" type="button" data-act="failed" aria-pressed="false">${esc(F.failedOnly)}</button>
-        <button class="mar-asf" type="button" data-act="archived" aria-pressed="false">${esc(J.archivedFilter)}</button>
-      </div>
-      <p class="mar-jobs-empty" hidden></p>
-      <div class="mar-jobs-cols">${COLUMNS.map(
+      <p class="mar-jf-now" role="status" hidden><span></span> <button class="mar-td-all" type="button" data-act="clear" data-k="clear">${esc(W.clear)}</button></p>
+      <p class="mar-td-link" role="status" hidden></p>
+      <section class="mar-td-first mar-jobs-empty" hidden></section>
+      <div class="mar-td-cols mar-jobs-cols">${COLUMNS.map(
         (c) =>
-          `<section class="mar-jobs-col" data-col="${c}" aria-labelledby="mar-jobs-h-${c}"><h3 id="mar-jobs-h-${c}" tabindex="-1"></h3><div class="mar-jobs-scroll"><ul></ul><p class="mar-jobs-none" hidden>${esc(J.none[c])}</p><button class="mar-abtn mar-jobs-page" type="button" data-page="${c}" hidden></button></div></section>`,
+          `<section data-col="${c}" aria-labelledby="mar-jobs-h-${c}"><h3 id="mar-jobs-h-${c}" tabindex="-1"></h3><p class="mar-td-none" hidden>${esc(J.none[c])}</p><ul></ul><button class="mar-td-all mar-jobs-page" type="button" data-page="${c}" hidden></button></section>`,
       ).join('')}</div>
-    </div>
-    <div class="mar-job" hidden>
-      <button class="mar-asf mar-job-back" type="button" data-act="back" aria-label="${esc(J.backLabel)}">‹ ${esc(J.back)}</button>
-      <h3 class="mar-job-title" tabindex="-1"></h3>
-      <div class="mar-job-head"></div>
-      <div class="mar-job-waits"></div>
-      <div class="mar-job-acts"><span></span><button class="mar-jmore" type="button" aria-haspopup="menu" aria-expanded="false">${esc(J.more)}</button></div>
-      <div class="mar-job-reply"></div>
-      <p class="mar-jnote" role="status"></p>
-      <h4 class="mar-job-stepshead"></h4>
-      <ol class="mar-job-steps"></ol>
     </div>`;
+  const tools = document.createElement('div');
+  tools.className = 'mar-jobs-tools';
+  tools.innerHTML = `<input class="mar-jobs-q" type="search" spellcheck="false" autocomplete="off" placeholder="${esc(W.search)}" aria-label="${esc(W.search)}"><button class="mar-jobs-filter" type="button" data-act="filter" aria-expanded="false" aria-controls="mar-jf">${esc(W.button)}</button>`;
+  const [searchEl, filterBtn] = tools.children as unknown as [HTMLInputElement, HTMLButtonElement];
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
   const listEl = q<HTMLElement>('.mar-jobs-list');
-  const extra = q<HTMLElement>('.mar-jobs-extra');
-  const filterBtn = q<HTMLButtonElement>('[data-act="filter"]');
+  const extra = q<HTMLElement>('.mar-jf');
+  const nowEl = q<HTMLElement>('.mar-jf-now');
+  const linkEl = q<HTMLElement>('.mar-td-link');
   const emptyEl = q<HTMLElement>('.mar-jobs-empty');
   const colsEl = q<HTMLElement>('.mar-jobs-cols');
   const projSel = q<HTMLSelectElement>('[data-sel="project"]');
-  const periodSel = q<HTMLSelectElement>('[data-sel="period"]');
-  const jobEl = q<HTMLElement>('.mar-job');
-  const jobTitle = q<HTMLElement>('.mar-job-title');
-  const jobHead = q<HTMLElement>('.mar-job-head');
-  const jobWaits = q<HTMLElement>('.mar-job-waits');
-  const stepsHead = q<HTMLElement>('.mar-job-stepshead');
-  const stepsEl = q<HTMLOListElement>('.mar-job-steps');
-  const jobActs = q<HTMLElement>('.mar-job-acts');
-  const jobMain = q<HTMLElement>('.mar-job-acts>span');
-  const jobMore = q<HTMLButtonElement>('.mar-job-acts>.mar-jmore');
-  const jobReply = q<HTMLElement>('.mar-job-reply');
-  const jobNote = q<HTMLElement>('.mar-job>.mar-jnote');
   const menu = createJobMenu();
   const reply = createReplyBox();
   const form = createRedoForm();
   form.el.hidden = true;
-  el.append(form.el);
 
   const columns = new Map<JobColumn, Column>(
     COLUMNS.map((c) => {
@@ -205,9 +186,10 @@ export function createJobsTab(
       return [
         c,
         {
+          el: s,
           head: s.querySelector('h3') as HTMLElement,
           list: s.querySelector('ul') as HTMLUListElement,
-          none: s.querySelector('.mar-jobs-none') as HTMLElement,
+          none: s.querySelector('.mar-td-none') as HTMLElement,
           more: s.querySelector('.mar-jobs-page') as HTMLButtonElement,
           cards: new Map(),
           order: [],
@@ -222,8 +204,6 @@ export function createJobsTab(
   let extraOpen = false;
   /** The open job ('' the board). */
   let openId = '';
-  const stepNodes = new Map<string, HTMLLIElement>();
-  let stepOrder: string[] = [];
   let projKey = '';
   const marks = createMarkStore(o.capture ? null : browserStorage(), store.mode);
   /** Read once per drawing (`build`), not once per card. */
@@ -244,6 +224,37 @@ export function createJobsTab(
   /** "Not sent": said on the job it was pressed on. */
   let unsent = '';
   let home: JobsHome | null = null;
+  /**
+   * On the whole page: a press here can bring up Bugün, the timeline or the session view, and the
+   * second half of a double click must do nothing there either.
+   */
+  const guard = guardSwap(document.body);
+  let screen = '';
+  /** The files the panel can show, asked for once per opened job that names one. */
+  let tree: KbTreeResponse | null = null;
+  let treeFor = '';
+  const loads = new Set<Promise<unknown>>();
+  const track = (p: Promise<unknown>): void => {
+    loads.add(p);
+    void p.finally(() => loads.delete(p));
+  };
+  const loadTree = (job: Job): void => {
+    if (!o.kb || !store.connected || treeFor === job.id || !job.files.length) return;
+    treeFor = job.id;
+    track(
+      o.kb.tree().then(
+        (t) => {
+          tree = t;
+          if (o.active()) render();
+        },
+        // without an answer the paths can still be copied
+        () => {
+          tree ??= { sources: [], files: [] };
+          if (o.active()) render();
+        },
+      ),
+    );
+  };
   /** What has just opened is scrolled into view, once it is laid out. */
   let reveal: HTMLElement | null = null;
 
@@ -280,82 +291,18 @@ export function createJobsTab(
   };
 
   // ---- shared pieces -----------------------------------------------------------------------------
-  const glyph = (step: Pick<JobStep, 'state'>): string => {
-    if (step.state === 'planned')
-      return `<i class="mar-jglyph" aria-hidden="true">${glyphSvg('dashed', 11)}</i>`;
-    const g = stateGlyph(step.state);
-    return `<i class="mar-jglyph" aria-hidden="true" style="color:${g.color}">${g.svg}</i>`;
-  };
-  const stateWord = (step: Pick<JobStep, 'state'>): string =>
-    step.state === 'planned' ? J.planned : WORK_STATE.label[step.state];
-  const chip = (step: JobStep): string =>
-    `<span class="mar-jchip" data-s="${step.state}" style="--acc:${o.accents[step.island]}" title="${esc(`${THEMES[step.island].displayName}: ${stateWord(step)}`)}">${glyph(step)}${esc(THEMES[step.island].displayName)}<span class="mar-jsr">, ${esc(stateWord(step))}</span></span>`;
-  const chips = (job: Job): string => {
-    const shown = job.steps.slice(0, J.chips);
-    const rest = job.steps.length - shown.length;
-    return `<span class="mar-jchips">${shown
-      .map(chip)
-      .join(
-        `<span class="mar-jarrow" aria-hidden="true">${J.arrow}</span>`,
-      )}${rest > 0 ? `<span class="mar-jchip">${esc(J.moreChips(rest))}</span>` : ''}</span>`;
-  };
-  const who = (job: Job): string => {
-    const project = job.project ? projectName(job.project) : (job.projectName ?? '');
-    const term = job.terminal
-      ? `<span class="mar-jterm">${terminalMark(11)} ${esc(J.terminal)}</span>`
-      : '';
-    return project || term
-      ? `<span class="mar-jwho">${project ? `<b>${esc(project)}</b>` : ''}${term}</span>`
-      : '';
-  };
-  const tags = (job: Job, now: number): string => {
-    const ran = job.steps
-      .map((x) => (x.session ? longRunning(x.session, now, LONG) : null))
-      .filter((ms): ms is number => ms !== null);
-    const list = [
-      marked.pins.includes(job.id)
-        ? `<span class="mar-atag mar-jtag-pin">${esc(J.pinnedTag)}</span>`
-        : '',
-      job.failed ? `<span class="mar-atag mar-jtag-fail">${esc(J.failedTag)}</span>` : '',
-      job.stopped ? `<span class="mar-atag">${esc(J.stoppedTag)}</span>` : '',
-      job.scheduled
-        ? `<span class="mar-atag mar-sch-tag" title="${esc(SCHEDULE.tagHint)}">${esc(SCHEDULE.tag)}</span>`
-        : '',
-      ran.length
-        ? `<span class="mar-atag mar-jtag-long" title="${esc(ST.longHint(formatDuration(Math.max(...ran))))}">${esc(ST.long)}</span>`
-        : '',
-    ].join('');
-    return list ? `<span class="mar-jtags">${list}</span>` : '';
-  };
-  const worked = (job: Job): string => FLEET_DURATION.worked(workText(job.totals.workMs));
-  const meta = (job: Job, now: number, tz: number): string => {
-    if (job.column === 'waiting') return sinceText(job.waits[0].since, now);
-    const count = job.steps.length > 1 ? J.steps(stepsDone(job), job.steps.length) : '';
-    if (job.column === 'running')
-      return [job.idle ? relTime(job.updatedAt, now, tz) : worked(job), count]
-        .filter(Boolean)
-        .join(' · ');
-    const files = job.files.length + job.moreFiles;
-    return [
-      relTime(job.endedAt ?? job.updatedAt, now, tz),
-      worked(job),
-      job.totals.costUsd === null ? '' : costText(job.totals),
-      files ? J.files(files) : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
-  };
   const button = (job: Job, key: string, attr: string, label: string, tone = ''): string =>
     `<button class="mar-jact" type="button" data-id="${esc(job.id)}" data-k="${esc(key)}" ${attr}${tone ? ` data-tone="${tone}"` : ''} aria-label="${esc(`${label}: ${job.title}`)}">${esc(label)}</button>`;
-  /** The button a waiting item brings: the inbox card, the session, the route's conversation. */
-  const action = (it: JobWait, job: Job): string => {
-    const [attr, label] =
-      it.kind === 'gate'
-        ? [`data-gate="${esc(it.gate.id)}"`, J.decide]
-        : it.kind === 'ask'
-          ? [`data-sid="${esc(it.session.id)}"`, J.seeAsk]
-          : [`data-chat="${esc(it.run.chat)}"`, J.act.route];
-    return button(job, `act:${it.id}`, attr, label);
+  /** Where a waiting item leads: the inbox card, the session, the route's conversation. */
+  const leadOf = (it: JobWait): { key: 'gate' | 'sid' | 'chat'; to: string; label: string } =>
+    it.kind === 'gate'
+      ? { key: 'gate', to: it.gate.id, label: J.decide }
+      : it.kind === 'ask'
+        ? { key: 'sid', to: it.session.id, label: J.seeAsk }
+        : { key: 'chat', to: it.run.chat, label: J.act.route };
+  const action = (it: JobWait, job: Job, first: boolean): string => {
+    const { key, to, label } = leadOf(it);
+    return button(job, `act:${it.id}`, `data-${key}="${esc(to)}"`, label, first ? '' : 'quiet');
   };
   /** The one button of a job that waits for nothing. */
   const mainButton = (job: Job, act: JobAct): string => {
@@ -382,12 +329,34 @@ export function createJobsTab(
   const noteOf = (job: Job): string => problemOf(job) || (unsent === job.id ? J.notSent : '');
 
   // ---- board -------------------------------------------------------------------------------------
-  const makeCard = (): Card => {
-    const li = document.createElement('li');
-    li.className = 'mar-jcard';
-    li.innerHTML = `<button class="mar-jcard-open" type="button"></button><button class="mar-jmore" type="button" aria-haspopup="menu" aria-expanded="false">${esc(J.more)}</button><div class="mar-jcard-acts"></div><p class="mar-jnote" role="status"></p>`;
-    const [open, more, acts, note] = li.children as unknown as HTMLElement[];
-    return { el: li, open: open as HTMLButtonElement, more: more as HTMLButtonElement, acts, note };
+  const makeCard = (id: string): Card => {
+    const row = makeJobRow(id);
+    const more = document.createElement('button');
+    more.className = 'mar-jmore';
+    more.type = 'button';
+    more.textContent = J.more;
+    more.setAttribute('aria-haspopup', 'menu');
+    row.open.after(more);
+    const note = document.createElement('p');
+    note.className = 'mar-jnote';
+    note.setAttribute('role', 'status');
+    row.li.append(note);
+    return { ...row, more, note };
+  };
+  /** The one thing a row offers beside opening it: the answer, or the next try. */
+  const setAct = (b: HTMLButtonElement, job: Job): void => {
+    const lead = job.waits.length ? leadOf(job.waits[0]) : null;
+    const retry = !lead && job.failed && actionsOf(job).main === 'retry';
+    b.hidden = !lead && !retry;
+    if (b.hidden) return;
+    const label = lead?.label ?? J.act.retry;
+    for (const k of ['gate', 'sid', 'chat', 'do']) delete b.dataset[k];
+    if (lead) b.dataset[lead.key] = lead.to;
+    else b.dataset.do = 'retry';
+    b.dataset.id = job.id;
+    b.dataset.k = `row:${job.id}`;
+    put(b, label);
+    b.setAttribute('aria-label', `${label}: ${job.title}`);
   };
   const setMore = (b: HTMLButtonElement, job: Job): void => {
     b.dataset.more = job.id;
@@ -396,88 +365,75 @@ export function createJobsTab(
     b.setAttribute('aria-label', J.moreLabel(job.title));
     b.setAttribute('aria-expanded', String(menuId === job.id));
   };
-  const setNote = (e: HTMLElement, text: string): void => {
-    if (e.textContent !== text) e.textContent = text;
-  };
-  const renderColumn = (c: JobColumn, list: Job[], now: number, tz: number): void => {
+  const renderColumn = (
+    c: JobColumn,
+    list: Job[],
+    now: number,
+    tz: number,
+    bare: boolean,
+  ): void => {
     const col = columns.get(c) as Column;
     // today's finished first, whatever the sort or a pin says
     const day = dayStart(now, tz);
-    const old = (j: Job): number => Number(c === 'done' && groupOfJob(j, day) === null);
+    const old = (j: Job): number =>
+      Number(c === 'done' && !filters.archived && groupOfJob(j, day) === null);
     const jobs = [...list].sort((a, b) => old(a) - old(b));
     const page = pageOf(jobs, col.pages, F.pageSize);
     const idle = jobs.filter((j) => j.idle).length;
-    // "Bugün bitti" counts today's; the older ones stand below, under a line of their own
-    const today = c === 'done' ? countJobs(jobs, now, tz) : null;
-    const bad = today ? today.failed + today.stopped : 0;
-    setHtml(
-      col.head,
-      `${esc(J.columns[c])} <em>${today ? today.finished : jobs.length - idle}</em>${bad ? `<em class="mar-jobs-bad">${esc(J.failedCount(bad))}</em>` : ''}`,
-    );
-    // the open terminals stand under a line of their own, inside the running column
+    const older = jobs.filter((j) => old(j)).length;
+    const n = jobs.length - idle - older;
+    put(col.head, `${c === 'done' && filters.archived ? W.archived : J.columns[c]} · ${n}`);
+    // the open terminals and the older ones stand under a line of their own, not in the number
     const keys = page.rows.map((j) => j.id);
     const firstIdle = page.rows.findIndex((j) => j.idle);
     if (firstIdle >= 0) keys.splice(firstIdle, 0, '#idle');
-    const from = dayStart(now, tz);
-    const firstOld = c === 'done' ? page.rows.findIndex((j) => groupOfJob(j, from) === null) : -1;
+    const firstOld = page.rows.findIndex((j) => old(j));
     if (firstOld >= 0) keys.splice(firstOld, 0, '#older');
     col.order = syncKeyed(col.cards, col.order, keys, {
       make: makeCard,
-      insert: (n, ref) => col.list.insertBefore(n.el, ref ? ref.el : null),
-      drop: (n) => n.el.remove(),
+      insert: (x, ref) => col.list.insertBefore(x.li, ref ? ref.li : null),
+      drop: (x) => x.li.remove(),
     });
-    const rest = col.cards.get('#idle');
-    if (rest && rest.el.className !== 'mar-jobs-idle') rest.el.className = 'mar-jobs-idle';
-    if (rest) setHtml(rest.el, esc(J.idleHead(idle)));
-    const older = col.cards.get('#older');
-    if (older && older.el.className !== 'mar-jobs-idle') older.el.className = 'mar-jobs-idle';
-    if (older && today) setHtml(older.el, esc(J.olderHead(jobs.length - today.finished)));
+    for (const [key, text] of [
+      ['#idle', J.idleHead(idle)],
+      ['#older', J.olderHead(older)],
+    ] as const) {
+      const sub = col.cards.get(key);
+      if (!sub) continue;
+      sub.li.className = 'mar-jobs-sub';
+      setHtml(sub.li, `<h4>${esc(text)}</h4>`);
+    }
     for (const job of page.rows) {
       const card = col.cards.get(job.id) as Card;
-      card.el.style.setProperty('--acc', o.accents[job.steps[0].island]);
-      card.el.toggleAttribute('data-failed', job.failed);
-      card.open.dataset.job = job.id;
-      card.open.dataset.k = `job:${job.id}`;
-      setHtml(
-        card.open,
-        `<span class="mar-jtitle">${esc(job.title)}</span>${who(job)}${tags(job, now)}${chips(job)}<span class="mar-jline">${esc(jobLine(job))}</span><span class="mar-jmeta">${esc(meta(job, now, tz))}</span>`,
+      drawJobRow(
+        o,
+        card,
+        jobRow(job, now, tz, store.connected),
+        marked.pins.includes(job.id) ? J.pinnedTag : '',
       );
-      const more = job.waits.length - 1;
-      const { main } = actionsOf(job);
-      setHtml(
-        card.acts,
-        job.waits.length
-          ? `${action(job.waits[0], job)}${more > 0 ? `<span>${esc(J.alsoWaits(more))}</span>` : ''}`
-          : main
-            ? mainButton(job, main)
-            : '',
-      );
+      setAct(card.act, job);
       setMore(card.more, job);
-      setNote(card.note, noteOf(job));
+      put(card.note, noteOf(job));
     }
-    col.none.hidden = jobs.length > 0;
+    // while something narrows the list, an empty group is no news
+    col.el.hidden = bare && !jobs.length;
+    col.none.hidden = n > 0;
     col.more.hidden = page.more === 0;
-    if (page.more) col.more.textContent = F.more(page.more);
+    if (page.more) put(col.more, F.more(page.more));
   };
   const syncBar = (): void => {
-    for (const b of el.querySelectorAll<HTMLElement>('[data-sisle]')) {
-      const t = b.dataset.sisle as ThemeId | '';
-      const on = t ? filters.islands.includes(t) : filters.islands.length === 0;
-      b.setAttribute('aria-pressed', String(on));
-    }
-    for (const b of el.querySelectorAll<HTMLElement>('[data-sort]'))
-      b.setAttribute('aria-pressed', String(filters.sort === b.dataset.sort));
-    q<HTMLElement>('[data-act="failed"]').setAttribute('aria-pressed', String(filters.failedOnly));
-    q<HTMLElement>('[data-act="archived"]').setAttribute('aria-pressed', String(filters.archived));
-    // the fold says what it hides
-    const hidden =
-      Number(filters.failedOnly) +
-      Number(filters.archived) +
-      Number(filters.sort !== DEFAULT_FILTERS.sort);
-    const label = F.filter(hidden);
-    if (filterBtn.textContent !== label) filterBtn.textContent = label;
+    const press = (sel: string, on: (b: HTMLElement) => boolean): void => {
+      for (const b of extra.querySelectorAll<HTMLElement>(sel))
+        b.setAttribute('aria-pressed', String(on(b)));
+    };
+    press('[data-sisle]', (b) => filters.islands.includes(b.dataset.sisle as ThemeId));
+    press('[data-period]', (b) => filters.period === b.dataset.period);
+    press('[data-sort]', (b) => filters.sort === b.dataset.sort);
+    press('[data-act="failed"]', () => filters.failedOnly);
+    press('[data-act="archived"]', () => filters.archived);
     filterBtn.setAttribute('aria-expanded', String(extraOpen));
     extra.hidden = !extraOpen;
+    if (searchEl.value !== query) searchEl.value = query;
     // project options: rebuilt only when the project set changes (an open select survives)
     const ps = projects();
     const key = JSON.stringify(ps.map((p) => [p.id, p.name]));
@@ -492,151 +448,67 @@ export function createJobsTab(
         .join('');
     }
     if (projSel.value !== filters.project) projSel.value = filters.project;
-    if (periodSel.value !== filters.period) periodSel.value = filters.period;
-    projSel.classList.toggle('mar-asess-proj-on', filters.project !== PROJECT_ALL);
-    periodSel.classList.toggle('mar-asess-proj-on', filters.period !== 'all');
+    const words = filterWords(filters, query, projectName);
+    nowEl.hidden = !words;
+    put(nowEl.firstElementChild as HTMLElement, words ? W.active(words) : '');
   };
   const renderBoard = (board: Board, now: number, tz: number): void => {
     syncBar();
-    for (const c of COLUMNS) renderColumn(c, board[c], now, tz);
+    // without a word from a bridge nothing is known: no "no jobs"
+    const link = store.connected ? '' : store.ready ? TODAY.link.lost : TODAY.link.none;
+    linkEl.hidden = !link;
+    setHtml(linkEl, esc(link).replace(/`(.+?)`/g, '<code>$1</code>'));
+    const known = store.connected || store.ready;
     const narrowed = filtersActive(filters) || query.trim() !== '';
-    emptyEl.hidden = board.shown > 0;
-    colsEl.hidden = board.shown === 0;
-    // the archive holds finished jobs only
-    colsEl.classList.toggle('mar-jobs-arch', filters.archived);
-    if (board.shown === 0)
-      setHtml(
-        emptyEl,
-        narrowed
-          ? `${esc(filters.archived ? J.archiveEmpty : F.empty)} · <button class="mar-alink" type="button" data-act="clear" data-k="clear">${esc(F.clear)}</button>`
-          : `<b>${esc(J.empty)}</b>${esc(J.emptyHint)}`,
-      );
+    for (const c of COLUMNS) renderColumn(c, board[c], now, tz, narrowed);
+    emptyEl.hidden = !known || board.shown > 0;
+    colsEl.hidden = !known || board.shown === 0;
+    if (emptyEl.hidden) return;
+    const [title, hint, act, label] = !narrowed
+      ? [J.empty, J.emptyHint, 'give', TODAY.give]
+      : filters.archived && !marked.archive.length
+        ? [W.archiveEmpty, W.archiveHint, 'clear', W.clear]
+        : [W.nothing, W.nothingHint, 'clear', W.clear];
+    setHtml(
+      emptyEl,
+      `<h3>${esc(title)}</h3><p>${esc(hint)}</p><button class="mar-td-go" type="button" data-act="${act}" data-k="empty">${esc(label)}</button>`,
+    );
   };
 
-  // ---- one job -----------------------------------------------------------------------------------
-  const stepFacts = (s: FleetSession, now: number): string =>
-    [
-      sessionSpan(s, now),
-      ...(isTerminal(s) ? [] : [FLEET_TERM.turns(s.turns)]),
-      ...(s.costUsd !== undefined ? [FLEET_TERM.cost(s.costUsd)] : []),
-    ].join(' · ');
-  const stepBody = (step: JobStep): string => {
-    const s = step.session;
-    if (!s) {
-      const g = step.gate as NonNullable<JobStep['gate']>;
-      return `<p class="mar-jtext">${esc(clipWords(tidyPaths(g.prompt), F.promptMax))}</p>`;
-    }
-    const report = s.report;
-    const summary = summaryText(s);
-    const term = isTerminal(s);
-    const none = term
-      ? J.terminalNoSummary
-      : step.state === 'done' || step.state === 'error' || step.state === 'stopped'
-        ? J.noSummary
-        : '';
-    const files = report?.files ?? [];
-    return [
-      // in words, as the row that led here; the raw text under it
-      s.status === 'error'
-        ? `<p class="mar-jreason">${esc(TODAY.cut(reasonText(s.reason)))}</p>${s.reason ? `<p class="mar-jquiet">${esc(tidyPaths(s.reason))}</p>` : ''}`
-        : s.status === 'stopped'
-          ? `<p class="mar-jreason">${esc(TODAY.stopped)}</p>`
-          : '',
-      summary
-        ? `<p class="mar-jtext">${esc(summary)}</p>`
-        : none
-          ? `<p class="mar-jquiet">${esc(none)}</p>`
-          : '',
-      term && s.lastLine ? `<p class="mar-jquiet">${esc(J.lastTool(s.lastLine))}</p>` : '',
-      files.length
-        ? `<h5>${esc(J.stepFiles)}</h5><ul class="mar-jfiles">${files.map((f) => `<li>${esc(f)}</li>`).join('')}${report?.moreFiles ? `<li>${esc(J.moreFiles(report.moreFiles))}</li>` : ''}</ul>`
-        : '',
-      report?.next
-        ? `<h5>${esc(J.stepNext)}</h5><p class="mar-jtext mar-jnext">${esc(tidyPaths(report.next))}</p>`
-        : '',
-      s.web?.opened.length
-        ? `<h5>${esc(J.stepOpened)}</h5><ul class="mar-jfiles">${s.web.opened.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>`
-        : '',
-    ].join('');
-  };
-  const stepHtml = (step: JobStep, now: number): string => {
-    const s = step.session;
-    const facts = s ? stepFacts(s, now) : '';
-    const head = `<div class="mar-jstep-head">${chip(step)}${s ? `<b>${esc(whoOf(s))}</b>` : ''}<span aria-hidden="true">${esc(stateWord(step))}</span>${facts ? `<span>${esc(facts)}</span>` : ''}</div>`;
-    const title = s ? `<p class="mar-jstep-title">${esc(tidyPaths(s.title))}</p>` : '';
-    const open = s
-      ? `<div class="mar-jstep-acts"><button class="mar-asf" type="button" data-sid="${esc(s.id)}" data-k="open:${esc(s.id)}" aria-label="${esc(`${J.openSession}: ${s.title}`)}">${esc(J.openSession)}</button>${
-          o.hasTerminal()
-            ? `<button class="mar-asf" type="button" data-term="${esc(s.id)}" data-k="term:${esc(s.id)}" aria-label="${esc(`${J.act.term}: ${s.title}`)}">${esc(J.act.term)}</button>`
-            : ''
-        }</div>`
-      : '';
-    return `${head}${title}${stepBody(step)}${open}`;
-  };
-  const renderJob = (job: Job, now: number, tz: number): void => {
-    if (jobTitle.textContent !== job.title) jobTitle.textContent = job.title;
-    const facts = [
-      relTime(job.startedAt, now, tz),
-      worked(job),
-      job.totals.costUsd === null ? '' : costText(job.totals),
-      job.totals.sessions && !job.terminal ? J.turns(turnsText(job.totals)) : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    setHtml(
-      jobHead,
-      `${who(job)}${tags(job, now)}<span class="mar-jmeta">${esc(facts)}</span>${chips(job)}`,
-    );
-    setHtml(
-      jobWaits,
-      job.waits.length
-        ? `<h4>${esc(J.waitsHead)}</h4>${job.waits
-            .map(
-              (it) => `<div class="mar-jwait"><p>${esc(waitText(it))}</p>${action(it, job)}</div>`,
-            )
-            .join('')}`
-        : '',
-    );
-    const { main } = actionsOf(job);
-    // what waits has its button above
-    setHtml(jobMain, job.waits.length || !main ? '' : mainButton(job, main));
-    // "…" stands beside the job's actions: under a waiting box they are in that box
-    const box = jobWaits.querySelector<HTMLElement>('.mar-jwait:last-child');
-    if (box && jobActs.parentElement !== box) box.append(jobActs);
-    else if (!box && jobActs.nextElementSibling !== jobReply) jobReply.before(jobActs);
-    setMore(jobMore, job);
-    setNote(jobNote, noteOf(job));
-    stepsHead.textContent = J.stepsHead(job.steps.length);
-    stepOrder = syncKeyed(
-      stepNodes,
-      stepOrder,
-      job.steps.map((x) => x.key),
-      {
-        make: () => document.createElement('li'),
-        insert: (n, ref) => stepsEl.insertBefore(n, ref),
-        drop: (n) => n.remove(),
-      },
-    );
-    for (const step of job.steps) {
-      const li = stepNodes.get(step.key) as HTMLLIElement;
-      li.style.setProperty('--acc', o.accents[step.island]);
-      li.style.setProperty('--depth', String(Math.min(step.depth, 3)));
-      setHtml(li, stepHtml(step, now));
-    }
-  };
+  const jobPage = createJobPage(o, {
+    action,
+    main(job) {
+      const { main } = actionsOf(job);
+      return main ? mainButton(job, main) : '';
+    },
+    setMore,
+    note: noteOf,
+    projectName,
+    tree: () => tree,
+    render: () => render(),
+  });
+  const { el: jobEl, title: jobTitle, acts: jobActs, reply: jobReply } = jobPage;
+  const file = createJobFile(o, { tree: () => tree, track, changed: () => showFile() });
+  el.append(jobEl, file.el, form.el);
 
   // ---- menu, reply box, form ---------------------------------------------------------------------
   const hostOf = (id: string): HTMLElement | null => {
     if (openId) return openId === id ? jobActs : null;
     for (const c of columns.values()) {
       const card = c.cards.get(id);
-      if (card) return card.el;
+      if (card) return card.li;
     }
     return null;
   };
+  /** On its page a job has its first action as a button; in the list it stands on top of the menu. */
+  const menuOf = (job: Job): JobAct[] => {
+    const { main, menu } = actionsOf(job);
+    const shown = !main || openId || job.waits.length || (main === 'retry' && job.failed);
+    return shown ? menu : [main, ...menu];
+  };
   const renderMenu = (jobs: readonly Job[]): void => {
     const job = menuId ? jobs.find((j) => j.id === menuId) : undefined;
-    const items = job ? actionsOf(job).menu : [];
+    const items = job ? menuOf(job) : [];
     const host = job && items.length ? hostOf(job.id) : null;
     if (!job || !host) {
       menuId = '';
@@ -654,7 +526,7 @@ export function createJobsTab(
     const to = job && actionsOf(job);
     const offered = !!to && (to.main === 'reply' || to.menu.includes('reply'));
     const target = job ? replyTarget(job) : null;
-    const host = job && (openId ? (openId === job.id ? jobReply : null) : hostOf(job.id));
+    const host = job && openId === job.id ? jobReply : null;
     // a lost bridge keeps what is typed on screen; a job that runs again takes the box away
     if (!job || !target || !host || (!offered && store.connected)) {
       if (!job || (!offered && store.connected)) replyId = replyFor = '';
@@ -671,8 +543,7 @@ export function createJobsTab(
       connected: store.connected,
     });
     if (reply.el.parentElement !== host) {
-      // the card's last line says why a reply was not taken
-      host.insertBefore(reply.el, openId ? null : host.querySelector(':scope>.mar-jnote'));
+      host.append(reply.el);
       reveal = reply.el;
     }
   };
@@ -762,8 +633,11 @@ export function createJobsTab(
     // the job left the store (an old terminal session): the board again
     if (!job) openId = '';
     listEl.hidden = !!job;
-    jobEl.hidden = !job;
-    if (job) renderJob(job, now, tz);
+    if (!job) file.close();
+    jobEl.hidden = !job || file.path !== '';
+    file.render();
+    if (job) loadTree(job);
+    if (job) jobPage.draw(job, now, tz);
     else renderBoard(board, now, tz);
     renderReply(jobs);
     renderMenu(jobs);
@@ -775,6 +649,10 @@ export function createJobsTab(
       }
     }
     renderRedo();
+    tools.hidden = openId !== '' || redoId !== '';
+    const at = `${openId}|${redoId}|${file.path}`;
+    if (at !== screen) guard.swapped();
+    screen = at;
     if (reveal && reveal.offsetParent) {
       reveal.scrollIntoView({ block: 'nearest' });
       reveal = null;
@@ -794,18 +672,20 @@ export function createJobsTab(
   const resetPages = (): void => {
     for (const c of columns.values()) {
       c.pages = 1;
-      (c.list.parentElement as HTMLElement).scrollTop = 0;
     }
-    colsEl.scrollTop = 0;
+    listEl.scrollTop = 0;
+  };
+  /** Another job on the page, or none: nothing of the last one stays open. */
+  const setOpen = (id: string): void => {
+    openId = id;
+    file.close();
+    jobPage.reset();
+    jobEl.scrollTop = 0;
   };
   const showJob = (id: string): void => {
     sure.clear();
-    openId = id;
+    setOpen(id);
     menuId = replyId = replyFor = redoId = '';
-    for (const n of stepNodes.values()) n.remove();
-    stepNodes.clear();
-    stepOrder = [];
-    jobEl.scrollTop = 0;
     render();
     if (openId && !o.capture) jobTitle.focus({ preventScroll: true });
   };
@@ -849,9 +729,24 @@ export function createJobsTab(
     if (sure.id) keepGoing();
     else if (menuId) closeMenu();
     else if (redoId) closeRedo();
+    else if (file.path) closeFile();
     else if (replyId) closeReply();
     else return leaveJob();
     return true;
+  };
+  const showFile = (): void => {
+    render();
+    if (!o.capture) file.title.focus({ preventScroll: true });
+  };
+  /** From a file back to the one before it, or to the job that made it, onto its "Aç". */
+  const closeFile = (): void => {
+    const was = file.path;
+    if (file.back()) return showFile();
+    render();
+    if (!o.capture)
+      (jobEl.querySelector<HTMLElement>(`[data-file="${CSS.escape(was)}"]`) ?? jobTitle).focus({
+        preventScroll: true,
+      });
   };
   const leaveJob = (): boolean => {
     if (!openId) return false;
@@ -922,6 +817,8 @@ export function createJobsTab(
       return;
     }
     if (act === 'reply') {
+      // the box stands on the job's page, under what the job came to
+      if (openId !== job.id) setOpen(job.id);
       replyId = job.id;
       replyFor = '';
       render();
@@ -949,7 +846,8 @@ export function createJobsTab(
     if (!b) return;
     const d = b.dataset;
     // the second click of a double click lands on whatever the first one brought up
-    if (e.detail > 1 && (d.gate || d.sid || d.job || d.do || d.chat || d.more || d.term)) return;
+    if (e.detail > 1) return;
+    guard.swapped();
     if (b.getAttribute('aria-disabled') === 'true') return;
     if (d.more) {
       if (menuId === d.more) return closeMenu();
@@ -975,41 +873,52 @@ export function createJobsTab(
     if (d.gate) return o.openGate(d.gate);
     if (d.sid) return o.openSession(d.sid);
     if (d.term) return o.openTerminal(d.term);
+    if (d.file) {
+      file.open(d.file);
+      return showFile();
+    }
+    if (jobPage.press(b)) return;
     if (d.job) return showJob(d.job);
     if (d.page) {
       (columns.get(d.page as JobColumn) as Column).pages++;
       return render();
     }
-    if (d.act === 'back') return redoId ? closeRedo() : void leaveJob();
+    if (d.act === 'back') return redoId ? closeRedo() : file.path ? closeFile() : void leaveJob();
     if (d.act === 'filter') {
       extraOpen = !extraOpen;
+      if (extraOpen) listEl.scrollTop = 0;
       return render();
     }
+    if (d.act === 'give') return o.give();
     if (d.sort) filters = { ...filters, sort: d.sort as JobFilters['sort'] };
     else if (d.sisle !== undefined) {
-      const isle = d.sisle as ThemeId | '';
+      const isle = d.sisle as ThemeId;
       const cur = filters.islands;
       filters = {
         ...filters,
-        islands: !isle
-          ? []
-          : cur.includes(isle)
-            ? cur.filter((x) => x !== isle)
-            : THEME_IDS.filter((x) => x === isle || cur.includes(x)),
+        islands: cur.includes(isle)
+          ? cur.filter((x) => x !== isle)
+          : THEME_IDS.filter((x) => x === isle || cur.includes(x)),
       };
-    } else if (d.act === 'failed') filters = { ...filters, failedOnly: !filters.failedOnly };
+    } else if (d.period) filters = { ...filters, period: d.period as JobFilters['period'] };
+    else if (d.act === 'failed') filters = { ...filters, failedOnly: !filters.failedOnly };
     else if (d.act === 'archived') filters = { ...filters, archived: !filters.archived };
     else if (d.act === 'clear') {
-      filters = { ...DEFAULT_FILTERS, sort: filters.sort };
+      filters = DEFAULT_FILTERS;
       query = '';
-      onQuery();
     } else return;
     resetPages();
     render();
+    // "Temizle" is gone with what it cleared
+    if (d.act === 'clear' && !o.capture) searchEl.focus({ preventScroll: true });
   };
   const onInput = (e: Event): void => {
     const t = e.target as HTMLElement;
-    if (t === reply.field) {
+    if (t === searchEl) {
+      query = searchEl.value;
+      resetPages();
+      render();
+    } else if (t === reply.field) {
       const job = build().jobs.find((j) => j.id === replyId);
       const to = job && replyTarget(job);
       if (!to) return;
@@ -1032,10 +941,8 @@ export function createJobsTab(
   const onChange = (e: Event): void => {
     const s = e.target as HTMLSelectElement;
     if (s.dataset.redo) return editRedo();
-    if (s.dataset.sel === 'project') filters = { ...filters, project: s.value };
-    else if (s.dataset.sel === 'period')
-      filters = { ...filters, period: s.value as JobFilters['period'] };
-    else return;
+    if (s.dataset.sel !== 'project') return;
+    filters = { ...filters, project: s.value };
     resetPages();
     render();
   };
@@ -1077,37 +984,39 @@ export function createJobsTab(
     for (const b of el.querySelectorAll('.mar-jmore')) b.setAttribute('aria-expanded', 'false');
   };
 
-  el.addEventListener('click', onClick);
+  for (const part of [el, tools]) {
+    part.addEventListener('click', onClick);
+    part.addEventListener('keydown', onKey);
+    part.addEventListener('input', onInput);
+  }
   el.addEventListener('change', onChange);
-  el.addEventListener('keydown', onKey);
-  el.addEventListener('input', onInput);
   document.addEventListener('pointerdown', onOutside, true);
   return {
     el,
+    tools,
     render,
-    count() {
-      const { board } = build();
-      return F.tabCount(board.shown, board.total, filtersActive(filters) || query.trim() !== '');
-    },
     get query() {
       return query;
     },
     set query(text) {
       query = text;
-      openId = menuId = redoId = wantRedo = '';
+      setOpen('');
+      menuId = replyId = replyFor = redoId = wantRedo = '';
       resetPages();
     },
     open(id) {
-      openId = id;
-      // a form left open over another job
-      menuId = redoId = wantRedo = '';
-      jobEl.scrollTop = 0;
+      setOpen(id);
+      // what was left open over another job
+      menuId = replyId = replyFor = redoId = wantRedo = '';
     },
     show(what, arg) {
-      openId = menuId = replyId = replyFor = redoId = '';
+      setOpen(what === 'cevap' || what === 'ayrinti' ? arg : '');
+      menuId = replyId = replyFor = redoId = '';
       if (what === 'menu') menuId = arg;
       else if (what === 'cevap') replyId = arg;
       else if (what === 'tekrar') wantRedo = arg;
+      else if (what === 'suz') extraOpen = true;
+      else if (what === 'ayrinti') jobPage.unfold();
       else if (o.capture) {
         // a shot's marks; a link never writes into the user's own
         const kind = what === 'sabit' ? 'pins' : 'archive';
@@ -1127,18 +1036,29 @@ export function createJobsTab(
     set home(to) {
       if (to === home) return;
       home = to;
-      for (const b of el.querySelectorAll<HTMLElement>('.mar-job-back')) {
+      for (const b of [jobEl, form.el].map(
+        (e) => e.querySelector('.mar-job-back') as HTMLElement,
+      )) {
         b.textContent = `‹ ${to?.back ?? J.back}`;
         b.setAttribute('aria-label', to?.backLabel ?? J.backLabel);
       }
     },
     archived: () => new Set(marks.get().archive),
+    async settled() {
+      while (loads.size) await Promise.all(loads);
+    },
     dispose() {
       sure.clear();
-      el.removeEventListener('click', onClick);
+      for (const part of [el, tools]) {
+        part.removeEventListener('click', onClick);
+        part.removeEventListener('keydown', onKey);
+        part.removeEventListener('input', onInput);
+      }
       el.removeEventListener('change', onChange);
-      el.removeEventListener('keydown', onKey);
-      el.removeEventListener('input', onInput);
+      guard.dispose();
+      jobPage.dispose();
+      file.dispose();
+      tools.remove();
       document.removeEventListener('pointerdown', onOutside, true);
       el.remove();
     },

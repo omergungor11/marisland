@@ -136,6 +136,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     sample.title = FRAME.sampleTip;
     root.appendChild(sample);
     sampleEl = sample;
+    root.classList.add('mar-sampled');
   }
 
   const drafts = createDrafts();
@@ -201,8 +202,10 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     ...shared,
     onSession(id) {
       const s = store.sessions.get(id);
-      inspector.push({ kind: 'session', id });
-      if (s) o.onFly(s.island);
+      if (!s) return;
+      // the job of that bar, over the timeline (TASK-759)
+      inspector.showBoard(`sessionlar:@cizelge,${s.requestId}`);
+      o.onFly(s.island);
     },
     onIsland(t) {
       inspector.push({ kind: 'list', island: t });
@@ -435,6 +438,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
       term.dispose();
       strip.remove();
       sampleEl?.remove();
+      root.classList.remove('mar-sampled');
       give.dispose();
       command.dispose();
       dock.dispose();

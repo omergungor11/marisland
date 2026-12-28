@@ -221,6 +221,9 @@ export const HUD_CSS = `
 /* narrow portrait phones */
 @media (max-width:480px){
   .mar-wordmark{font-size:24px;}
+  .mar-sample{left:138px;top:12px;}
+  /* the panel covers the map there: its title says it */
+  .mar-hud:has(.mar-insp-row.mar-insp-wide) .mar-sample{display:none;}
   .mar-compass{width:52px;height:52px;}
   .mar-btn{width:44px;height:44px;}
   .mar-dial{--d:56px;}
@@ -442,20 +445,14 @@ export const ADMIN_CSS = `
 .mar-board{flex:1;min-height:0;display:flex;flex-direction:column;font:${ADMIN.fonts.body};color:${UI.ink};}
 .mar-board[hidden],.mar-board [hidden]{display:none!important;}
 .mar-board-bar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 2px 8px;}
-.mar-admin-search{flex:1 1 170px;min-width:140px;max-width:340px;margin-left:auto;height:32px;border:0;border-radius:999px;background:#3B3A5A0D;padding:0 14px;font:700 13px/1 'Nunito',sans-serif;color:${UI.ink};outline:none;-webkit-appearance:none;appearance:none;cursor:text;}
-.mar-admin-search:focus-visible{box-shadow:inset 0 0 0 2px ${UI.secondary};outline:none;}
-.mar-admin-search::placeholder{color:${muted(0.5)};}
 .mar-admin-tabs{flex:none;align-self:flex-start;display:flex;gap:2px;max-width:100%;padding:3px;background:#3B3A5A14;border-radius:999px;}
 .mar-admin-tabs button{border:0;background:none;border-radius:999px;padding:7px 12px;font:700 13px/1 'Nunito',sans-serif;white-space:nowrap;color:#3B3A5AC4;cursor:pointer;}
 .mar-admin-tabs button[aria-selected="true"]{background:#FFFFFF;color:${UI.ink};box-shadow:0 2px 0 #3B3A5A22;}
 @media (max-width:480px){.mar-admin-tabs button{padding:7px 8px;}}
-/* touch: 36 px to hit; a filter disc keeps its size, a clear rim around it takes the finger */
+/* touch: 36 px to hit */
 @media (pointer:coarse){
-  .mar-admin-tabs button,.mar-insp .mar-insp-x,.mar-insp .mar-aisle,.mar-insp .mar-jobs-isles .mar-asf{min-height:36px;}
+  .mar-admin-tabs button,.mar-insp .mar-insp-x,.mar-insp .mar-aisle{min-height:36px;}
   .mar-insp .mar-insp-btn.mar-insp-x{min-width:36px;}
-  .mar-insp .mar-jobs-isles{row-gap:12px;}
-  .mar-insp .mar-jobs-isles .mar-asdisc{position:relative;}
-  .mar-insp .mar-jobs-isles .mar-asdisc::after{content:'';position:absolute;inset:-11px -3px;}
 }
 .mar-admin-body{position:relative;flex:1;min-height:0;border-top:${line};}
 .mar-abtn.mar-abtn-danger{background:#B83A32;color:#FFFFFF;}
