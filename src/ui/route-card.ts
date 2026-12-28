@@ -166,6 +166,10 @@ export function createRouteCard(o: RouteCardOptions): RouteCard {
     watch();
     guard.press(answerOf(e), e.timeStamp);
   };
+  /** The button comes up under a double click: its second half must not focus it for the next Enter. */
+  const onMouseDown = (e: MouseEvent): void => {
+    if (e.detail > 1 && answerOf(e)) e.preventDefault();
+  };
   const onKey = (e: KeyboardEvent): void => {
     if (e.target === field) {
       if (e.key === 'Enter' && !e.isComposing) {
@@ -217,6 +221,7 @@ export function createRouteCard(o: RouteCardOptions): RouteCard {
     o.send(commandOf(act, drawn), drawn);
   };
   el.addEventListener('pointerdown', onDown);
+  el.addEventListener('mousedown', onMouseDown);
   el.addEventListener('keydown', onKey);
   el.addEventListener('click', onClick);
 

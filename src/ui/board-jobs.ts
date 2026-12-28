@@ -1,4 +1,5 @@
 import { ADMIN, FLEET_DURATION, FLEET_TERM } from '../content/fleet.ts';
+import { TODAY } from '../content/inbox.ts';
 import { SCHEDULE } from '../content/schedule.ts';
 import { JOBS as J, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
@@ -35,6 +36,7 @@ import {
   type JobWait,
 } from '../fleet/jobs.ts';
 import type { FleetProject, FleetSession } from '../fleet/protocol.ts';
+import { reasonText } from '../fleet/reason.ts';
 import { costText, turnsText, workText } from '../fleet/report.ts';
 import { clipWords, tidyPaths } from '../fleet/report-text.ts';
 import { formatDuration, glyphSvg, sessionSpan, syncKeyed, terminalMark } from '../fleet/rows.ts';
@@ -80,7 +82,21 @@ export interface JobsTab {
   show(what: JobsShow, arg: string): void;
   /** Close what is open (menu, reply box, form, job); false when the board is on screen already. */
   back(): boolean;
+  /** TASK-757: a job or its form is open, so the list is covered. */
+  readonly covering: boolean;
+  /** Who shows an open job: null the list of İşler, else the page it was opened from. */
+  home: JobsHome | null;
+  /** Jobs put away by the user. */
+  archived(): ReadonlySet<string>;
   dispose(): void;
+}
+
+/** A page besides İşler that opens a job (TASK-757): its name on the way back, and that way. */
+export interface JobsHome {
+  back: string;
+  backLabel: string;
+  /** The open job is closed; `id`: the job to stand on. */
+  leave(id: string): void;
 }
 
 interface Card {
@@ -227,6 +243,7 @@ export function createJobsTab(
   let redoSent: { job: string; island: ThemeId } | null = null;
   /** "Not sent": said on the job it was pressed on. */
   let unsent = '';
+  let home: JobsHome | null = null;
   /** What has just opened is scrolled into view, once it is laid out. */
   let reveal: HTMLElement | null = null;
 
@@ -519,9 +536,12 @@ export function createJobsTab(
         : '';
     const files = report?.files ?? [];
     return [
-      s.status === 'error' || s.status === 'stopped'
-        ? `<p class="mar-jreason">${esc(tidyPaths(s.reason ?? ''))}</p>`
-        : '',
+      // in words, as the row that led here; the raw text under it
+      s.status === 'error'
+        ? `<p class="mar-jreason">${esc(TODAY.cut(reasonText(s.reason)))}</p>${s.reason ? `<p class="mar-jquiet">${esc(tidyPaths(s.reason))}</p>` : ''}`
+        : s.status === 'stopped'
+          ? `<p class="mar-jreason">${esc(TODAY.stopped)}</p>`
+          : '',
       summary
         ? `<p class="mar-jtext">${esc(summary)}</p>`
         : none
@@ -759,7 +779,8 @@ export function createJobsTab(
       reveal.scrollIntoView({ block: 'nearest' });
       reveal = null;
     }
-    if (inForm && started && !o.capture) focusKey(`job:${started}`);
+    if (inForm && started && home) home.leave(started);
+    else if (inForm && started && !o.capture) focusKey(`job:${started}`);
     else if (had && (document.activeElement !== active || !active?.isConnected)) {
       if (focusKey(had)) return;
       // its button is gone with what it did: the job's card or its title, never another button
@@ -807,6 +828,7 @@ export function createJobsTab(
   const closeRedo = (): void => {
     const id = redoId;
     redoId = '';
+    if (home && !openId) return home.leave(id);
     render();
     focusOn(openId ? `more:${id}` : `job:${id}`);
   };
@@ -835,6 +857,10 @@ export function createJobsTab(
     if (!openId) return false;
     const id = openId;
     openId = '';
+    if (home) {
+      home.leave(id);
+      return true;
+    }
     render();
     if (!o.capture) focusKey(`job:${id}`);
     return true;
@@ -1073,6 +1099,9 @@ export function createJobsTab(
     },
     open(id) {
       openId = id;
+      // a form left open over another job
+      menuId = redoId = wantRedo = '';
+      jobEl.scrollTop = 0;
     },
     show(what, arg) {
       openId = menuId = replyId = replyFor = redoId = '';
@@ -1089,6 +1118,21 @@ export function createJobsTab(
       }
     },
     back,
+    get covering() {
+      return openId !== '' || redoId !== '';
+    },
+    get home() {
+      return home;
+    },
+    set home(to) {
+      if (to === home) return;
+      home = to;
+      for (const b of el.querySelectorAll<HTMLElement>('.mar-job-back')) {
+        b.textContent = `‹ ${to?.back ?? J.back}`;
+        b.setAttribute('aria-label', to?.backLabel ?? J.backLabel);
+      }
+    },
+    archived: () => new Set(marks.get().archive),
     dispose() {
       sure.clear();
       el.removeEventListener('click', onClick);

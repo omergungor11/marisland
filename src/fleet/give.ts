@@ -49,7 +49,7 @@ export function giveStep(i: GiveInput): GiveStep {
   if (i.sending) return { kind: 'think', doing: '', sent: '' };
   if (!i.chat) return i.avail === 'ok' ? { kind: 'write' } : { kind: 'blocked', avail: i.avail };
   const last = i.turns?.at(-1);
-  if (!last) return { kind: 'load' };
+  if (!last) return i.avail === 'ok' ? { kind: 'load' } : { kind: 'blocked', avail: i.avail };
   if (last.status === 'running') {
     const doing = last.doing === undefined ? '' : (V.doing[last.doing] ?? '');
     return { kind: 'think', doing, sent: last.prompt };

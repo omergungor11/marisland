@@ -34,6 +34,7 @@ export interface CommandOptions {
   counts(): FrameCounts;
   onWaiting(byKey: boolean): void;
   onJobs(byKey: boolean): void;
+  /** The panel, on Bugün. */
   onPanel(byKey: boolean): void;
 }
 
@@ -60,6 +61,8 @@ export function createCommand(root: HTMLElement, o: CommandOptions): Command {
     const byKey = e.detail === 0;
     if (n === 'panel') o.onPanel(byKey);
     else if (n === 'waiting') o.onWaiting(byKey);
+    // today's results stand in Bugün
+    else if (n === 'finished') o.onPanel(byKey);
     else o.onJobs(byKey);
   };
   el.addEventListener('click', onClick);

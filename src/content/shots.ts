@@ -53,9 +53,10 @@ export interface ShotPreset {
   fleetTerm?: `mock-${string}`;
   /**
    * Mock request chain variant (M42): the Design gate allowed, its child running (default: both gates pending);
+   * `calm` / `empty` (TASK-757) = finished work only / no job ever;
    * `leaving` = allowed 1 s ago (ship casting off), `returned` = the child ended so that the ship has just turned for home (ship returning with the scroll).
    */
-  fleetChain?: 'allowed' | 'leaving' | 'returned';
+  fleetChain?: 'allowed' | 'leaving' | 'returned' | 'calm' | 'empty';
   /** Search text of the fleet list (with `fleetList`). */
   fleetQuery?: string;
   /** M51 (TASK-622): open the courier ship card of this island (theme id) at boot. */
@@ -2626,6 +2627,31 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
       : what
         ? { panel: 'admin' as const, admin: what }
         : {}),
+    sets: ['dev'],
+  })),
+  // ---- TASK-757: Bugün on the first day, on a day with nothing left to do, and a job opened from it
+  ...(
+    [
+      ['F-today-empty', 'Bugün · no job yet', 'bugun', 'empty', 1512, 860],
+      ['F-today-empty-phone', 'Bugün · no job yet, phone', 'bugun', 'empty', 390, 844],
+      ['F-today-calm', 'Bugün · nothing waits or runs', 'bugun', 'calm', 1512, 860],
+      ['F-today-job', 'Bugün · a finished job', 'bugun:@is,done', undefined, 1512, 860],
+    ] as const
+  ).map(([id, title, admin, fleetChain, width, height]): ShotPreset => ({
+    id,
+    title,
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    ...(width > 600 ? { quality: 'medium' as const } : {}),
+    width,
+    height,
+    hud: true,
+    fleet: 'mock',
+    ...(fleetChain ? { fleetChain } : {}),
+    panel: 'admin',
+    admin,
     sets: ['dev'],
   })),
   // TASK-619: the confirm step before a project is unregistered

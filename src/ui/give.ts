@@ -568,7 +568,7 @@ export function createGive(o: GiveOptions): Give {
     if (toField && !field.hidden && !o.capture) {
       field.focus({ preventScroll: true });
       if (note?.warn) put(live, note.text);
-    } else if (changed && had) {
+    } else if ((changed && had) || toField) {
       // the title, never a button: a held Enter or a second click must not press what came up
       if (s.kind === 'plan') card.focus();
       else focus(head);
@@ -623,6 +623,10 @@ export function createGive(o: GiveOptions): Give {
       if (x !== undefined) message(x);
     }
   };
+  /** The next step comes up under a double click: its second half focuses none of its buttons. */
+  const onMouseDown = (e: MouseEvent): void => {
+    if (e.detail > 1 && (e.target as Element).closest('button')) e.preventDefault();
+  };
   const onKey = (e: KeyboardEvent): void => {
     if (e.target !== field) {
       // a held key presses nothing here
@@ -649,6 +653,7 @@ export function createGive(o: GiveOptions): Give {
     } else save();
   };
   el.addEventListener('click', onClick);
+  el.addEventListener('mousedown', onMouseDown);
   el.addEventListener('keydown', onKey);
   field.addEventListener('input', onInput);
 
@@ -711,6 +716,7 @@ export function createGive(o: GiveOptions): Give {
     dispose() {
       if (timer) clearTimeout(timer);
       el.removeEventListener('click', onClick);
+      el.removeEventListener('mousedown', onMouseDown);
       el.removeEventListener('keydown', onKey);
       field.removeEventListener('input', onInput);
       el.remove();

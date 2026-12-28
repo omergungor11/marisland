@@ -199,6 +199,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       store,
       kb: o.kb,
       accents: o.accents,
+      iconFor: o.iconFor,
       islandName: o.islandName,
       now: o.now,
       tzMin: o.tzMin,
@@ -215,7 +216,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       openTerminal: o.onTerminal,
       active: () => view?.kind === 'board',
     },
-    { inbox: inbox.el, line: o.lineEl, give: o.give },
+    { inbox: inbox.el, line: o.lineEl, steps: o.give, give: () => onGive() },
   );
   el.prepend(board.menu);
   el.append(inbox.el, list.el, term.el, board.el);
@@ -259,7 +260,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     const box = v.kind === 'inbox';
     put(
       titleEl,
-      wide ? board.title() : box ? INBOX.title : t ? THEMES[t].displayName : P.fleetTitle,
+      wide ? board.heading() : box ? INBOX.title : t ? THEMES[t].displayName : P.fleetTitle,
     );
     put(
       subEl,

@@ -192,13 +192,5 @@ ${GIVE_CSS}
 .mar-insp .mar-sub button{height:34px;border:0;border-radius:11px;padding:0 14px;background:none;font:800 14px/1 ${nun};color:${mute(0.15)};white-space:nowrap;cursor:pointer;}
 .mar-insp .mar-sub button[aria-pressed="true"]{background:#FFFFFF;color:${UI.ink};box-shadow:0 1.5px 0 #3B3A5A26;}
 .mar-insp-row.mar-insp .mar-sub button{padding:0 10px;}
-/* Bugün: the inbox, today's board under it without the column that says the same */
-.mar-today{height:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;}
-.mar-today>.mar-inb{overflow:visible;padding:2px 2px 12px;}
-.mar-today>.mar-jobs,.mar-today .mar-jobs-list{height:auto;}
-.mar-today .mar-jobs-cols{grid-template-columns:repeat(2,minmax(0,1fr));}
-.mar-today .mar-jobs-scroll{overflow:visible;}
-.mar-today .mar-jobs-col[data-col="waiting"]{display:none;}
-.mar-today:has(.mar-jobs-list[hidden])>.mar-inb{display:none;}
 .mar-hud .mar-insp-wide .mar-admin-body{border-top:0;}
 `;

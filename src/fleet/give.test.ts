@@ -131,6 +131,8 @@ describe('giving a job from the map (TASK-758)', () => {
     expect(step(s, CHAT_MOCK_IDS.route, { avail: 'offline' }).kind).toBe('plan');
     // its turns were not asked for yet (a reload)
     expect(step(s, CHAT_MOCK_IDS.question)).toEqual({ kind: 'load' });
+    // and cannot be while the bridge is gone
+    expect(step(s, CHAT_MOCK_IDS.question, { avail: 'offline' }).kind).toBe('blocked');
   });
 
   it('a question that comes with a plan is said with it', () => {

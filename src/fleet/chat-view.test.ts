@@ -75,7 +75,13 @@ describe('the Sohbet tab (TASK-743)', () => {
     const args = SHOT_PRESETS.filter((s) => s.admin?.startsWith('sohbet:')).map((s) =>
       s.admin!.slice(7),
     );
-    expect(args).toHaveLength(22);
+    expect(args).toHaveLength(20);
+    // TASK-758: the command card's steps, too (any other text is sent, in the mock only)
+    const gives = SHOT_PRESETS.flatMap(
+      (s) => s.fleetGive ?? s.admin?.match(/^yeni:(.+)/)?.[1] ?? [],
+    );
+    for (const g of gives.filter((x) => x.startsWith('0000'))) expect(ids).toContain(g);
+    expect(gives.length).toBeGreaterThan(9);
     for (const a of args) if (!a.startsWith('@')) expect(ids).toContain(a);
     for (const a of args) if (a.startsWith('@ad,')) expect(ids).toContain(a.slice(4));
   });
