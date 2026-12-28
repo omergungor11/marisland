@@ -131,6 +131,7 @@ ${GIVE_CSS}
 .mar-tl-txt{position:absolute;top:0;bottom:0;display:flex;align-items:center;gap:4px;padding:0 5px;overflow:hidden;white-space:nowrap;}
 .mar-tl-txt span{min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.3;}
 .mar-tl-txt em{flex:none;margin-left:auto;font-style:normal;font-weight:800;font-variant-numeric:tabular-nums;opacity:.72;}
+.mar-tl-txt em:empty{display:none;}
 .mar-tl-glyph{flex:none;display:flex;align-items:center;gap:4px;}
 .mar-tl-glyph:empty{display:none;}
 .mar-tl-glyph svg{width:10px;height:10px;display:block;overflow:visible;}

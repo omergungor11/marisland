@@ -158,7 +158,7 @@ const lineOf = (x: JobStep, n: number | null): StepLine => ({
   island: x.island,
   text: clipWords(
     taskLine(tidyPaths(x.session ? x.session.title : (x.gate?.prompt ?? ''))),
-    JOBS.lineMax,
+    JOBS.titleMax,
   ),
   state: x.state,
   stateText: stateText(x.state),
@@ -189,7 +189,7 @@ function stepsOf(job: Job): StepLine[] {
         key: `r:${i}`,
         n: i + 1,
         island: s.island,
-        text: clipWords(taskLine(s.task), JOBS.lineMax),
+        text: clipWords(taskLine(s.task), JOBS.titleMax),
         state: live,
         stateText: live === 'planned' ? CHAT_VIEW.route.state.planned : stateText(live),
       },

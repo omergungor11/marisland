@@ -8,13 +8,13 @@ import { TODAY as T } from '../content/inbox.ts';
 import { THEMES } from '../content/themes.ts';
 import { countJobs, groupOfJob, type Counts } from './counts.ts';
 import { jobActions } from './job-actions.ts';
-import { questionText, sinceText } from './inbox.ts';
+import { questionText } from './inbox.ts';
 import { buildJobs, currentStep, resultText, type Job, type JobStep } from './jobs.ts';
 import type { FleetIsland } from './protocol.ts';
 import { reasonText } from './reason.ts';
 import { workText } from './report.ts';
 import { clipWords, tidyPaths } from './report-text.ts';
-import { resultBar } from './rows.ts';
+import { formatDuration, resultBar } from './rows.ts';
 import { clockTime, relTime } from './sessions.ts';
 import { isTerminal } from './state.ts';
 import { dayStart } from './stats.ts';
@@ -107,7 +107,7 @@ export function jobRow(job: Job, now: number, tzMin: number, connected: boolean)
             ? it.session.island
             : job.steps[0].island,
       line: questionText(it),
-      time: sinceText(it.since, now),
+      time: formatDuration(now - it.since),
     };
   }
   if (job.column === 'running') {

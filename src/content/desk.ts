@@ -79,7 +79,7 @@ export const DESK = {
     padY: 6,
     padX: 10,
     /** Lane head column: disc, name, "+N", "+". */
-    laneHead: 146,
+    laneHead: 162,
     /** Content width under which the screens use their two-column layout. */
     boardNarrow: 620,
   },
@@ -115,7 +115,7 @@ export const DESK = {
     outMin: 60,
     outMax: 340,
     /** Px per character of the bar label font: reserves room for a title beside its bar. */
-    charPx: 7,
+    charPx: 6.7,
     /** Beside the title inside a bar: its glyphs and air; and what the duration takes. */
     inPad: 34,
     durPx: 74,

@@ -161,7 +161,8 @@ export const JOB_CSS = `
 .mar-hud .mar-jobs-filter[aria-expanded="true"]{background:${UI.ink};color:#FFFFFF;}
 /* what "Süz" opens */
 .mar-jf{display:flex;flex-direction:column;gap:10px;margin:0 0 14px;padding:14px 16px;border-radius:14px;background:#3B3A5A0D;}
-.mar-jf-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}
+.mar-jf-row{display:flex;align-items:baseline;gap:6px;}
+.mar-jf-row>div{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px;}
 .mar-jf-row>span{flex:0 0 68px;font:800 14px/1.3 ${nun};color:${quiet};}
 .mar-hud .mar-jf button,.mar-hud .mar-jf select{box-sizing:border-box;min-height:36px;border:0;border-radius:10px;padding:0 13px;background:#FFFFFF;box-shadow:inset 0 0 0 1.5px #3B3A5A1F;font:700 14px/1 ${nun};color:${UI.ink};cursor:pointer;}
 .mar-hud .mar-jf button{display:inline-flex;align-items:center;gap:7px;}
@@ -234,6 +235,11 @@ export const JOB_CSS = `
 .mar-job-steps em{flex:none;font-style:normal;font-weight:700;color:${quiet};}
 .mar-job-steps li[data-s="error"] em{color:${bad};}
 .mar-job-steps li[data-s="done"] em{color:#2F6B3B;}
+/* a file of it */
+.mar-job-doc .mar-md{width:100%;max-width:76ch;font:600 15px/1.6 ${nun};}
+.mar-job-doc .mar-md code{font-size:13.5px;}
+.mar-job-doc .mar-md table{font-size:14px;}
+.mar-jobs .mar-job-doc>.mar-jquiet{margin-top:-10px;}
 /* reply box and "try again" form */
 .mar-job-reply{width:100%;max-width:640px;}
 .mar-jreply{display:flex;flex-direction:column;gap:8px;}
@@ -257,12 +263,13 @@ export const JOB_CSS = `
 .mar-job-tech h5{margin:0 0 6px;font:800 14.5px/1.4 ${nun};color:${UI.ink};}
 .mar-job-tech h5 span{font-weight:600;}
 .mar-jobs .mar-job-tech .mar-jtext{margin-bottom:8px;font-size:14.5px;color:${UI.ink};}
-.mar-job-tech ul{overflow-wrap:anywhere;}
+.mar-job-tech li>div>p:not(.mar-jtext){margin-top:8px;}
+.mar-job-tech ul{color:${UI.ink};overflow-wrap:anywhere;}
 .mar-job-techacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}
 .mar-jobs .mar-job-techacts .mar-jact{min-height:36px;font-size:14px;padding:0 14px;}
 .mar-job-logslot .mar-lg{height:min(420px,60vh);margin-top:12px;color:${UI.ink};}
 .mar-jobs .mar-lg button{border:0;color:${UI.ink};}
 .mar-jobs .mar-lg .mar-lg-new{color:${UI.surface};}
-@container (max-width:560px){.mar-jf-row>span{flex-basis:100%;}}
+@container (max-width:560px){.mar-jf-row{flex-direction:column;}.mar-jf-row>span{flex:none;}}
 @media (max-width:560px){.mar-job-title{font-size:22px;}}
 `;

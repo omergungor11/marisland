@@ -452,7 +452,8 @@ export function createBoard(
   };
   const onSub = (e: MouseEvent): void => {
     const v = (e.target as Element).closest<HTMLElement>('[data-sub]')?.dataset.sub;
-    if (!v) return;
+    // the way back from a job stood where this bar comes up
+    if (!v || e.detail > 1) return;
     if (FILES.some(([id]) => id === v)) setTab(v as AdminTab);
     else setSessView(v as SessView);
     o.onSection();
@@ -479,7 +480,11 @@ export function createBoard(
   viewsEl.addEventListener('click', onViews);
   menu.addEventListener('click', onMenu);
   menuList.addEventListener('keydown', onMenuKey);
+  const onBarDown = (e: MouseEvent): void => {
+    if (e.detail > 1 && !(e.target as Element).closest('input')) e.preventDefault();
+  };
   bar.addEventListener('click', onSub);
+  bar.addEventListener('mousedown', onBarDown);
   search.addEventListener('input', onSearch);
   syncSearch();
 
@@ -598,6 +603,7 @@ export function createBoard(
       menuList.removeEventListener('keydown', onMenuKey);
       viewsEl.removeEventListener('click', onViews);
       bar.removeEventListener('click', onSub);
+      bar.removeEventListener('mousedown', onBarDown);
       report.dispose();
       schedule.dispose();
       studio.dispose();

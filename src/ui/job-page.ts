@@ -59,7 +59,7 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
   el.className = 'mar-job';
   el.hidden = true;
   el.innerHTML = `
-      <button class="mar-job-back" type="button" data-act="back"></button>
+      <button class="mar-job-back" type="button" data-act="back" aria-label="${esc(JOBS.backLabel)}">‹ ${esc(JOBS.back)}</button>
       <h3 class="mar-job-title" tabindex="-1"></h3>
       <p class="mar-job-head"></p>
       <section class="mar-job-ask" hidden><div></div></section>

@@ -264,10 +264,11 @@ export const JOBS = {
     /** A file the panel cannot show: it stands in a project, not among the fleet's own. */
     elsewhere: 'Panelde açılmayan dosyalar projenin kendi klasöründedir.',
     fileLoading: 'Dosya açılıyor…',
+    fileEmpty: 'Dosya boş.',
     fileGone: 'Bu dosya artık yerinde değil.',
     fileFailed: 'Dosya okunamadı: bridge cevap vermedi. Geri dönüp yeniden dene.',
     backToJob: 'İşe dön',
-    steps: 'Kim ne yaptı',
+    steps: 'Adımlar',
     tech: 'Teknik ayrıntılar',
     /** Agent "default": the island itself. */
     agent: 'Genel agent',

@@ -40,6 +40,7 @@ import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import type { BoardContext } from './board-context.ts';
 import { put, setHtml } from './dom.ts';
 import { createJobMenu, createRedoForm, createReplyBox, type Redo } from './job-controls.ts';
+import { createJobFile } from './job-file.ts';
 import { createJobPage } from './job-page.ts';
 import { escHtml as esc } from './md.ts';
 import { drawJobRow, makeJobRow, type JobRowEl } from './today.ts';
@@ -131,7 +132,7 @@ export function createJobsTab(
   const el = document.createElement('div');
   el.className = 'mar-jobs';
   const chips = (label: string, cls: string, items: string): string =>
-    `<div class="mar-jf-row ${cls}" role="group" aria-label="${esc(label)}"><span aria-hidden="true">${esc(label)}</span>${items}</div>`;
+    `<div class="mar-jf-row ${cls}" role="group" aria-label="${esc(label)}"><span aria-hidden="true">${esc(label)}</span><div>${items}</div></div>`;
   const chip = (attr: string, value: string, label: string, disc = ''): string =>
     `<button type="button" ${attr}="${value}" aria-pressed="false">${disc}${esc(label)}</button>`;
   el.innerHTML = `
@@ -223,6 +224,9 @@ export function createJobsTab(
   /** "Not sent": said on the job it was pressed on. */
   let unsent = '';
   let home: JobsHome | null = null;
+  /** What is on screen changed since the button of the mouse last went down. */
+  let swapped = false;
+  let screen = '';
   /** The files the panel can show, asked for once per opened job that names one. */
   let tree: KbTreeResponse | null = null;
   let treeFor = '';
@@ -481,7 +485,8 @@ export function createJobsTab(
     render: () => render(),
   });
   const { el: jobEl, title: jobTitle, acts: jobActs, reply: jobReply } = jobPage;
-  el.append(jobEl, form.el);
+  const file = createJobFile(o, track);
+  el.append(jobEl, file.el, form.el);
 
   // ---- menu, reply box, form ---------------------------------------------------------------------
   const hostOf = (id: string): HTMLElement | null => {
@@ -625,8 +630,9 @@ export function createJobsTab(
     // the job left the store (an old terminal session): the board again
     if (!job) openId = '';
     listEl.hidden = !!job;
+    if (!job) file.close();
+    jobEl.hidden = !job || file.path !== '';
     if (job) loadTree(job);
-    jobEl.hidden = !job;
     if (job) jobPage.draw(job, now, tz);
     else renderBoard(board, now, tz);
     renderReply(jobs);
@@ -640,6 +646,9 @@ export function createJobsTab(
     }
     renderRedo();
     tools.hidden = openId !== '' || redoId !== '';
+    const at = `${openId}|${redoId}|${file.path}`;
+    if (at !== screen) swapped = true;
+    screen = at;
     if (reveal && reveal.offsetParent) {
       reveal.scrollIntoView({ block: 'nearest' });
       reveal = null;
@@ -662,12 +671,17 @@ export function createJobsTab(
     }
     listEl.scrollTop = 0;
   };
-  const showJob = (id: string): void => {
-    sure.clear();
+  /** Another job on the page, or none: nothing of the last one stays open. */
+  const setOpen = (id: string): void => {
     openId = id;
-    menuId = replyId = replyFor = redoId = '';
+    file.close();
     jobPage.reset();
     jobEl.scrollTop = 0;
+  };
+  const showJob = (id: string): void => {
+    sure.clear();
+    setOpen(id);
+    menuId = replyId = replyFor = redoId = '';
     render();
     if (openId && !o.capture) jobTitle.focus({ preventScroll: true });
   };
@@ -711,9 +725,20 @@ export function createJobsTab(
     if (sure.id) keepGoing();
     else if (menuId) closeMenu();
     else if (redoId) closeRedo();
+    else if (file.path) closeFile();
     else if (replyId) closeReply();
     else return leaveJob();
     return true;
+  };
+  /** From a file back to the job that made it, onto its "Aç". */
+  const closeFile = (): void => {
+    const was = file.path;
+    file.close();
+    render();
+    if (!o.capture)
+      (jobEl.querySelector<HTMLElement>(`[data-file="${CSS.escape(was)}"]`) ?? jobTitle).focus({
+        preventScroll: true,
+      });
   };
   const leaveJob = (): boolean => {
     if (!openId) return false;
@@ -785,11 +810,7 @@ export function createJobsTab(
     }
     if (act === 'reply') {
       // the box stands on the job's page, under what the job came to
-      if (openId !== job.id) {
-        openId = job.id;
-        jobPage.reset();
-        jobEl.scrollTop = 0;
-      }
+      if (openId !== job.id) setOpen(job.id);
       replyId = job.id;
       replyFor = '';
       render();
@@ -843,13 +864,19 @@ export function createJobsTab(
     if (d.gate) return o.openGate(d.gate);
     if (d.sid) return o.openSession(d.sid);
     if (d.term) return o.openTerminal(d.term);
+    if (d.file) {
+      file.open(d.file, d.name ?? '');
+      render();
+      if (!o.capture) file.title.focus({ preventScroll: true });
+      return;
+    }
     if (jobPage.press(b)) return;
     if (d.job) return showJob(d.job);
     if (d.page) {
       (columns.get(d.page as JobColumn) as Column).pages++;
       return render();
     }
-    if (d.act === 'back') return redoId ? closeRedo() : void leaveJob();
+    if (d.act === 'back') return redoId ? closeRedo() : file.path ? closeFile() : void leaveJob();
     if (d.act === 'filter') {
       extraOpen = !extraOpen;
       if (extraOpen) listEl.scrollTop = 0;
@@ -952,7 +979,8 @@ export function createJobsTab(
 
   /** The second half of a double click: no focus either on what the first one brought up. */
   const onDown = (e: MouseEvent): void => {
-    if (e.detail > 1 && (e.target as Element).closest('button')) e.preventDefault();
+    if (e.detail <= 1) swapped = false;
+    else if (swapped || (e.target as Element).closest('button')) e.preventDefault();
   };
 
   for (const part of [el, tools]) {
@@ -972,19 +1000,20 @@ export function createJobsTab(
     },
     set query(text) {
       query = text;
-      openId = menuId = redoId = wantRedo = '';
+      setOpen('');
+      menuId = replyId = replyFor = redoId = wantRedo = '';
       resetPages();
     },
     open(id) {
-      openId = id;
-      // a form left open over another job
-      menuId = redoId = wantRedo = '';
-      jobEl.scrollTop = 0;
+      setOpen(id);
+      // what was left open over another job
+      menuId = replyId = replyFor = redoId = wantRedo = '';
     },
     show(what, arg) {
-      openId = menuId = replyId = replyFor = redoId = '';
+      setOpen(what === 'cevap' ? arg : '');
+      menuId = replyId = replyFor = redoId = '';
       if (what === 'menu') menuId = arg;
-      else if (what === 'cevap') openId = replyId = arg;
+      else if (what === 'cevap') replyId = arg;
       else if (what === 'tekrar') wantRedo = arg;
       else if (o.capture) {
         // a shot's marks; a link never writes into the user's own
@@ -1005,7 +1034,9 @@ export function createJobsTab(
     set home(to) {
       if (to === home) return;
       home = to;
-      for (const b of el.querySelectorAll<HTMLElement>('.mar-job-back')) {
+      for (const b of [jobEl, form.el].map(
+        (e) => e.querySelector('.mar-job-back') as HTMLElement,
+      )) {
         b.textContent = `‹ ${to?.back ?? J.back}`;
         b.setAttribute('aria-label', to?.backLabel ?? J.backLabel);
       }
@@ -1024,6 +1055,7 @@ export function createJobsTab(
       }
       el.removeEventListener('change', onChange);
       jobPage.dispose();
+      file.dispose();
       tools.remove();
       document.removeEventListener('pointerdown', onOutside, true);
       el.remove();
