@@ -166,6 +166,10 @@ describe('giving a job from the map (TASK-758)', () => {
     // one sentence per step for a screen reader
     expect(giveSays({ kind: 'plan', turn: 't', title: 'x', asks: '' })).toContain('x');
     expect(giveSays({ kind: 'write' })).toBe('');
+    const started = { kind: 'started', run: 'r', title: 'x' } as const;
+    expect(giveSays(started)).toBe('İş başladı: x');
+    // invented data never claims that a job started
+    expect(giveSays(started, true)).toMatch(/^Örnek iş/);
   });
 
   it('what this tab remembers is read with care', () => {

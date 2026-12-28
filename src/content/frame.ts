@@ -8,6 +8,9 @@ import type { WeatherName } from '../core/params.ts';
 export type FrameSection = 'bugun' | 'isler' | 'sohbet' | 'dosyalar' | 'ayarlar';
 
 export const FRAME = {
+  /** Beside the wordmark while the page shows invented data (`?fleet=mock`), so nobody takes it for real. */
+  sample: 'Örnek veri',
+  sampleTip: 'Buradaki işler örnektir: hiçbir iş gerçekten başlamaz, kota harcanmaz.',
   menuLabel: 'Bölümler',
   sections: [
     ['bugun', 'Bugün'],
@@ -60,6 +63,8 @@ export const GIVE = {
   placeholder: 'Ne yapılmasını istiyorsun? Örneğin: kahve sitesi için açılış duyurusu yaz',
   /** Said before the press: the message itself costs, too. */
   note: 'Önce planı görürsün. Göndermek kotandan harcar.',
+  /** With invented data, in the place of every line about the quota. */
+  sample: 'Örnek veri: burada iş gerçekten başlamaz, kota harcanmaz.',
   go: 'İş ver',
   empty: 'Önce ne yapılmasını istediğini yaz.',
   notSent: 'Gönderilemedi, yazdığın duruyor.',
@@ -117,7 +122,12 @@ export const GIVE = {
   },
   started: {
     head: 'İş başladı',
+    /** With invented data. */
+    sample: 'Örnek iş başladı',
+    sampleNote: 'Bu bir deneme. Gerçekte hiçbir agent çalışmıyor.',
     says: (title: string): string => `İş başladı: ${title}`,
+    sampleSays: (title: string): string =>
+      `Örnek iş başladı, gerçekte çalışan bir agent yok: ${title}`,
     job: 'İşi gör',
     next: 'Yeni iş ver',
   },

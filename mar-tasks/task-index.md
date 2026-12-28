@@ -727,3 +727,4 @@ Plan `mar-plans/PHASE7.md`, briefs `phases/phase-7.md`, decision D-221.
 | TASK-760 | Dosyalar (brands, projects, notes, knowledge, reports) and Ayarlar | general-purpose | M | DONE | TASK-756 |
 | TASK-761 | Text at least 13 px and targets 32 px, held by a test; empty, bridge off, phone | general-purpose | M | TODO | TASK-759, TASK-760 |
 | TASK-762 | Fresh-eyes run of the three tasks, fixes | qa | S | TODO | TASK-761 |
+| TASK-763 | A waiting job from the terminal: read the question, continue a copy in the panel | general-purpose | M | IN PROGRESS | TASK-759 |

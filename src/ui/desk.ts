@@ -82,6 +82,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
   let covered: Box[] = [];
   let dirty = true;
   let last = -Infinity;
+  let sampleEl: HTMLElement | null = null;
   let rendering = false;
   let ready = false;
   let refused = false;
@@ -127,6 +128,15 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
   let seen = '';
   /** A session opened elsewhere that the terminal has not taken yet. */
   let follow = '';
+
+  if (store.mode === 'mock') {
+    const sample = document.createElement('p');
+    sample.className = 'mar-sample';
+    sample.textContent = FRAME.sample;
+    sample.title = FRAME.sampleTip;
+    root.appendChild(sample);
+    sampleEl = sample;
+  }
 
   const drafts = createDrafts();
   // before the inspector: its Esc runs first
@@ -426,6 +436,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
       stripX.removeEventListener('click', closeStrip);
       term.dispose();
       strip.remove();
+      sampleEl?.remove();
       give.dispose();
       command.dispose();
       dock.dispose();

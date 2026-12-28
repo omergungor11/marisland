@@ -111,6 +111,8 @@ const hasField = (s: GiveStep): boolean =>
 
 export function createGive(o: GiveOptions): Give {
   const { store } = o;
+  /** Invented data: nothing here starts anything, and it says so. */
+  const sample = store.mode === 'mock';
   const el = document.createElement('div');
   el.className = 'mar-give';
   // a step without a title of its own takes the keyboard here
@@ -476,8 +478,8 @@ export function createGive(o: GiveOptions): Give {
         });
       case 'started':
         return l({
-          head: G.started.head,
-          body: line(s.title, 'mar-give-sent'),
+          head: sample ? G.started.sample : G.started.head,
+          body: line(s.title, 'mar-give-sent') + (sample ? line(G.started.sampleNote) : ''),
           acts: [
             ['job', G.started.job],
             ['next', G.started.next],
@@ -570,7 +572,7 @@ export function createGive(o: GiveOptions): Give {
     } else card.el.hidden = true;
     // a card out of sight is not watched any more: its next look counts as a new one
     if (card.el.hidden && planTurn && changed) moves++;
-    const said = note?.text ?? v.note;
+    const said = note?.text ?? (sample && (v.note || s.kind === 'plan') ? G.sample : v.note);
     put(noteEl, said);
     noteEl.hidden = !said;
     noteEl.classList.toggle('mar-give-warn', !!note?.warn);
@@ -582,7 +584,7 @@ export function createGive(o: GiveOptions): Give {
       // the title, never a button: a held Enter or a second click must not press what came up
       if (s.kind === 'plan') card.focus();
       else focus(v.head ? head : el);
-    } else if (changed) put(live, giveSays(s) || (note?.text ?? ''));
+    } else if (changed) put(live, giveSays(s, sample) || (note?.text ?? ''));
     toField = false;
   }
 
