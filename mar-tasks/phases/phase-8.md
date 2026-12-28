@@ -162,3 +162,26 @@ The new pages came from five tasks; this one makes them one product. No new feat
 - **Counts:** archived jobs are not counted in "Bugün bitti" while they have no row (or have one).
 - **Leftovers:** `FRAME.filesLabel` and other copy nobody uses.
 - Safety does not change: approvals, stop, removal, "Buradan devam et" keep their guards and exact commands.
+
+### TASK-764: several plans at once in one project, each in its own copy (general-purpose, port 4187, tag t764)
+Today `route-runner.ts` refuses a second plan in a project, because both would write the same files. The user pressed "Onayla", got a red error, and wants to run more than one job at a time.
+1. **A copy per plan.** A plan with a project that is a git repository runs in its own `git worktree` on a branch of its own, from the project's current commit. The copies live outside the project's tree and
+   outside `fleet-private`, in a directory of the bridge, so nobody's `git status`, watcher or test run sees them. `node_modules` is linked from the project if it is there and ignored by git. All steps and
+   hand-offs of that plan work in its copy (cwd or added directory, prompt, write bounds, policy check); nothing of it writes to the project's directory. For this repository itself as a project: the copy's
+   own `fleet/` must not become the island's instructions or rights, those stay the bridge's.
+2. **When.** Every new plan with a git project gets a copy, also the first one, so that it never depends on order. A project without git keeps today's rule: one plan at a time, the sentence then says why and
+   what to do. Uncommitted changes of the project are not in the copy: say so on the card before the approval, with the number of files.
+3. **Limit.** Up to 3 plans at once in all (`ROUTE_RUN.routes`); each keeps its own approved dollar cap.
+4. **The result.** The bridge commits what a step wrote in the copy (the user's own git identity, message = title of the plan, no attribution line; hooks of the project are not run). When the plan is over, the
+   job page and Bugün show "Değişiklikler hazır · N dosya" with the file list and one main action "Projeye al". It merges the branch into the project's checked-out branch, locally, never pushes. First a dry
+   run (`git merge-tree`): with a conflict, or if the project has uncommitted changes in the same files, nothing is changed and the page names the files and what to do. "Projeye alma" throws the copy away
+   after a question; the branch stays, so nothing is lost. A plan that stopped or broke off offers the same for what it did so far.
+5. **Restart, stop, go on.** The record knows its copy; after a restart of the bridge a plan goes on in it. Copies whose plan is over and taken or thrown away are removed; a copy that holds changes nobody
+   decided on is never removed by itself. Old records without a copy go on as they did.
+6. **Safety.** The server decides everything; paths and branch names come from the bridge, never from the page. "Projeye al" and "Projeye alma" only from the panel page with the key, once per press, second half
+   of a double click ignored (`guardSwap`). No git command with a shell, no user text as an option (`--`), git's own environment variables and aliases not trusted, no `--force` on anything the bridge did
+   not make. Limits and denials of the islands stay.
+- **Order:** TASK-761 owns `src/ui`, `src/content` and `src/fleet`. Server, protocol, client, pure model, mock and all tests first (new content in a new file); the UI is hooked up after TASK-761 is merged.
+- **Rules:** Turkish UI copy in plain words (never "worktree", "branch", "merge" for the user). Fake CLI and scratch git repositories in temp directories, never a real project; invented names only.
+- **Tests:** two plans of one project at once write to two copies and the project stays untouched; take one, then the other; a conflict and a dirty project change nothing; double press; restart in the middle; a
+  project without git; a file name with spaces and one that starts with `-`; a plan that wrote nothing.
