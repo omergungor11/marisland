@@ -87,6 +87,21 @@ export const WORK_STATE = {
   } satisfies Record<WorkState, string>,
 } as const;
 
+/** `FleetSession.reason` in words (`fleet/reason.ts`); the first match wins. */
+export const REASON = {
+  known: [
+    [/^exit /, 'Claude beklenmedik biçimde kapandı'],
+    [/^(stopped by user|durduruldu)$/, 'sen durdurdun'],
+    [/^out-of-bounds write/, 'izin verilen klasörün dışına yazdı'],
+    [/^bridge restarted$/, 'bridge yeniden başladı'],
+    [/max_turns/, 'tur sınırına ulaşıldı'],
+    [/max_budget/, 'harcama sınırına ulaşıldı'],
+    [/^error_during_execution/, 'çalışırken bir sorun çıktı'],
+    [/ENOENT|^spawn /, 'Claude başlatılamadı'],
+  ] as readonly (readonly [RegExp, string])[],
+  unknown: 'nedeni bilinmiyor',
+} as const;
+
 /** Terminal sessions (D-207) in the lists, the dock and the session view. */
 export const TERMINAL_VIEW = {
   /** Tools that stop a session until the user answers → what it wants. */
@@ -111,9 +126,9 @@ export const TERMINAL_VIEW = {
 
 /** TASK-744: the İşler tab (`fleet/jobs.ts`, `ui/board-jobs.ts`): words and numbers. */
 export const JOBS = {
-  columns: { waiting: 'Seni bekliyor', running: 'Çalışıyor', done: 'Bitti' },
+  columns: { waiting: 'Seni bekliyor', running: 'Sürüyor', done: 'Bugün bitti' },
   /** Head of the "Bitti" column when some of them failed. */
-  failedCount: (n: number): string => `hata ${n}`,
+  failedCount: (n: number): string => `${n} yarıda ya da durdu`,
   none: {
     waiting: 'Seni bekleyen iş yok.',
     running: 'Çalışan iş yok.',
@@ -121,6 +136,8 @@ export const JOBS = {
   },
   empty: 'Henüz iş yok',
   emptyHint: 'Bir adaya prompt yazınca ya da terminalde bir session açınca burada görünür.',
+  /** Finished before today: in the column, not in its number. */
+  olderHead: (n: number): string => `Daha eski · ${n}`,
   /** Open terminal sessions whose turn ended: under the working jobs, not counted with them. */
   idleHead: (n: number): string => `Açık terminal, sıra sende · ${n}`,
   decide: 'Karar ver',

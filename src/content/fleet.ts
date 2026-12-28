@@ -34,7 +34,8 @@ export const FLEET_PANEL = {
     error: 'hata',
     stopped: 'durduruldu',
   } satisfies Record<SessionStatus, string>,
-  liveCount: (n: number): string => `${n} canlı`,
+  /** Jobs with work going on (`fleet/counts.ts`). */
+  runningCount: (n: number): string => `${n} iş sürüyor`,
   /** Under the list: sessions past `rowCap` (opens the İşler tab). */
   more: (n: number): string => `+${n} daha`,
   empty: 'Bu adada session yok · + ile başlat',
@@ -669,7 +670,8 @@ export const ADMIN = {
   },
   /** Projeler tab. */
   projects: {
-    counts: (live: number, done: number): string => `${live} canlı · ${done} bitti`,
+    counts: (waiting: number, running: number, finished: number): string =>
+      `${waiting} iş seni bekliyor · ${running} sürüyor · ${finished} bugün bitti`,
     noAgents: 'Henüz agent yok',
     start: 'Bu projede başlat',
     startGo: 'Başlat',
@@ -709,7 +711,7 @@ export const ADMIN = {
     placeholder: 'Ara: iş, agent, ada, proje, id',
     /** Tab label count: all jobs, or shown / all once a filter or the search narrows the board. */
     tabCount: (shown: number, total: number, filtered: boolean): string =>
-      filtered ? `${shown}/${total}` : `${total}`,
+      filtered ? `${shown}/${total} iş` : `${total} iş`,
     /** Cards of a column rendered at once; the "N daha" button adds another page. */
     pageSize: 30,
     /** Characters of a planned step's prompt in the job view (the inbox shows all of it). */

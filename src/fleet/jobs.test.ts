@@ -218,7 +218,7 @@ describe('buildJobs', () => {
       ),
     );
     expect([bad.column, bad.failed, bad.stopped]).toEqual(['done', true, false]);
-    expect(jobLine(bad)).toBe('Hata: QA: exit 1 at …/x/y.ts');
+    expect(jobLine(bad)).toBe('Hata: QA: Claude beklenmedik biçimde kapandı');
     const stop = one(buildJobs(store([mk('a', { status: 'stopped' })]), NOW));
     expect([stop.failed, stop.stopped]).toEqual([false, true]);
     expect(jobLine(stop)).toBe(J.stopped);
