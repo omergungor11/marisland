@@ -1,7 +1,5 @@
-import { ADMIN, FLEET_DURATION, FLEET_TERM } from '../content/fleet.ts';
-import { TODAY } from '../content/inbox.ts';
-import { SCHEDULE } from '../content/schedule.ts';
-import { JOBS as J, WORK_STATE } from '../content/session-view.ts';
+import { ADMIN } from '../content/fleet.ts';
+import { JOBS as J } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import { boxKey, createDrafts } from '../fleet/composer.ts';
 import { countJobs, groupOfJob } from '../fleet/counts.ts';
@@ -26,33 +24,26 @@ import {
   PROJECT_ALL,
   PROJECT_NONE,
   stepsDone,
-  summaryText,
-  waitText,
   type Board,
   type Job,
   type JobColumn,
   type JobFilters,
-  type JobStep,
   type JobWait,
 } from '../fleet/jobs.ts';
-import type { FleetProject, FleetSession } from '../fleet/protocol.ts';
-import { reasonText } from '../fleet/reason.ts';
-import { costText, turnsText, workText } from '../fleet/report.ts';
-import { clipWords, tidyPaths } from '../fleet/report-text.ts';
-import { formatDuration, glyphSvg, sessionSpan, syncKeyed, terminalMark } from '../fleet/rows.ts';
+import type { FleetProject } from '../fleet/protocol.ts';
+import { costText } from '../fleet/report.ts';
+import { syncKeyed } from '../fleet/rows.ts';
 import { pageOf, relTime } from '../fleet/sessions.ts';
-import { dayStart, longRunning } from '../fleet/stats.ts';
+import { dayStart } from '../fleet/stats.ts';
 import { usableAgents } from '../fleet/studio-view.ts';
-import { isTerminal, stateGlyph, whoOf } from '../fleet/state.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import type { BoardContext } from './board-context.ts';
 import { setHtml } from './dom.ts';
 import { createJobMenu, createRedoForm, createReplyBox, type Redo } from './job-controls.ts';
+import { createJobBits, createJobPage } from './job-page.ts';
 import { escHtml as esc } from './md.ts';
 
 const F = ADMIN.sessions;
-const ST = ADMIN.stats;
-const LONG = { runMs: ST.longRunMs, openMs: ST.longOpenMs };
 const COLUMNS = ['waiting', 'running', 'done'] as const satisfies readonly JobColumn[];
 
 /** Deep links of the tab besides "open this job" (`admin=sessionlar:@…`, `board.ts`). */
@@ -162,17 +153,6 @@ export function createJobsTab(
         (c) =>
           `<section class="mar-jobs-col" data-col="${c}" aria-labelledby="mar-jobs-h-${c}"><h3 id="mar-jobs-h-${c}" tabindex="-1"></h3><div class="mar-jobs-scroll"><ul></ul><p class="mar-jobs-none" hidden>${esc(J.none[c])}</p><button class="mar-abtn mar-jobs-page" type="button" data-page="${c}" hidden></button></div></section>`,
       ).join('')}</div>
-    </div>
-    <div class="mar-job" hidden>
-      <button class="mar-asf mar-job-back" type="button" data-act="back" aria-label="${esc(J.backLabel)}">‹ ${esc(J.back)}</button>
-      <h3 class="mar-job-title" tabindex="-1"></h3>
-      <div class="mar-job-head"></div>
-      <div class="mar-job-waits"></div>
-      <div class="mar-job-acts"><span></span><button class="mar-jmore" type="button" aria-haspopup="menu" aria-expanded="false">${esc(J.more)}</button></div>
-      <div class="mar-job-reply"></div>
-      <p class="mar-jnote" role="status"></p>
-      <h4 class="mar-job-stepshead"></h4>
-      <ol class="mar-job-steps"></ol>
     </div>`;
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
   const listEl = q<HTMLElement>('.mar-jobs-list');
@@ -182,22 +162,10 @@ export function createJobsTab(
   const colsEl = q<HTMLElement>('.mar-jobs-cols');
   const projSel = q<HTMLSelectElement>('[data-sel="project"]');
   const periodSel = q<HTMLSelectElement>('[data-sel="period"]');
-  const jobEl = q<HTMLElement>('.mar-job');
-  const jobTitle = q<HTMLElement>('.mar-job-title');
-  const jobHead = q<HTMLElement>('.mar-job-head');
-  const jobWaits = q<HTMLElement>('.mar-job-waits');
-  const stepsHead = q<HTMLElement>('.mar-job-stepshead');
-  const stepsEl = q<HTMLOListElement>('.mar-job-steps');
-  const jobActs = q<HTMLElement>('.mar-job-acts');
-  const jobMain = q<HTMLElement>('.mar-job-acts>span');
-  const jobMore = q<HTMLButtonElement>('.mar-job-acts>.mar-jmore');
-  const jobReply = q<HTMLElement>('.mar-job-reply');
-  const jobNote = q<HTMLElement>('.mar-job>.mar-jnote');
   const menu = createJobMenu();
   const reply = createReplyBox();
   const form = createRedoForm();
   form.el.hidden = true;
-  el.append(form.el);
 
   const columns = new Map<JobColumn, Column>(
     COLUMNS.map((c) => {
@@ -222,8 +190,6 @@ export function createJobsTab(
   let extraOpen = false;
   /** The open job ('' the board). */
   let openId = '';
-  const stepNodes = new Map<string, HTMLLIElement>();
-  let stepOrder: string[] = [];
   let projKey = '';
   const marks = createMarkStore(o.capture ? null : browserStorage(), store.mode);
   /** Read once per drawing (`build`), not once per card. */
@@ -280,54 +246,11 @@ export function createJobsTab(
   };
 
   // ---- shared pieces -----------------------------------------------------------------------------
-  const glyph = (step: Pick<JobStep, 'state'>): string => {
-    if (step.state === 'planned')
-      return `<i class="mar-jglyph" aria-hidden="true">${glyphSvg('dashed', 11)}</i>`;
-    const g = stateGlyph(step.state);
-    return `<i class="mar-jglyph" aria-hidden="true" style="color:${g.color}">${g.svg}</i>`;
-  };
-  const stateWord = (step: Pick<JobStep, 'state'>): string =>
-    step.state === 'planned' ? J.planned : WORK_STATE.label[step.state];
-  const chip = (step: JobStep): string =>
-    `<span class="mar-jchip" data-s="${step.state}" style="--acc:${o.accents[step.island]}" title="${esc(`${THEMES[step.island].displayName}: ${stateWord(step)}`)}">${glyph(step)}${esc(THEMES[step.island].displayName)}<span class="mar-jsr">, ${esc(stateWord(step))}</span></span>`;
-  const chips = (job: Job): string => {
-    const shown = job.steps.slice(0, J.chips);
-    const rest = job.steps.length - shown.length;
-    return `<span class="mar-jchips">${shown
-      .map(chip)
-      .join(
-        `<span class="mar-jarrow" aria-hidden="true">${J.arrow}</span>`,
-      )}${rest > 0 ? `<span class="mar-jchip">${esc(J.moreChips(rest))}</span>` : ''}</span>`;
-  };
-  const who = (job: Job): string => {
-    const project = job.project ? projectName(job.project) : (job.projectName ?? '');
-    const term = job.terminal
-      ? `<span class="mar-jterm">${terminalMark(11)} ${esc(J.terminal)}</span>`
-      : '';
-    return project || term
-      ? `<span class="mar-jwho">${project ? `<b>${esc(project)}</b>` : ''}${term}</span>`
-      : '';
-  };
-  const tags = (job: Job, now: number): string => {
-    const ran = job.steps
-      .map((x) => (x.session ? longRunning(x.session, now, LONG) : null))
-      .filter((ms): ms is number => ms !== null);
-    const list = [
-      marked.pins.includes(job.id)
-        ? `<span class="mar-atag mar-jtag-pin">${esc(J.pinnedTag)}</span>`
-        : '',
-      job.failed ? `<span class="mar-atag mar-jtag-fail">${esc(J.failedTag)}</span>` : '',
-      job.stopped ? `<span class="mar-atag">${esc(J.stoppedTag)}</span>` : '',
-      job.scheduled
-        ? `<span class="mar-atag mar-sch-tag" title="${esc(SCHEDULE.tagHint)}">${esc(SCHEDULE.tag)}</span>`
-        : '',
-      ran.length
-        ? `<span class="mar-atag mar-jtag-long" title="${esc(ST.longHint(formatDuration(Math.max(...ran))))}">${esc(ST.long)}</span>`
-        : '',
-    ].join('');
-    return list ? `<span class="mar-jtags">${list}</span>` : '';
-  };
-  const worked = (job: Job): string => FLEET_DURATION.worked(workText(job.totals.workMs));
+  const bits = createJobBits(o, {
+    projectName,
+    pinned: (id) => marked.pins.includes(id),
+  });
+  const { chips, who, tags, worked } = bits;
   const meta = (job: Job, now: number, tz: number): string => {
     if (job.column === 'waiting') return sinceText(job.waits[0].since, now);
     const count = job.steps.length > 1 ? J.steps(stepsDone(job), job.steps.length) : '';
@@ -513,117 +436,17 @@ export function createJobsTab(
       );
   };
 
-  // ---- one job -----------------------------------------------------------------------------------
-  const stepFacts = (s: FleetSession, now: number): string =>
-    [
-      sessionSpan(s, now),
-      ...(isTerminal(s) ? [] : [FLEET_TERM.turns(s.turns)]),
-      ...(s.costUsd !== undefined ? [FLEET_TERM.cost(s.costUsd)] : []),
-    ].join(' · ');
-  const stepBody = (step: JobStep): string => {
-    const s = step.session;
-    if (!s) {
-      const g = step.gate as NonNullable<JobStep['gate']>;
-      return `<p class="mar-jtext">${esc(clipWords(tidyPaths(g.prompt), F.promptMax))}</p>`;
-    }
-    const report = s.report;
-    const summary = summaryText(s);
-    const term = isTerminal(s);
-    const none = term
-      ? J.terminalNoSummary
-      : step.state === 'done' || step.state === 'error' || step.state === 'stopped'
-        ? J.noSummary
-        : '';
-    const files = report?.files ?? [];
-    return [
-      // in words, as the row that led here; the raw text under it
-      s.status === 'error'
-        ? `<p class="mar-jreason">${esc(TODAY.cut(reasonText(s.reason)))}</p>${s.reason ? `<p class="mar-jquiet">${esc(tidyPaths(s.reason))}</p>` : ''}`
-        : s.status === 'stopped'
-          ? `<p class="mar-jreason">${esc(TODAY.stopped)}</p>`
-          : '',
-      summary
-        ? `<p class="mar-jtext">${esc(summary)}</p>`
-        : none
-          ? `<p class="mar-jquiet">${esc(none)}</p>`
-          : '',
-      term && s.lastLine ? `<p class="mar-jquiet">${esc(J.lastTool(s.lastLine))}</p>` : '',
-      files.length
-        ? `<h5>${esc(J.stepFiles)}</h5><ul class="mar-jfiles">${files.map((f) => `<li>${esc(f)}</li>`).join('')}${report?.moreFiles ? `<li>${esc(J.moreFiles(report.moreFiles))}</li>` : ''}</ul>`
-        : '',
-      report?.next
-        ? `<h5>${esc(J.stepNext)}</h5><p class="mar-jtext mar-jnext">${esc(tidyPaths(report.next))}</p>`
-        : '',
-      s.web?.opened.length
-        ? `<h5>${esc(J.stepOpened)}</h5><ul class="mar-jfiles">${s.web.opened.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>`
-        : '',
-    ].join('');
-  };
-  const stepHtml = (step: JobStep, now: number): string => {
-    const s = step.session;
-    const facts = s ? stepFacts(s, now) : '';
-    const head = `<div class="mar-jstep-head">${chip(step)}${s ? `<b>${esc(whoOf(s))}</b>` : ''}<span aria-hidden="true">${esc(stateWord(step))}</span>${facts ? `<span>${esc(facts)}</span>` : ''}</div>`;
-    const title = s ? `<p class="mar-jstep-title">${esc(tidyPaths(s.title))}</p>` : '';
-    const open = s
-      ? `<div class="mar-jstep-acts"><button class="mar-asf" type="button" data-sid="${esc(s.id)}" data-k="open:${esc(s.id)}" aria-label="${esc(`${J.openSession}: ${s.title}`)}">${esc(J.openSession)}</button>${
-          o.hasTerminal()
-            ? `<button class="mar-asf" type="button" data-term="${esc(s.id)}" data-k="term:${esc(s.id)}" aria-label="${esc(`${J.act.term}: ${s.title}`)}">${esc(J.act.term)}</button>`
-            : ''
-        }</div>`
-      : '';
-    return `${head}${title}${stepBody(step)}${open}`;
-  };
-  const renderJob = (job: Job, now: number, tz: number): void => {
-    if (jobTitle.textContent !== job.title) jobTitle.textContent = job.title;
-    const facts = [
-      relTime(job.startedAt, now, tz),
-      worked(job),
-      job.totals.costUsd === null ? '' : costText(job.totals),
-      job.totals.sessions && !job.terminal ? J.turns(turnsText(job.totals)) : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    setHtml(
-      jobHead,
-      `${who(job)}${tags(job, now)}<span class="mar-jmeta">${esc(facts)}</span>${chips(job)}`,
-    );
-    setHtml(
-      jobWaits,
-      job.waits.length
-        ? `<h4>${esc(J.waitsHead)}</h4>${job.waits
-            .map(
-              (it) => `<div class="mar-jwait"><p>${esc(waitText(it))}</p>${action(it, job)}</div>`,
-            )
-            .join('')}`
-        : '',
-    );
-    const { main } = actionsOf(job);
-    // what waits has its button above
-    setHtml(jobMain, job.waits.length || !main ? '' : mainButton(job, main));
-    // "…" stands beside the job's actions: under a waiting box they are in that box
-    const box = jobWaits.querySelector<HTMLElement>('.mar-jwait:last-child');
-    if (box && jobActs.parentElement !== box) box.append(jobActs);
-    else if (!box && jobActs.nextElementSibling !== jobReply) jobReply.before(jobActs);
-    setMore(jobMore, job);
-    setNote(jobNote, noteOf(job));
-    stepsHead.textContent = J.stepsHead(job.steps.length);
-    stepOrder = syncKeyed(
-      stepNodes,
-      stepOrder,
-      job.steps.map((x) => x.key),
-      {
-        make: () => document.createElement('li'),
-        insert: (n, ref) => stepsEl.insertBefore(n, ref),
-        drop: (n) => n.remove(),
-      },
-    );
-    for (const step of job.steps) {
-      const li = stepNodes.get(step.key) as HTMLLIElement;
-      li.style.setProperty('--acc', o.accents[step.island]);
-      li.style.setProperty('--depth', String(Math.min(step.depth, 3)));
-      setHtml(li, stepHtml(step, now));
-    }
-  };
+  const page = createJobPage(o, bits, {
+    action,
+    main(job) {
+      const { main } = actionsOf(job);
+      return main ? mainButton(job, main) : '';
+    },
+    setMore,
+    note: noteOf,
+  });
+  const { el: jobEl, title: jobTitle, acts: jobActs, reply: jobReply } = page;
+  el.append(jobEl, form.el);
 
   // ---- menu, reply box, form ---------------------------------------------------------------------
   const hostOf = (id: string): HTMLElement | null => {
@@ -763,7 +586,7 @@ export function createJobsTab(
     if (!job) openId = '';
     listEl.hidden = !!job;
     jobEl.hidden = !job;
-    if (job) renderJob(job, now, tz);
+    if (job) page.draw(job, now, tz);
     else renderBoard(board, now, tz);
     renderReply(jobs);
     renderMenu(jobs);
@@ -802,9 +625,7 @@ export function createJobsTab(
     sure.clear();
     openId = id;
     menuId = replyId = replyFor = redoId = '';
-    for (const n of stepNodes.values()) n.remove();
-    stepNodes.clear();
-    stepOrder = [];
+    page.reset();
     jobEl.scrollTop = 0;
     render();
     if (openId && !o.capture) jobTitle.focus({ preventScroll: true });
