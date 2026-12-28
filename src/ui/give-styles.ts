@@ -29,7 +29,6 @@ export const GIVE_CSS = `
 .mar-give textarea::placeholder{color:${mute(0.35)};opacity:1;}
 .mar-cmd-phone .mar-give[data-step="write"] textarea{padding:0 12px;line-height:44px;}
 .mar-cmd-phone .mar-give[data-step="write"] textarea:not(:placeholder-shown){padding:4px 12px;line-height:1.3;}
-.mar-cmd-phone .mar-give textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mar-give textarea:focus-visible{outline:none;box-shadow:inset 0 0 0 2.5px ${UI.ink};}
 .mar-give textarea:read-only{opacity:.6;}
 .mar-give-note{min-width:0;padding:0 2px!important;font:700 14px/1.35 ${nun};color:${mute(0.25)};}
@@ -57,7 +56,9 @@ export const GIVE_CSS = `
 .mar-cmd-high:not(.mar-cmd-short){gap:14px;}
 .mar-give:is([data-step="plan"],[data-step="edit"],[data-step="ask"],[data-step="answer"],[data-step="refused"],[data-step="failed"]),.mar-cmd-high .mar-give{display:flex;flex-direction:column;align-items:stretch;gap:10px;}
 .mar-give:is([data-step="edit"],[data-step="ask"],[data-step="refused"]) textarea{flex:none;height:68px;}
-.mar-cmd-high .mar-give-text{flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;}
+.mar-give-text>h3{align-self:flex-start;}
+/* room for the title's focus ring, which a scrolling box cuts */
+.mar-cmd-high .mar-give-text{margin:-5px;padding:5px;flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;}
 .mar-cmd-high .mar-give[data-step="plan"] .mar-give-text{flex:none;}
 .mar-cmd-high .mar-give>:is(.mar-give-acts,.mar-give-note){flex:none;}
 .mar-give-lead,.mar-give-reply{white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}

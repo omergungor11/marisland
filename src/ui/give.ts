@@ -381,7 +381,12 @@ export function createGive(o: GiveOptions): Give {
     const toPlan: [Act, string][] = 'plan' in s && s.plan ? [['plan', G.toPlan]] : [];
     switch (s.kind) {
       case 'write':
-        return l({ note: G.note, acts: [['go', G.go]], placeholder: G.placeholder });
+        return l({
+          note: G.note,
+          acts: [['go', G.go]],
+          // the phone's box is one line: no room for the example
+          placeholder: el.closest('.mar-cmd-phone') ? G.field : G.placeholder,
+        });
       case 'blocked':
         if (own)
           return l({
