@@ -81,6 +81,13 @@ export const CONTINUE = {
   /** On the copy. */
   from: 'terminaldeki işin devamı',
   fromHint: (title: string): string => `Terminaldeki işi aç: ${title}`,
+  /** A copy that used up its turns: nothing is lost, one press goes on. */
+  turns: {
+    head: 'Ara verdi, devam edebilir',
+    text: 'Uzun sürdü ve tek seferde yapabileceğinin sınırına geldi. Yaptıkları duruyor: devam edersen kaldığı yerden sürer ve kota harcar.',
+    go: 'Devam et',
+    prompt: 'Kaldığın yerden devam et.',
+  },
   /** What the copy is told: the question again, because the copy may not hold an unanswered one. */
   prompt: {
     rules: 'Bu klasörde CLAUDE.md varsa önce onu oku ve ona uy.',

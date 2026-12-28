@@ -218,5 +218,9 @@ export function continueState(
   return { ...out, form, note: o.problem, warn: o.problem !== '', can: form && typed };
 }
 
+/** A copy that stopped only because it used up the turns of one run. */
+export const outOfTurns = (s: Pick<FleetSession, 'from' | 'status' | 'reason'>): boolean =>
+  s.from !== undefined && s.status === 'error' && /max_turns/.test(s.reason ?? '');
+
 /** What continues the job in a terminal; a subagent has no conversation of its own. */
 export const terminalCommand = (id: string): string => C.terminal.command(id.split('.')[0]!);

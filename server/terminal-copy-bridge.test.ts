@@ -25,6 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { CONTINUE as C } from '../src/content/continue.ts';
 import { applyFleetEvent, emptyFleetState, type FleetState } from '../src/fleet/client.ts';
+import { outOfTurns } from '../src/fleet/continue.ts';
 import { workState } from '../src/fleet/state.ts';
 import type { FleetEvent, FleetSession, TerminalAsk } from '../src/fleet/protocol.ts';
 import { keyIn, protocols } from './fixtures/bridge-key.ts';
@@ -282,12 +283,40 @@ describe('a terminal job goes on in the panel (TASK-763)', () => {
     await until(() => of(id)?.status === 'done');
   }, 40_000);
 
+  it('out of turns: keeps the limits of its island, and a reply goes on in the same copy', async () => {
+    const id = of(sid(1))!.continued!;
+    const say = (prompt: string): void =>
+      page.ws.send(JSON.stringify({ type: 'send', sessionId: id, prompt }));
+    const first = fake.calls()[0]!.args;
+    const turns = (args: string[]): string => args[args.indexOf('--max-turns') + 1]!;
+    fake.next({ text: 'yarim', cost: 0.02, subtype: 'error_max_turns' });
+    say('uzun is');
+    await until(() => of(id)?.status === 'error');
+    expect(of(id)?.reason).toBe('error_max_turns');
+    expect(outOfTurns(of(id)!)).toBe(true);
+    // the terminal's job stays with its copy
+    expect(of(sid(1))?.continued).toBe(id);
+    const n = fake.calls().length;
+    fake.next({ text: 'Tamam', cost: 0.02 });
+    say(C.turns.prompt);
+    await until(() => fake.calls().length > n && of(id)?.status === 'done');
+    expect(turns(fake.calls().at(-1)!.args)).toBe(turns(first));
+  }, 40_000);
+
   it('the terminal moved on: it waits again, and an answer to the old question is refused', async () => {
     const old = await go(1);
     appendFileSync(fileOf(1), asks('Peki kac tane'));
     await until(() => of(sid(1))?.status === 'waiting' && !of(sid(1))?.continued);
     expect(await refused(old)).toBe(C.refused.moved);
     expect(page.state.asks.get(sid(1))?.questions?.[0]?.text).toBe('Peki kac tane');
+    // at work again: its copy must not write beside it
+    const copy = [...page.state.sessions.values()].find((s) => s.from?.id === sid(1))!;
+    appendFileSync(fileOf(1), user(site('src')));
+    const n = fake.calls().length;
+    page.ws.send(JSON.stringify({ type: 'send', sessionId: copy.id, prompt: 'devam' }));
+    await until(() => page.state.refusals.has(`send:${copy.id}`));
+    expect(page.state.refusals.get(`send:${copy.id}`)?.message).toBe(C.why.working);
+    expect(fake.calls()).toHaveLength(n);
   }, 40_000);
 
   it('says why not', async () => {

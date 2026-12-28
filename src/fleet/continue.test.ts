@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { CONTINUE as C } from '../content/continue.ts';
 import { TERMINAL } from '../content/terminal.ts';
 import { createFleetClient, type FleetStore } from './client.ts';
-import { askSig, continueState, createContinues, fillAnswer, terminalCommand } from './continue.ts';
+import {
+  askSig,
+  continueState,
+  createContinues,
+  fillAnswer,
+  outOfTurns,
+  terminalCommand,
+} from './continue.ts';
 import type { FleetSession, TerminalAsk } from './protocol.ts';
 import { waitingItems } from './inbox.ts';
 
@@ -145,6 +152,14 @@ describe('what the form offers', () => {
     sessions.delete('mock-term-0.agent-2');
     expect(askSig({ sessions, projects: c.projects }, main)).not.toBe(sig);
     c.dispose();
+  });
+  it('a copy that used up its turns can go on; any other end is an end', () => {
+    const from = { id: 'x', title: 'y' };
+    const cut = { from, status: 'error' as const, reason: 'error_max_turns' };
+    expect(outOfTurns(cut)).toBe(true);
+    expect(outOfTurns({ ...cut, reason: 'exit 1' })).toBe(false);
+    expect(outOfTurns({ ...cut, status: 'running' })).toBe(false);
+    expect(outOfTurns({ ...cut, from: undefined })).toBe(false);
   });
   it('the terminal command names the main job', () => {
     expect(terminalCommand('abc.agent-1')).toBe('claude --resume abc');

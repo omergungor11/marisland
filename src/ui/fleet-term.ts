@@ -12,7 +12,7 @@ import { STUDIO } from '../content/studio.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import { boxKey, boxState, createDrafts, type Drafts } from '../fleet/composer.ts';
-import type { Continues } from '../fleet/continue.ts';
+import { outOfTurns, type Continues } from '../fleet/continue.ts';
 import { createSure } from '../fleet/sure.ts';
 import { askTail, filesWritten, shortPath, type LogBlock } from '../fleet/log.ts';
 import type { FleetSession } from '../fleet/protocol.ts';
@@ -207,7 +207,12 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     );
     return parts.join('<i>·</i>');
   };
-  const nowHtml = (s: FleetSession, v: NowView, gate?: string): string => {
+  const nowHtml = (s: FleetSession, now: NowView, gate?: string): string => {
+    const M = CONTINUE.turns;
+    const more = outOfTurns(s);
+    const v = more
+      ? { ...now, state: 'turn' as const, head: M.head, tool: '', text: '', wait: M.text }
+      : now;
     const g = stateGlyph(v.state);
     const body = v.tool || v.text;
     const mono = v.tool ? ' mar-ses-mono' : '';
@@ -215,7 +220,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       body
         ? `<p class="mar-ses-what${mono}">${v.tool ? `<b>${esc(v.tool)}</b> ` : ''}${esc(v.text)}</p>`
         : ''
-    }${v.wait ? `<p class="mar-ses-wait">${esc(v.wait)}</p>` : ''}${gate ? `<button class="mar-ses-decide" type="button" data-k="decide" data-gate="${esc(gate)}">${V.decide}</button>` : ''}${isTerminal(s) ? `<span class="mar-ses-badge">${terminalMark(11)} ${X.badge}</span>` : ''}`;
+    }${v.wait ? `<p class="mar-ses-wait">${esc(v.wait)}</p>` : ''}${gate ? `<button class="mar-ses-decide" type="button" data-k="decide" data-gate="${esc(gate)}">${V.decide}</button>` : ''}${more ? `<button class="mar-ses-decide" type="button" data-k="again" data-again>${M.go}</button>` : ''}${isTerminal(s) ? `<span class="mar-ses-badge">${terminalMark(11)} ${X.badge}</span>` : ''}`;
   };
   const chainHtml = (links: ChainLinks): string => {
     const chips = links.children.map(({ session: s, gate: g }) => {
@@ -247,7 +252,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     setHtml(sub, subHtml(s, links));
     const live = v.state !== 'done' && v.state !== 'error' && v.state !== 'stopped';
     nowEl.hidden = false;
-    nowEl.dataset.w = v.needs ? 'needs' : live ? 'live' : v.state;
+    nowEl.dataset.w = v.needs || outOfTurns(s) ? 'needs' : live ? 'live' : v.state;
     setHtml(nowEl, nowHtml(s, v, links.children.find((c) => c.gate)?.gate?.id));
     const term = isTerminal(s);
     const f = [
@@ -427,7 +432,14 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
   const onHead = (e: MouseEvent): void => {
     const b = (e.target as Element).closest<HTMLElement>('button');
     if (!b) return;
-    const { id, gate, files } = b.dataset;
+    const { id, gate, files, again } = b.dataset;
+    if (again !== undefined) {
+      if (e.detail > 1) return;
+      // what the user has typed goes instead
+      if (!prompt.value.trim()) drafts.set(key(), CONTINUE.turns.prompt);
+      load();
+      return submit();
+    }
     if (files !== undefined) {
       filesOpen = !filesOpen;
       o.onChange();
