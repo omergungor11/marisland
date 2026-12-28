@@ -1,5 +1,6 @@
 /** Done gate (TASK-632): a long session that ends without `## Özet` is sent back once for it. Pure. */
 import type { FleetSession } from '../src/fleet/protocol.ts';
+import { summaryOf } from './chain.ts';
 import type { DoneGateConfig } from './config.ts';
 
 const SUMMARY_HEADING = /^\s{0,3}#{1,6}\s*(özet|ozet|summary)\b/im;
@@ -27,11 +28,18 @@ export type SettleStep = { kind: 'nudge' } | { kind: 'final'; text: string };
  * and keeps `text`); `final` = the one and only point where hand-offs / report-back may run.
  */
 export function settleStep(
-  run: { turns: number; nudged: boolean; before?: string },
+  run: {
+    turns: number;
+    nudged: boolean;
+    before?: string;
+    /** TASK-764, a step of a plan: it has to say whether it is finished, however short it was. */
+    step?: boolean;
+  },
   text: string,
   cfg: DoneGateConfig,
 ): SettleStep {
-  if (doneGateDecision({ turns: run.turns }, text, cfg, run.nudged) === 'nudge')
+  const silent = run.step && !run.nudged && cfg.nudgeMaxTurns > 0 && !summaryOf(text).stated;
+  if (silent || doneGateDecision({ turns: run.turns }, text, cfg, run.nudged) === 'nudge')
     return { kind: 'nudge' };
   return {
     kind: 'final',
@@ -39,11 +47,11 @@ export function settleStep(
   };
 }
 
-export const NUDGE_NOTICE = 'Özet eksik · bir kez geri gönderildi (done gate)';
+export const NUDGE_NOTICE = 'Özet ya da durum satırı eksik · bir kez geri gönderildi (done gate)';
 
 export const NUDGE_PROMPT =
-  'Raporunda `## Özet` bölümü yok. fleet/CLAUDE.md rapor biçimiyle yalnız şunu yaz: ' +
-  '`## Özet` (2–3 cümle: ne istendi, ne yapıldı), varsa `## Değişen dosyalar`, ' +
+  'Raporunda `## Özet` bölümü ya da onun `Durum:` satırı yok. fleet/CLAUDE.md rapor biçimiyle yalnız şunu yaz: ' +
+  '`## Özet` (ilk satırı `Durum: bitti` ya da `Durum: eksik — <ne eksik>`; sonra 2–3 cümle: ne istendi, ne yapıldı), varsa `## Değişen dosyalar`, ' +
   'varsa `## → <ada>: <istek>` başlıkları (önceki raporundaki `## →` başlıklarını aynen tekrar yaz). ' +
   'Başka iş yapma, araç çağırma.';
 

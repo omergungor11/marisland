@@ -6,7 +6,6 @@ import {
   childPrompt,
   childStart,
   parseHandoffs,
-  parseSummary,
   summaryLine,
   summaryOf,
   maxPerMessage,
@@ -70,7 +69,27 @@ describe('parseHandoffs', () => {
   });
 });
 
-describe('parseSummary', () => {
+const parseSummary = (text: string): string => summaryOf(text).text;
+describe('summaryOf', () => {
+  it('reads the state line and leaves it out; nothing else says that a step is unfinished', () => {
+    const of = (state: string): object => summaryOf(`## Özet\n${state}\nYapıldı.`);
+    expect(of('Durum: bitti')).toEqual({ text: 'Yapıldı.', explicit: true, stated: true });
+    for (const s of ['Durum: eksik — testler kırmızı', '- **Durum:** Eksik: testler kırmızı'])
+      expect(of(s)).toEqual({
+        text: 'Yapıldı.',
+        explicit: true,
+        stated: true,
+        missing: 'testler kırmızı',
+      });
+    expect(of('Durum: eksik')).toMatchObject({ missing: '' });
+    // both: not finished
+    expect(of('Durum: bitti\nDurum: eksik, kareler yok')).toMatchObject({ missing: 'kareler yok' });
+    for (const s of ['Teslim tamam değil.', 'Durum: bittiği gün', 'Durum karışık: eksik'])
+      expect(of(s)).toMatchObject({ stated: false, text: `${s}\nYapıldı.` });
+    expect(summaryOf('## Özet\nDurum: bitti')).toMatchObject({ text: '', explicit: true });
+    expect(summaryOf('Durum: eksik — x')).toMatchObject({ stated: false });
+  });
+
   it('takes the Özet body up to the next heading', () => {
     expect(parseSummary('giriş\n## Özet\n- a\n- b\n## Dosyalar\nx')).toBe('- a\n- b');
     expect(parseSummary('## ozet\nx')).toBe('x');

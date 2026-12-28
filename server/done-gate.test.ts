@@ -94,6 +94,17 @@ function fakeRun(turns: number) {
   return { end, seen };
 }
 
+describe('settleStep: a step of a plan', () => {
+  it('is asked once whether it is finished, however short it was', () => {
+    const run = { turns: 1, nudged: false, step: true };
+    expect(settleStep(run, '## Özet\nx', cfg).kind).toBe('nudge');
+    expect(settleStep(run, '## Özet\nDurum: bitti\nx', cfg).kind).toBe('final');
+    expect(settleStep({ ...run, nudged: true }, '## Özet\nx', cfg).kind).toBe('final');
+    expect(settleStep({ ...run, step: false }, '## Özet\nx', cfg).kind).toBe('final');
+    expect(settleStep(run, 'x', { ...cfg, nudgeMaxTurns: 0 }).kind).toBe('final');
+  });
+});
+
 describe('settleStep: hand-offs parsed once', () => {
   const handoff = '## → Research: şunu araştır\ndetay';
   it('nudged run: gates and parent resume only on the final text', () => {

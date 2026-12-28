@@ -37,8 +37,9 @@ import {
 } from '../src/fleet/protocol.ts';
 import { CHAT, ROUTE_RUN, ROUTE_RUN_WHY } from '../src/content/chat.ts';
 import { CONTINUE } from '../src/content/continue.ts';
+import { RUN_CARE } from '../src/content/run-care.ts';
 import { WEB, WEB_PROMPT } from '../src/content/web.ts';
-import { parseReport } from '../src/fleet/report-text.ts';
+import { clipWords, parseReport, tidyPaths } from '../src/fleet/report-text.ts';
 import { THEME_IDS } from '../src/world/types.ts';
 import { firstOutOfBounds, policyChange, policyState, type PolicyState } from './bounds.ts';
 import { NUDGE_NOTICE, NUDGE_PROMPT, settleStep, withMaxTurns } from './done-gate.ts';
@@ -47,7 +48,6 @@ import {
   childGatesClosed,
   childStart,
   parseHandoffs,
-  parseSummary,
   planGates,
   reportBackPrompt,
   roundPrompt,
@@ -96,6 +96,7 @@ import { routeIslands } from './route-rules.ts';
 import { createTerminalWatcher } from './terminal.ts';
 import { copyPlace, copySpawn, createTerminalCopies, type CopyMark } from './terminal-copy.ts';
 import { createChildren } from './children.ts';
+import { calm, runEnv } from './claude-process.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
 import { leaveBrand, loadBrands, removeBrand, saveBrand } from './brands.ts';
 import { createBrandDesk } from './brand-desk.ts';
@@ -210,6 +211,11 @@ interface Run {
   /** `endRun` has been through: no event of `proc` will come any more. */
   over?: boolean;
   checked?: Promise<void>;
+  /** Nothing of `proc` runs any more (`clear`), since `goneAt`. */
+  cleared?: Promise<void>;
+  goneAt?: number;
+  /** Its result is in and is settled once it is `cleared`. */
+  settles?: boolean;
   stream: StreamState;
   mem: FleetLine[];
   nextSeq: number;
@@ -226,6 +232,8 @@ interface Run {
   /** Repo-relative write prefixes and the `git status` taken at start (bounds check). */
   writable: string[];
   baseline: string;
+  /** When `baseline` was taken. */
+  since: number;
   /** Agents, skills and settings as they were at start (TASK-734). */
   policy: PolicyState;
   /** The private home as it was at start (TASK-737). */
@@ -258,25 +266,31 @@ function publishSession(run: Run, patch: Partial<FleetSession> = {}): void {
 }
 
 /**
- * TASK-741: the next step of a route starts only when this one's process is gone and the check after it
- * found nothing: what a process writes after its result still ends it as an error.
+ * TASK-741: the next step of a route starts only when nothing of this one runs any more (`clear`, before it
+ * is `done`) and the check after it found nothing.
  */
 async function stepDone(run: Run): Promise<void> {
-  const { proc, closed } = run;
   if (!routes.active(run.session.requestId)) return;
-  const gone = (ms: number): Promise<boolean> => {
-    let timer: NodeJS.Timeout | undefined;
-    const late = new Promise<boolean>((ok) => (timer = setTimeout(() => ok(false), ms)));
-    return Promise.race([Promise.resolve(closed).then(() => true), late]).finally(() =>
-      clearTimeout(timer),
-    );
-  };
-  if (!(await gone(CHAT.limits.lingerMs))) {
-    proc?.kill('SIGKILL');
-    await gone(KILL_GRACE_MS);
-  }
   await (run.checked ?? checkPolicy(run));
   routes.ended(run.session, summaryOf(run.finalText).text);
+}
+
+/**
+ * TASK-764: a `result` ends a run, so nothing of it may go on: neither its process nor a program that one
+ * started. What does not end by itself is ended, and the log says so. Everything that comes after a run
+ * waits for this: the question for its summary, its hand-offs, the next step. Else the next one is blamed
+ * for what this one still writes. Called before a signal: it looks up the programs first.
+ */
+function clear(run: Run, waitMs: number = RUN_CARE.graceMs): Promise<void> {
+  const { proc, closed } = run;
+  return (run.cleared ??= (async () => {
+    const n = proc ? await children.end(proc, waitMs) : 0;
+    // its last lines
+    if (closed) await Promise.race([closed, new Promise((ok) => setTimeout(ok, KILL_GRACE_MS))]);
+    if (run.proc !== proc) return;
+    run.goneAt = Date.now();
+    if (n) stderrLine(run, RUN_CARE.closed(n));
+  })());
 }
 
 function publishGate(g: StoredGate): void {
@@ -385,6 +399,7 @@ function handleStdoutLine(run: Run, line: string): void {
   }
   if (r.lastLine !== undefined && r.lastLine !== run.session.lastLine) patch.lastLine = r.lastLine;
   if (r.result) {
+    void clear(run); // before anybody hears of the end
     run.gotResult = true;
     run.finalText = r.result.text || run.lastText;
     const known = knownCost(run.baseCost, r.result);
@@ -408,10 +423,11 @@ function handleStdoutLine(run: Run, line: string): void {
     run.titled = true;
     void runTitleJob(run);
   }
-  if (r.result && !run.stopRequested) {
-    if (r.result.ok) void settleOk(run);
-    else finishRequest(run, 'error');
-  }
+  if (!r.result || run.stopRequested) return;
+  if (!r.result.ok) return finishRequest(run, 'error');
+  // a second result of the same process only replaces the text
+  if (!run.settles) void run.cleared!.then(() => settleOk(run));
+  run.settles = true;
 }
 
 function gitStatus(): Promise<string> {
@@ -447,9 +463,11 @@ const policyBroken = (run: Run, before: PolicyState, after: string): string | un
 
 /** Successful result: the bounds check decides between `done` and `error` (FLEET.md "Kontrol"). */
 async function settleOk(run: Run): Promise<void> {
+  if (run.stopRequested || !isLive(run.session)) return;
   const step = settleStep(
     {
       turns: run.session.turns,
+      step: routes.step(run.session),
       // the copy of a terminal job never read the islands' report form
       nudged: index.nudged.includes(run.session.id) || run.session.from !== undefined,
       before: run.nudgeBefore,
@@ -461,8 +479,10 @@ async function settleOk(run: Run): Promise<void> {
   // gates / parent resume / report-back all run below, once, on the final text
   if (step.kind === 'final') run.finalText = step.text;
   const after = await gitStatus();
-  // concurrent sessions legitimately write in their own dirs: their prefixes are allowed too
-  const allowed = [...runs.values()].filter((r) => isLive(r.session)).flatMap((r) => r.writable);
+  // sessions that ran beside it legitimately write in their own dirs: their prefixes are allowed too
+  const allowed = [...runs.values()]
+    .filter((r) => isLive(r.session) || (r.goneAt ?? Infinity) >= run.since)
+    .flatMap((r) => r.writable);
   const bad =
     privateBroken(run.priv) ??
     policyBroken(run, run.policy, after) ??
@@ -476,8 +496,17 @@ async function settleOk(run: Run): Promise<void> {
       : { status: 'done', endedAt: Date.now() };
   patch.summary = summaryLine(run.finalText ?? '');
   patch.report = parseReport(run.finalText ?? '');
+  patch.unfinished = gated || bad ? undefined : unfinished(run);
   publishSession(run, patch);
   if (!gated) finishRequest(run, bad ? 'error' : 'done');
+}
+
+/** TASK-764: what the report itself says is missing; undefined: nothing. Nothing is guessed from its text. */
+function unfinished(run: Run): string | undefined {
+  const { stated, missing } = summaryOf(run.finalText);
+  if (missing !== undefined)
+    return clipWords(tidyPaths(missing), CHAT.limits.gives) || ROUTE_RUN_WHY.unnamed;
+  return !stated && routes.step(run.session) ? '' : undefined;
 }
 
 /**
@@ -513,15 +542,6 @@ async function nudgeSession(run: Run): Promise<void> {
   run.nudgeBefore = run.finalText;
   writeIndex();
   pushLine(run, { kind: 'system', text: NUDGE_NOTICE }, Date.now());
-  const old = run.proc;
-  if (old && old.exitCode === null && old.signalCode === null)
-    await new Promise<void>((ok) => {
-      const t = setTimeout(ok, 3000);
-      old.once('close', () => {
-        clearTimeout(t);
-        ok();
-      });
-    });
   let sp: RunSpawn;
   try {
     sp = await spawnOf(s, loadManifest(s.island));
@@ -665,10 +685,12 @@ async function resolveGate(gate: StoredGate, report: string): Promise<void> {
 
 /** Child ended: its gate gets the report (or the failure variant). */
 async function reportBack(child: Run, status: ReportStatus): Promise<void> {
+  await child.cleared;
   const c = child.session;
   const gate = index.gates.find((g) => g.childId === c.id && g.status === 'allowed');
   if (!gate || gate.report !== undefined) return;
-  const said = parseSummary(child.finalText) || '(rapor boş)';
+  const { text: body, missing } = summaryOf(child.finalText);
+  const said = `${missing === undefined ? '' : `Durum: eksik — ${missing}\n`}${body || '(rapor boş)'}`;
   const text = status === 'done' ? (c.web ? WEB_PROMPT.data(said) : said) : (c.reason ?? '');
   await resolveGate(gate, reportBackPrompt(c.island, text, status));
 }
@@ -718,10 +740,13 @@ let titleWarned = false;
 function runTitleJob(run: Run): Promise<void> {
   return new Promise((done) => {
     if (closing) return done();
-    const p = spawn('claude', titleArgs(cfg.titleModel, run.prompt), {
-      cwd: tmpdir(),
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
+    const p = calm(
+      spawn('claude', titleArgs(cfg.titleModel, run.prompt), {
+        cwd: tmpdir(),
+        env: runEnv(process.env),
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }),
+    );
     children.track(p);
     let out = '';
     const fail = (why: string): void => {
@@ -814,6 +839,7 @@ async function startSession(
   const origin = copy && { id: copy.id, title: copy.title };
   const sp = await spawnOf({ id, web, from: origin, cwd: copy?.dir ?? '' }, manifest);
   if (project && !web && !copy) sp.args.push('--add-dir', project.dir);
+  const since = Date.now();
   const baseline = await gitStatus();
   sp.args = asAgent(sp.args, cmd.island, agent);
   const title = mark.route?.step ?? copy?.title ?? draftTitle(cmd.prompt);
@@ -870,6 +896,7 @@ async function startSession(
     finalText: '',
     writable: sp.writable,
     baseline,
+    since,
     policy: policyState(baseline, stamp),
     priv: home.state(),
     lastPublish: 0,
@@ -919,31 +946,33 @@ function attachProc(run: Run, argv: string[], cwd: string, webEnv?: WebSpawn['en
   // the hook counts the run's calls here
   const count = webEnv && mkdtempSync(join(tmpdir(), 'fleet-web-'));
   const start = () =>
-    spawn('claude', argv, {
-      cwd,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        // text from the web gets into the prompts of other sessions: an `@path` in it opens no file
-        ...(webEnabled(process.env) || webEnv ? { CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1' } : {}),
-        ...webEnv,
-        ...(count ? { FLEET_WEB_CALLS: join(count, 'calls') } : {}),
-      },
-    });
+    calm(
+      spawn('claude', argv, {
+        cwd,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: runEnv({
+          ...process.env,
+          // text from the web gets into the prompts of other sessions: an `@path` in it opens no file
+          ...(webEnabled(process.env) || webEnv ? { CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1' } : {}),
+          ...webEnv,
+          ...(count ? { FLEET_WEB_CALLS: join(count, 'calls') } : {}),
+        }),
+      }),
+    );
   let proc: ReturnType<typeof start>;
   try {
     proc = start();
   } catch (e) {
     // too long for an argument, or a character that none can hold; the message would quote the prompt
     if (count) rmSync(count, { recursive: true, force: true });
-    Object.assign(run, { proc: undefined, closed: undefined });
+    Object.assign(run, { proc: undefined, closed: undefined, cleared: undefined });
     endRun(run, null, `spawn failed: ${(e as NodeJS.ErrnoException).code ?? 'error'}`);
     return;
   }
   if (count) proc.once('close', () => rmSync(count, { recursive: true, force: true }));
   children.track(proc);
   run.proc = proc;
-  run.checked = undefined;
+  Object.assign(run, { checked: undefined, cleared: undefined, goneAt: undefined, settles: false });
   run.over = false;
   run.closed = new Promise((ok) => proc.once('close', ok));
 
@@ -1006,6 +1035,8 @@ async function sendSession(
   const why = blocked(known);
   if (why) throw new Error(why);
   if (!prompt.trim()) throw new Error('send: prompt is required');
+  // what is left of its last run is on its way out
+  await runs.get(sessionId)?.cleared;
   if (by === 'user') copies?.again(known);
   const manifest = loadManifest(known.island);
   const sp = await spawnOf(known, manifest);
@@ -1015,6 +1046,7 @@ async function sendSession(
       ? loadProjects(home).find((p) => p.id === known.project)
       : undefined;
   if (knownProject && !known.web) sp.args.push('--add-dir', knownProject.dir); // not restored by --resume
+  const since = Date.now();
   const baseline = await gitStatus();
   sp.args = asAgent(sp.args, known.island, known.agent);
   const policy = policyState(baseline, stamp);
@@ -1049,6 +1081,7 @@ async function sendSession(
       finalText: '',
       writable: sp.writable,
       baseline,
+      since,
       policy,
       priv,
       lastPublish: 0,
@@ -1068,6 +1101,7 @@ async function sendSession(
     finalText: '',
     writable: sp.writable,
     baseline,
+    since,
     policy,
     priv,
     lastPublish: 0,
@@ -1078,7 +1112,7 @@ async function sendSession(
   appendRaw(run, userRecord(prompt, at));
   pushLine(run, { kind: 'user', text: clip(prompt) }, at);
   const runsNow = openRun(run.session, at); // before `endedAt` goes: it ends the old run
-  const { endedAt: _e, reason: _r, ...rest } = run.session;
+  const { endedAt: _e, reason: _r, unfinished: _u, ...rest } = run.session;
   run.session = { ...rest, runs: runsNow };
   publishSession(run, { status: 'running' });
   const req = index.requests.find((x) => x.id === cur.requestId);
@@ -1102,6 +1136,7 @@ function endRun(run: Run, code: number | null, detail?: string): void {
   const closed = closeRun(run.session.runs, Date.now());
   if (closed !== run.session.runs) publishSession(run, { runs: closed });
   run.checked = checkPolicy(run);
+  void clear(run);
   if (!isLive(run.session)) {
     // result already settled it
     if (!run.stopRequested) return;
@@ -1132,7 +1167,6 @@ function stopSession(id: string, down = false): boolean {
   if (known && routes.stopStep(known)) return true;
   if (known?.status === 'waiting') {
     if (!down) return stopWaiting(known, run);
-    run?.proc?.kill('SIGTERM'); // one that lingers after its result
     return false;
   }
   if (!run || !run.proc || !isLive(run.session)) return false;
@@ -1142,6 +1176,8 @@ function stopSession(id: string, down = false): boolean {
     endStopped(run);
     return true;
   }
+  // what it started ends too, also what it does not end itself
+  void clear(run, KILL_GRACE_MS);
   // SIGINT: Claude still writes a result, with the cost a route has to count
   run.proc.kill(routes.has(run.session.requestId) ? 'SIGINT' : 'SIGTERM');
   const timer = setTimeout(() => run.proc?.kill('SIGKILL'), KILL_GRACE_MS);
@@ -1171,9 +1207,6 @@ function stopWaiting(session: FleetSession, run: Run | undefined): boolean {
   const req = index.requests.find((x) => x.id === session.requestId);
   if (req && req.rootSessionId === session.id && !routes.has(req.id))
     publishRequest({ ...req, status: 'stopped' });
-  // one that lingers after its result
-  if (run?.proc && run.proc.exitCode === null && run.proc.signalCode === null)
-    run.proc.kill('SIGKILL');
   return true;
 }
 

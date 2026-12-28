@@ -333,6 +333,11 @@ export const ROUTE_RUN_WHY = {
   /** Nothing is lost: "go" continues the step in its own session. */
   turns: (n: number): string =>
     `${n}. adım uzun sürdü ve tek seferde yapabileceğinin sınırına geldi. Yaptıkları duruyor: sürdürürsen kaldığı yerden devam eder.`,
+  /** TASK-764: the step says so itself; `what` '': it did not say whether it is finished. */
+  unfinished: (n: number, what: string): string =>
+    `${what ? `${n}. adım işini bitirmedi. Eksik kalan: ${what.replace(/[.\s]+$/, '')}.` : `${n}. adım işini bitirip bitirmediğini yazmadı.`} Yaptıkları duruyor: sürdürürsen aynı adım kaldığı yerden devam eder.`,
+  /** The step wrote that something is missing, but not what. */
+  unnamed: 'adım ne olduğunu yazmadı',
   resume: (n: number): string => `${n}. adım onaydan sonra sürdürülemedi.`,
   cap: (usd: number): string => `Maliyet tavanına (${money(usd)}) ulaşıldı.`,
   stopped: 'Sen durdurdun.',

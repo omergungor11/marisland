@@ -22,6 +22,7 @@ import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { CHAT, RECIPE_WHY, ROUTE_RUN, ROUTE_RUN_WHY as W } from '../src/content/chat.ts';
+import { RUN_CARE } from '../src/content/run-care.ts';
 import { applyFleetEvent, emptyFleetState, type FleetState } from '../src/fleet/client.ts';
 import { buildJobs, jobLine, type Job } from '../src/fleet/jobs.ts';
 import type {
@@ -154,7 +155,10 @@ async function go(c: Card, plan: FakeNext[]): Promise<() => RouteRun> {
 }
 const job = (id: string): Job => buildJobs(page.state, Date.now()).find((j) => j.id === id)!;
 const session = (id: string | undefined): FleetSession => page.state.sessions.get(id!)!;
-const said = (text: string, cost: number): FakeNext => ({ text: `## Özet\n${text}`, cost });
+const said = (text: string, cost: number): FakeNext => ({
+  text: `## Özet\nDurum: bitti\n${text}`,
+  cost,
+});
 
 const RESEARCH = { island: 'research', task: 'Araştır' };
 
@@ -474,13 +478,13 @@ describe('a route over the bridge (TASK-741)', () => {
     const file = join(repo, 'fleet-private/planted');
     const run = await go(c, [{ ...said('iyi', 0.1), plants: file }, said('b', 0.1)]);
     await until(() => run().status === 'error');
-    // it had been `done` before
+    // it never was `done`: the check comes when nothing of it runs any more
     const id = run().steps[0].sessionId;
     expect(
       page.events.some(
         (e) => e.type === 'session' && e.session.id === id && e.session.status === 'done',
       ),
-    ).toBe(true);
+    ).toBe(false);
     await quiet();
     expect(fake.calls()).toHaveLength(before + 1);
     expect(run()).toMatchObject({ why: W.step(1), steps: [{ state: 'error' }, {}] });
@@ -490,7 +494,7 @@ describe('a route over the bridge (TASK-741)', () => {
   it('a process that does not end after its result is ended, then the route goes on', async () => {
     const c = await card([RESEARCH, { island: 'marketing', task: 'Yaz' }]);
     const run = await go(c, [{ ...said('a', 0.1), lingers: true }, said('b', 0.1)]);
-    await until(() => run().status === 'done', CHAT.limits.lingerMs + 20_000);
+    await until(() => run().status === 'done', RUN_CARE.graceMs + 20_000);
   }, 60_000);
 
   it('a bridge that was killed: interrupted; go resumes the step, and the job is a good one', async () => {

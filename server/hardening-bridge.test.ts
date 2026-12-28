@@ -85,7 +85,10 @@ async function down(signal: NodeJS.Signals = 'SIGTERM'): Promise<void> {
   ws?.close();
 }
 const send = (cmd: object): void => ws.send(JSON.stringify(cmd));
-const report = (body: string): FakeNext => ({ text: `## Özet\n${body}`, cost: 0.02 });
+const report = (body: string): FakeNext => ({
+  text: `## Özet\nDurum: bitti\n${body}`,
+  cost: 0.02,
+});
 const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);

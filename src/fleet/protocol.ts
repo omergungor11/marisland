@@ -101,6 +101,11 @@ export interface FleetSession {
   lastLine?: string;
   /** TASK-732: first line of the last successful run's `## Özet` (bridge sessions only). */
   summary?: string;
+  /**
+   * TASK-764: its last report says that the work is not finished, and what is missing. '': a step of a plan
+   * that did not say whether it is.
+   */
+  unfinished?: string;
   /** TASK-744: set with `summary`; unset on older records and when the report has no such heading. */
   report?: FleetReport;
   /**

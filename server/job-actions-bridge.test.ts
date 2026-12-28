@@ -85,7 +85,10 @@ const byPrompt = (text: string): FleetSession | undefined =>
   sessions().find((s) => s.prompt === text || s.title === text);
 const gatesOf = (id: string): FleetGate[] =>
   [...state.gates.values()].filter((g) => g.fromSessionId === id);
-const report = (body: string): FakeNext => ({ text: `## Özet\n${body}`, cost: 0.02 });
+const report = (body: string): FakeNext => ({
+  text: `## Özet\nDurum: bitti\n${body}`,
+  cost: 0.02,
+});
 const handoff = (): FakeNext => ({
   text: '## Özet\nTaslak hazır.\n\n## → design: Bir afiş taslağı çiz',
   cost: 0.02,

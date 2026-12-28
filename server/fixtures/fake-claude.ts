@@ -12,6 +12,9 @@ export interface FakeCall {
   input: string;
   env: Record<string, string>;
   pid: number;
+  /** When it began, and its priority. */
+  at: number;
+  nice: number;
 }
 /** What the next run does; unset: it reports its session, answers `structured` and ends. */
 export interface FakeNext {
@@ -41,6 +44,13 @@ export interface FakeNext {
   lingers?: boolean;
   /** Answers only once the file `go` is beside it. */
   waits?: boolean;
+  /** Writes these files before it answers: absolute, or below its last `--add-dir`. */
+  writes?: Record<string, string>;
+  /**
+   * Starts a program before it answers, in a group of its own like Claude's shell tool. For a minute it
+   * writes its number and the time into this file (absolute).
+   */
+  leaves?: string;
   /** Writes this file (absolute) half a second after its result. */
   plants?: string;
 }
@@ -55,8 +65,8 @@ const list = [JSON.parse(fs.readFileSync(plan, 'utf8'))].flat();
 const next = list[0];
 if (list.length > 1) fs.writeFileSync(plan, JSON.stringify(list.slice(1)));
 const input = fs.readFileSync(0, 'utf8');
-const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('CLAUDE')));
-fs.appendFileSync(path.join(dir, 'calls'), JSON.stringify({ args, cwd: process.cwd(), input, env, pid: process.pid }) + '\\n');
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(CLAUDE|VITEST|BASH_)/.test(k)));
+fs.appendFileSync(path.join(dir, 'calls'), JSON.stringify({ args, cwd: process.cwd(), input, env, pid: process.pid, at: Date.now(), nice: require('os').getPriority() }) + '\\n');
 if (next.dies) { console.error(next.dies); process.exit(1); }
 const say = (o) => fs.writeSync(1, JSON.stringify(o) + '\\n');
 const flag = (f) => args.includes(f) ? args[args.indexOf(f) + 1] : undefined;
@@ -97,6 +107,16 @@ const nap = new Int32Array(new SharedArrayBuffer(4));
 while (next.waits && !fs.existsSync(path.join(dir, 'go'))) {
   if (process.ppid === 1) process.exit();
   Atomics.wait(nap, 0, 0, 20);
+}
+for (const [f, t] of Object.entries(next.writes || {})) {
+  const to = path.resolve(args[args.lastIndexOf('--add-dir') + 1], f);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.writeFileSync(to, t);
+}
+if (next.leaves) {
+  const code = 'const w=()=>require("fs").writeFileSync(process.argv[1],process.pid+" "+Date.now());w();setInterval(w,50);setTimeout(()=>process.exit(),60000)';
+  require('child_process').spawn(process.execPath, ['-e', code, next.leaves], { detached: true, stdio: 'ignore' }).unref();
+  while (!fs.existsSync(next.leaves)) Atomics.wait(nap, 0, 0, 20);
 }
 if (next.hangs || next.deaf) stay();
 else {

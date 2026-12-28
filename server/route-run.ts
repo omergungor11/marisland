@@ -209,6 +209,10 @@ export function recoverRun(run: StoredRun, sessions: readonly FleetSession[]): S
     };
   // its gate is still open, and so is the question
   if (s?.status === 'waiting') return { ...run, status: 'paused', why: run.why ?? W.gate };
+  if (s?.status === 'done' && s.unfinished !== undefined && !run.atGate)
+    return run.status === 'paused'
+      ? run
+      : advance(run, { type: 'pause', why: W.unfinished(nextStep(run) + 1, s.unfinished) });
   if (s?.status === 'done' && !run.atGate) {
     const ran = {
       ...run,
@@ -290,10 +294,14 @@ export function stepPrompt(run: StoredRun): string {
     later.length
       ? `Senden sonra rotada: ${later.join(', ')}. Onlara devir yazma, raporun sıradaki adıma kendiliğinden gider.`
       : 'Rotanın son adımısın, raporunu kullanıcı okur.',
-    'Raporunu `## Özet` ile bitir. Sonraki adıma yalnız o bölüm gider: teslim ettiğini ve dosya yollarını orada yaz.',
+    'Komutları ön planda çalıştır ve sonucunu bekle: cevabın bittiği anda adım biter, arka planda kalan iş kapatılır. Uzun işi süre sınırına sığan parçalara böl.',
+    'Raporunu `## Özet` ile bitir. İlk satırı `Durum: bitti` ya da `Durum: eksik — <ne eksik>` olsun: testler geçmediyse ya da teslim tamam değilse `eksik` yaz, plan o zaman bekler. Sonraki adıma yalnız bu bölüm gider: teslim ettiğini ve dosya yollarını orada yaz.',
   ].join('\n\n');
 }
 
-/** For a step that was cut short; the task comes again, the cut may have come before it was read. */
-export const resumePrompt = (run: StoredRun): string =>
-  `Bu adım yarıda kesildi, kullanıcı sürdürmeni istedi. Önce neyin bittiğine bak, bitmiş işi tekrarlama, kalanını tamamla. Başka bir adaya devrettiğin iş varsa tamamlanmadı: kendin bitir ya da raporunda eksik olarak yaz.\n\n${stepPrompt(run)}`;
+/**
+ * For a step that was cut short, or (`open`) said it is not finished; the task comes again, the cut may
+ * have come before it was read.
+ */
+export const resumePrompt = (run: StoredRun, open = false): string =>
+  `${open ? 'Raporunda bu adımın eksik kaldığını yazdın ya da bitip bitmediğini söylemedin' : 'Bu adım yarıda kesildi'}, kullanıcı sürdürmeni istedi. Önce neyin bittiğine bak, bitmiş işi tekrarlama, kalanını tamamla. Başka bir adaya devrettiğin iş varsa tamamlanmadı: kendin bitir ya da raporunda eksik olarak yaz.\n\n${stepPrompt(run)}`;

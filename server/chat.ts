@@ -47,6 +47,7 @@ import { historyBlock, plain } from './brand-history.ts';
 import { readBrandFile } from './brand-knowledge.ts';
 import { readAnswer, type ReadAnswer } from './chat-answer.ts';
 import { addFact, offerFacts } from './chat-facts.ts';
+import { calm, runEnv } from './claude-process.ts';
 import { chatSpawn, type ChatDisk, type ChatSpawn } from './chat-spawn.ts';
 import { morningSpawn, type ChatSpend } from './morning.ts';
 import { realPath, type PrivateHome } from './private.ts';
@@ -402,11 +403,13 @@ export function createChat(o: ChatOptions): Chat {
     plan: ChatSpawn,
     x: { session: string; context: string; input: string; summary?: Run['summary'] },
   ): void {
-    const proc = spawn(o.claude, plan.args, {
-      cwd: plan.cwd,
-      env: { ...process.env, ...plan.env },
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
+    const proc = calm(
+      spawn(o.claude, plan.args, {
+        cwd: plan.cwd,
+        env: runEnv({ ...process.env, ...plan.env }),
+        stdio: ['pipe', 'pipe', 'pipe'],
+      }),
+    );
     o.track?.(proc);
     const r: Run = {
       proc,

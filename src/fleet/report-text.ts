@@ -37,6 +37,34 @@ const plain = (line: string): string =>
     .replace(/\*\*|__|`/g, '')
     .trimEnd();
 
+/** TASK-764, the first line of `## Özet`: `Durum: bitti`, or `Durum: eksik — <ne eksik>`. */
+const STATE = /^\s*(?:[-*+]\s+)?[*_`]*durum[*_`]*\s*:[*_`\s]*(bitti|eksik)(?![\p{L}\p{N}])(.*)$/iu;
+
+/** The lines without it. `missing`: it says the work is not finished, and what is left ('' unnamed). */
+export function readState(lines: readonly string[]): {
+  lines: string[];
+  stated: boolean;
+  missing?: string;
+} {
+  const found = lines.flatMap((l) => {
+    const m = STATE.exec(l);
+    return m ? [{ open: m[1].toLowerCase() === 'eksik', rest: m[2] }] : [];
+  });
+  const open = found.filter((f) => f.open);
+  return {
+    lines: lines.filter((l) => !STATE.test(l)),
+    stated: found.length > 0,
+    ...(open.length
+      ? {
+          missing: open
+            .map((f) => plain(f.rest.replace(/^[\s—–\-:,.*_`]+/, '')).trim())
+            .filter(Boolean)
+            .join(' '),
+        }
+      : {}),
+  };
+}
+
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 const FENCE = /^\s*(```|~~~)/;
 const MARKER = /^\s*(?:[-*+]|\d+[.)])\s+/;
@@ -89,7 +117,7 @@ const block = (lines: readonly string[] | undefined, max: number): string | unde
 /** undefined: the report has none of the three headings (or nothing under them). */
 export function parseReport(finalText: string): FleetReport | undefined {
   const s = sections(finalText.slice(0, L.scanMax));
-  const summary = block(s.summary, L.summaryMax);
+  const summary = block(s.summary && readState(s.summary).lines, L.summaryMax);
   const next = block(s.next, L.nextMax);
   const raw = (s.files ?? []).filter((l) => l.trim());
   const items = (raw.some((l) => MARKER.test(l)) ? raw.filter((l) => MARKER.test(l)) : raw)

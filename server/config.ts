@@ -344,6 +344,8 @@ export function islandSpawn(root: string, m: IslandManifest, privateDir: string)
           `Read(/${privateDir}/**)`,
           `Edit(/${privateDir}/**)`,
           `Edit(/${root}/fleet/runs/**)`,
+          // it works in the background, which `runEnv` switches off for the other tools
+          'Monitor',
         ],
       },
     }),

@@ -119,7 +119,9 @@ export interface RouteRunner {
   grant(requestId: string, sessionId: string, kind: 'step' | 'child' | 'again'): number | undefined;
   /** Any change of a session. */
   changed(session: FleetSession): void;
-  /** The session is `done`, its process gone and what it wrote checked. */
+  /** The session works on a step of its route now. */
+  step(session: Pick<FleetSession, 'id' | 'requestId'>): boolean;
+  /** The session is `done`, everything it started gone and what it wrote checked. */
   ended(session: FleetSession, report: string): void;
   /** The user stopped this session. True: it was a route's step, and the route is stopped with it. */
   stopStep(session: Pick<FleetSession, 'id' | 'requestId'>): boolean;
@@ -186,6 +188,11 @@ export function createRouteRunner(o: RouteRunnerOptions): RouteRunner {
     if (run) commit(run, advance(run, ev));
   };
 
+  const stateOf = (sessionId: string | undefined): FleetSession | undefined =>
+    o.sessions().find((s) => s.id === sessionId);
+  /** It has delivered, as far as it says itself. */
+  const delivered = (s: FleetSession | undefined): boolean =>
+    s?.status === 'done' && s.unfinished === undefined;
   const live = (id: string): FleetSession[] =>
     o
       .sessions()
@@ -254,7 +261,7 @@ export function createRouteRunner(o: RouteRunnerOptions): RouteRunner {
     const { project } = run.route;
     // up to its first `await` this runs now, with what was just checked
     const started = again
-      ? o.resume(sessionId, resumePrompt(next))
+      ? o.resume(sessionId, resumePrompt(next, stateOf(sessionId)?.unfinished !== undefined))
       : o.start(
           {
             island,
@@ -321,11 +328,11 @@ export function createRouteRunner(o: RouteRunnerOptions): RouteRunner {
   }
   function stop(id: unknown): void {
     const run = find(id);
-    const s = o.sessions().find((x) => x.id === run.steps[nextStep(run)].sessionId);
+    const s = stateOf(run.steps[nextStep(run)].sessionId);
     apply(run.id, {
       type: 'end',
       status: 'stopped',
-      step: s?.status === 'done' && !run.atGate ? 'done' : 'stopped',
+      step: delivered(s) && !run.atGate ? 'done' : 'stopped',
       why: W.stopped,
     });
   }
@@ -344,11 +351,7 @@ export function createRouteRunner(o: RouteRunnerOptions): RouteRunner {
   /** The step's session is `done`, but its process is not gone or not checked yet: `ended` will come. */
   const checking = (run: StoredRun): boolean => {
     const cur = run.steps[nextStep(run)];
-    return (
-      cur.state === 'running' &&
-      !run.atGate &&
-      o.sessions().some((s) => s.id === cur.sessionId && s.status === 'done')
-    );
+    return cur.state === 'running' && !run.atGate && delivered(stateOf(cur.sessionId));
   };
 
   return {
@@ -442,9 +445,15 @@ export function createRouteRunner(o: RouteRunnerOptions): RouteRunner {
       else if (s.status === 'stopped')
         apply(run.id, { type: 'end', status: 'stopped', step: 'stopped', why: W.stopped });
     },
+    step(s) {
+      const run = runs.get(s.requestId);
+      return run !== undefined && isCurrent(run, s.id);
+    },
     ended(s, report) {
       const run = runs.get(s.requestId);
       if (!run || closed || s.status !== 'done' || !isCurrent(run, s.id)) return;
+      if (s.unfinished !== undefined)
+        return apply(run.id, { type: 'pause', why: W.unfinished(nextStep(run) + 1, s.unfinished) });
       apply(run.id, { type: 'finished', report });
       launch(run.id);
     },

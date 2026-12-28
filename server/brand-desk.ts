@@ -32,6 +32,7 @@ import {
   readFacts,
 } from './brand-learn.ts';
 import { loadBrands } from './brands.ts';
+import { calm, runEnv } from './claude-process.ts';
 import type { PrivateHome } from './private.ts';
 import { loadProjects } from './projects.ts';
 import type { StudioClient } from './studio.ts';
@@ -129,12 +130,14 @@ export function createBrandDesk(o: BrandDeskOptions): BrandDesk {
     });
     const cwd = brandDir(o.home, id);
     mkdirSync(cwd, { recursive: true, mode: 0o700 });
-    const proc = spawn('claude', learnArgs(o.home.dir, dirs), {
-      cwd,
-      env: learnEnv(o.env),
-      // its stderr can name private paths, and nobody here may log them
-      stdio: ['pipe', 'pipe', 'ignore'],
-    });
+    const proc = calm(
+      spawn('claude', learnArgs(o.home.dir, dirs), {
+        cwd,
+        env: runEnv(learnEnv(o.env)),
+        // its stderr can name private paths, and nobody here may log them
+        stdio: ['pipe', 'pipe', 'ignore'],
+      }),
+    );
     o.track?.(proc);
     const run: Run = { proc };
     runs.set(id, run);

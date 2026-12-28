@@ -3,6 +3,7 @@
  * lines out of a run's final text, build the child prompt and the report-back prompt, check caps.
  */
 import type { FleetGate, FleetIsland } from '../src/fleet/protocol.ts';
+import { readState } from '../src/fleet/report-text.ts';
 import { THEME_IDS } from '../src/world/types.ts';
 import { maxPerMessage } from './config.ts';
 
@@ -73,10 +74,16 @@ export function parseHandoffs(
     .filter((h) => h.prompt);
 }
 
-/** Body of the `## Özet` section; falls back to the first 600 chars of the text. */
-export const parseSummary = (finalText: string): string => summaryOf(finalText).text;
-
-export function summaryOf(finalText: string): { text: string; explicit: boolean } {
+/**
+ * Body of the `## Özet` section; falls back to the first 600 chars of the text.
+ * `stated`, `missing`: what its `Durum:` line says (`readState`); that line is not in `text`.
+ */
+export function summaryOf(finalText: string): {
+  text: string;
+  explicit: boolean;
+  stated: boolean;
+  missing?: string;
+} {
   const lines = finalText.split('\n');
   const at = lines.findIndex((l) => /^\s{0,3}#{1,6}\s*(özet|ozet)\b/i.test(l));
   if (at >= 0) {
@@ -85,10 +92,11 @@ export function summaryOf(finalText: string): { text: string; explicit: boolean 
       if (HEADING.test(l)) break;
       body.push(l);
     }
-    const text = body.join('\n').trim();
-    if (text) return { text, explicit: true };
+    const { lines: rest, ...state } = readState(body);
+    const text = rest.join('\n').trim();
+    if (text || state.stated) return { text, explicit: true, ...state };
   }
-  return { text: finalText.trim().slice(0, SUMMARY_FALLBACK), explicit: false };
+  return { text: finalText.trim().slice(0, SUMMARY_FALLBACK), explicit: false, stated: false };
 }
 
 /** TASK-732: the one line a report shows for a finished run: its `## Özet`, else the first text. */

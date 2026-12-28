@@ -111,7 +111,10 @@ async function down(): Promise<void> {
   await gone;
 }
 const send = (cmd: object): void => ws.send(JSON.stringify(cmd));
-const said = (body: string): FakeNext => ({ text: `## Özet\n${body}`, cost: 0.01 });
+const said = (body: string): FakeNext => ({
+  text: `## Özet\nDurum: bitti\n${body}`,
+  cost: 0.01,
+});
 
 /** A client that is not the panel: says its commands as soon as the socket opens. */
 async function stranger(

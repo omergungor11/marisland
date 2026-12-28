@@ -92,7 +92,7 @@ async function down(): Promise<void> {
 const send = (cmd: object): void => ws.send(JSON.stringify(cmd));
 const flag = (c: FakeCall, f: string): string => c.args[c.args.indexOf(f) + 1];
 const said = (text: string, more: FakeNext = {}): FakeNext => ({
-  text: `## Özet\n${text}`,
+  text: `## Özet\nDurum: bitti\n${text}`,
   cost: 0.01,
   ...more,
 });

@@ -45,6 +45,10 @@ raporuna "HQ'ya öneri" olarak yaz.
 - Bütçe: `island.json` → `maxTurns` içinde kal. Başka adadan iş istemek için aşağıdaki biçimi kullan;
   hedef adayı kendin başlatmazsın, kullanıcı kapıdan izin verir.
 - Dış servis çağrısı, API key, para harcayan iş yok.
+- **Komutlar ön planda çalışır, sonucunu beklersin.** Son mesajını yazdığın anda session biter: arka planda kalan
+  iş kapatılır, sonucunu kimse okumaz. "Arka planda sürüyor, bitince devam ederim" diye bitirme. Bir komut en çok
+  10 dakika sürebilir; daha uzununu parçalara böl (ör. `pnpm vitest run <dosya>` ya da `--shard=1/4`), her parçayı
+  ayrı çağrıyla ver.
 - **Bash'te her çağrı tek komut: `;`, `&&`, `|` ile zincirleme yok.** Bridge seni `--permission-mode
   acceptEdits --permission-prompts none` ile başlatır; `--allowedTools` öneklerle eşleşir, zincirli
   komut izin listesine uymaz, sormadan reddedilir ve bir turn'e mal olur. Komutları ayrı çağrılarla ver.
@@ -90,6 +94,7 @@ Başka bir adaya iş devretmek için raporunun sonuna, her biri kendi başlığ�
 
 ```
 ## Özet               (zorunlu; child'a ve geri raporuna gider)
+Durum: bitti          (zorunlu ilk satır; iş bitmediyse `Durum: eksik — <ne eksik>`)
 <2-3 cümle: ne istendi, ne yapıldı>
 ## Değişen dosyalar
 - path — neden
@@ -99,6 +104,10 @@ Başka bir adaya iş devretmek için raporunun sonuna, her biri kendi başlığ�
 - <island.json / settings / yeni skill / başka ada isteği>
 ## → <ada>: <istek>   (varsa; en sonda, her istek ayrı başlık)
 ```
+
+`Durum:` satırını bridge okur. Testler geçmediyse, bir komutun sonucunu göremediysen ya da teslimin bir parçası
+yoksa `eksik` yaz ve neyin eksik olduğunu söyle: plan o zaman bekler ve kullanıcı seni aynı adımda sürdürür. `bitti`
+yazarsan sıradaki adım hemen başlar. Eksiği yalnız metnin içinde anlatmak yetmez.
 
 Ayrıca günün dosyasına ekle: `reports/YYYY-MM-DD.md` (yoksa yarat, başlık `# <Ada> — <tarih>`),
 session başlığı + Özet bölümü yeter.

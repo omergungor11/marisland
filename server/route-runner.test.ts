@@ -486,6 +486,42 @@ describe('a hand-off that is not in the route', () => {
   });
 });
 
+describe('a step that is not finished (TASK-764)', () => {
+  const half = (unfinished: string): void => {
+    r.approve('c', 't', TWO);
+    starts[0].enter();
+    r.ended(set(starts[0].id, { status: 'done', unfinished }), 'yarım');
+  };
+  it('pauses the route with what is missing; go resumes the same step, then the next one runs', () => {
+    half('testler kırmızı');
+    expect(starts).toHaveLength(1);
+    expect(run()).toMatchObject({ status: 'paused', why: W.unfinished(1, 'testler kırmızı') });
+    r.go(ID);
+    expect(starts[1]).toMatchObject({ id: starts[0].id, again: true });
+    expect(starts[1].prompt).toContain('eksik kaldığını yazdın');
+    starts[1].enter();
+    set(starts[0].id, { unfinished: undefined });
+    finish(1);
+    expect(states()).toEqual(['done', 'running']);
+  });
+  it('is not counted as finished by a restart or a stop', () => {
+    half('');
+    expect(run().why).toBe(W.unfinished(1, ''));
+    const paused = run();
+    reboot();
+    expect(run()).toMatchObject({ status: 'paused', why: paused.why });
+    r.stop(ID);
+    expect(states()).toEqual(['stopped', 'planned']);
+  });
+  it('the bridge died before the record knew: paused at the next start', () => {
+    r.approve('c', 't', TWO);
+    starts[0].enter();
+    sessions[0] = { ...sessions[0], status: 'done', unfinished: 'x' };
+    reboot();
+    expect(run()).toMatchObject({ status: 'paused', why: W.unfinished(1, 'x') });
+  });
+});
+
 describe('the cost cap', () => {
   const start = (): void => {
     r.approve('c', 't', TWO);
