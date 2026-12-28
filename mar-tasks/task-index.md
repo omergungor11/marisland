@@ -728,3 +728,5 @@ Plan `mar-plans/PHASE7.md`, briefs `phases/phase-7.md`, decision D-221.
 | TASK-761 | Text at least 13 px and targets 32 px, held by a test; empty, bridge off, phone | general-purpose | M | IN PROGRESS | TASK-759, TASK-760 |
 | TASK-762 | Fresh-eyes run of the three tasks, fixes | qa | S | TODO | TASK-761 |
 | TASK-763 | A waiting job from the terminal: read the question, continue a copy in the panel | general-purpose | M | DONE | TASK-759 |
+| TASK-764 | A step ends with its process, light load for panel jobs; then several plans at once in one project, each in its own copy | general-purpose | L | IN PROGRESS (branch) | TASK-763 |
+| TASK-765 | Roads, junctions, plazas, empty land and road light (`phases/roads-light.md` on its branch) | worldgen | L | IN PROGRESS (branch) | |

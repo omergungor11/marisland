@@ -10,6 +10,16 @@
 - **Phase 1**: M1 in progress (terrain, water done; lighting/post landing), M2 worldgen in progress, M3 batcher/scatter done early
 
 ## Where I left off
+- **2026-12-29, stopped by the user in the middle; three branches are pushed, none is merged (all tips say `[skip ci]`).** Main is 1a0e341 plus this note.
+  1. `worktree-agent-af649b1fa82caf2da` = **TASK-761** (phone, words, 13 px / 32 px, `pnpm ui:check`): written; the last commit (Turkish refusals in `server/bridge.ts`) is untested. NEXT: review the
+     diff, full shards, `ui:check`, `shots ci --assert`, try it on the real GPU, merge. Then TASK-762.
+  2. `worktree-agent-a2738174b9e4e192c` = **TASK-764** (brief at the end of its `phase-8.md`): the three faults the user's first real plan showed come first and are written, compile, are NOT tested
+     and NOT reviewed: a step counted as done while its tests ran in the background; its leftover process was blamed on the next step ("out-of-bounds write") and ended the plan; an unfinished step passed for a
+     finished one; also low priority and few test workers for panel jobs. Not started: a copy per plan (`git worktree`), up to 3 plans at once, "Projeye al". **Until this is merged the user should not start plans.**
+  3. `grafik-yol-isik` = **TASK-765** (brief `mar-tasks/phases/roads-light.md`, rules `mar-docs/ROADS_AND_LIGHT.md`): what the panel's plan left. Dark-road lanterns, clusters, two larger plazas; tests red
+     (hash locks, maybe lots), no frame looked at. NEXT: before frames, measures as a test, then routes (K, C). Nothing goes live before the user has seen before / after.
+  Whoever merges renumbers its decision (the branch took D-250). Backup of the plan's raw state: stash `t765-panel-plani-yarim-2026-12-28` (aca299ca), with the audit script `diag.test.ts`.
+  The user wants a light load: one heavy process at a time, `nice -n 15`, `--maxWorkers=1`. Waiting plan of the user: island names always visible (in the panel's chat, not started).
 - **2026-11-17 night run (D-188…D-202, plan + log `mar-tasks/night-plan-2026-11-17.md`)**: merged 687 / 689 / 690 / 692 / 693, then 688 / 635 / 332
   (puffins) / 637 / 650 / 694 / 610, then wave 5 re-audit (`mar-docs/qa/wave5-reaudit-2026-11-17.md`: 593 / 597 / 609 PASS, 602 / 605 CONDITIONAL) and its
   follow-ups 695 / 696 / 698 + 636. **NEXT, first thing: the fable review the user asked for** — one fable agent over `git diff b219c95..HEAD` (correctness,
