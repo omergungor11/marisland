@@ -19,13 +19,17 @@ export const GIVE_CSS = `
 .mar-give h3,.mar-give h4,.mar-give p,.mar-give ol{margin:0;padding:0;}
 .mar-give ol{list-style:none;}
 .mar-give h3{font:600 19px/1.25 ${fred};outline:none;}
-.mar-give h3:empty{position:absolute;width:1px;height:1px;}
+.mar-give h3:empty{display:none;}
+.mar-give:focus{outline:none;}
 .mar-give h3:focus-visible,.mar-give h4:focus-visible{outline:2.5px solid ${UI.ink};outline-offset:2px;border-radius:6px;}
 .mar-give-text{min-width:0;display:flex;flex-direction:column;gap:4px;font:700 15px/1.4 ${nun};}
 .mar-give-body{display:flex;flex-direction:column;gap:6px;}
 .mar-give-body:empty{display:none;}
 .mar-give textarea{grid-column:1/3;box-sizing:border-box;width:100%;height:100%;min-height:44px;border:0;border-radius:12px;padding:10px 12px;background:#FFFFFF;box-shadow:inset 0 0 0 1.5px #3B3A5A26;font:700 16px/1.4 ${nun};color:${UI.ink};resize:none;outline:none;scrollbar-width:thin;}
 .mar-give textarea::placeholder{color:${mute(0.35)};opacity:1;}
+.mar-cmd-phone .mar-give[data-step="write"] textarea{padding:0 12px;line-height:44px;}
+.mar-cmd-phone .mar-give[data-step="write"] textarea:not(:placeholder-shown){padding:4px 12px;line-height:1.3;}
+.mar-cmd-phone .mar-give textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mar-give textarea:focus-visible{outline:none;box-shadow:inset 0 0 0 2.5px ${UI.ink};}
 .mar-give textarea:read-only{opacity:.6;}
 .mar-give-note{min-width:0;padding:0 2px!important;font:700 14px/1.35 ${nun};color:${mute(0.25)};}
@@ -35,7 +39,7 @@ export const GIVE_CSS = `
 .mar-hud .mar-give-acts button,.mar-hud .mar-route-short .mar-route-acts button{min-height:44px;border:0;border-radius:12px;padding:0 18px;background:#3B3A5A14;font:800 15px/1.1 ${nun};color:${UI.ink};cursor:pointer;}
 .mar-hud .mar-give-acts .mar-give-first{background:${UI.ink};color:#FFFFFF;}
 .mar-hud .mar-give-acts [data-do="stop"],.mar-hud .mar-give-acts [data-do="own-back"]{background:#3B3A5A14;color:${UI.ink};}
-.mar-hud .mar-give-acts [data-do="read"],.mar-hud .mar-route-short [data-act="whole"]{margin-left:auto;padding:0 8px;background:none;text-decoration:underline;text-underline-offset:3px;}
+.mar-hud .mar-give-acts [data-do="read"],.mar-hud .mar-route-short .mar-route-acts [data-act="whole"]{margin-left:auto;padding:0 8px;background:none;text-decoration:underline;text-underline-offset:3px;}
 .mar-hud .mar-give-acts .mar-give-first[data-do="read"]{margin:0;padding:0 18px;background:${UI.ink};text-decoration:none;}
 .mar-hud .mar-give button[aria-disabled="true"]{opacity:.55;cursor:default;}
 @media (hover:hover){.mar-hud .mar-give button:not([aria-disabled="true"]):hover{filter:brightness(.93);}.mar-hud .mar-give .mar-give-first:not([aria-disabled="true"]):hover,.mar-hud .mar-give [data-act="approve"]:not([aria-disabled="true"]):hover{filter:brightness(1.2);}}
@@ -50,6 +54,7 @@ export const GIVE_CSS = `
 /* one line of text, one of buttons beside it */
 .mar-give[data-step="think"],.mar-give[data-step="started"],.mar-give[data-step="load"],.mar-give[data-step="blocked"]{grid-template-rows:minmax(0,1fr);}
 /* to read: stacked */
+.mar-cmd-high:not(.mar-cmd-short){gap:14px;}
 .mar-give:is([data-step="plan"],[data-step="edit"],[data-step="ask"],[data-step="answer"],[data-step="refused"],[data-step="failed"]),.mar-cmd-high .mar-give{display:flex;flex-direction:column;align-items:stretch;gap:10px;}
 .mar-give:is([data-step="edit"],[data-step="ask"],[data-step="refused"]) textarea{flex:none;height:68px;}
 .mar-cmd-high .mar-give-text{flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;}
@@ -88,10 +93,10 @@ export const GIVE_CSS = `
 .mar-route-short .mar-route-acts{flex:none;order:2;gap:8px;}
 .mar-route-short .mar-route-note{flex:none;order:1;font:700 14px/1.35 ${nun};color:${mute(0.25)};}
 .mar-route-short .mar-route-held{flex:none;order:3;font:800 14px/1.35 ${nun};color:${bad};}
-.mar-hud .mar-route-short [data-act="approve"]{min-width:112px;background:${go};color:#FFFFFF;}
+.mar-hud .mar-route-short .mar-route-acts [data-act="approve"]{min-width:112px;background:${go};color:#FFFFFF;}
 .mar-cmd-phone .mar-route-short .mar-route-body ol>li{grid-template-columns:minmax(0,1fr);}
 .mar-cmd-phone .mar-route-short li>span{-webkit-line-clamp:1;padding-left:29px;}
-.mar-hud .mar-cmd-phone .mar-route-short [data-act="whole"]{margin-left:0;}
+.mar-hud .mar-cmd-phone .mar-route-short .mar-route-acts [data-act="whole"]{margin-left:0;}
 
 /* the page in the panel */
 .mar-new{height:100%;overflow-y:auto;overscroll-behavior:contain;padding:0 2px 12px;scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;}

@@ -49,6 +49,8 @@ export interface Give {
   focus(): string | null;
   /** Where it stands now; elsewhere than before: a plan has to be read again. */
   place(at: GivePlace): void;
+  /** Its box changed after it was drawn: a plan's reading time starts now, not at the first press. */
+  moved(): void;
   render(): void;
   /** Text into the box ('' leaves it), and the keyboard. */
   write(text: string): void;
@@ -111,6 +113,10 @@ export function createGive(o: GiveOptions): Give {
   const { store } = o;
   const el = document.createElement('div');
   el.className = 'mar-give';
+  // a step without a title of its own takes the keyboard here
+  el.tabIndex = -1;
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', G.field);
   el.innerHTML = `
     <div class="mar-give-text"><h3 tabindex="-1"></h3><div class="mar-give-body"></div></div>
     <textarea rows="2" aria-label="${esc(G.field)}" aria-describedby="mar-give-note"></textarea>
@@ -534,21 +540,20 @@ export function createGive(o: GiveOptions): Give {
     const v = look(s);
     el.dataset.step = s.kind;
     put(head, v.head);
-    // the box has no title of its own; the focus can still be put on it
-    if (!v.head) head.setAttribute('aria-label', G.field);
-    else head.removeAttribute('aria-label');
     setHtml(body, v.body);
     textEl.hidden = !v.head && !v.body;
     field.hidden = !hasField(s) && !(s.kind === 'blocked' && field.value && !own);
     field.readOnly = s.kind === 'blocked';
     if (field.placeholder !== v.placeholder) field.placeholder = v.placeholder;
     const off = pending ? ' aria-disabled="true"' : '';
+    // where choices stand, they are what to press
+    const chosen = s.kind === 'ask' && s.options.length > 0;
     setHtml(
       acts,
       v.acts
         .map(
           ([act, label], i) =>
-            `<button type="button" data-do="${act}" data-k="do:${act}"${i ? '' : ' class="mar-give-first"'}${off}>${esc(label)}</button>`,
+            `<button type="button" data-do="${act}" data-k="do:${act}"${i || chosen ? '' : ' class="mar-give-first"'}${off}>${esc(label)}</button>`,
         )
         .join(''),
     );
@@ -571,7 +576,7 @@ export function createGive(o: GiveOptions): Give {
     } else if ((changed && had) || toField) {
       // the title, never a button: a held Enter or a second click must not press what came up
       if (s.kind === 'plan') card.focus();
-      else focus(head);
+      else focus(v.head ? head : el);
     } else if (changed) put(live, giveSays(s) || (note?.text ?? ''));
     toField = false;
   }
@@ -680,6 +685,9 @@ export function createGive(o: GiveOptions): Give {
       if (at === where) return;
       where = at;
       moves++;
+    },
+    moved() {
+      if (now.kind === 'plan') card.watch();
     },
     render,
     write(text) {

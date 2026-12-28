@@ -348,7 +348,10 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     // the page just opened: it takes the element before that is drawn
     if (inspector.giving && command.el.contains(give.el)) inspector.render(last);
     give.render();
-    if (give.high !== layout.commandHigh) relayout();
+    if (give.high !== layout.commandHigh) {
+      relayout();
+      give.moved();
+    }
   }
 
   /** The terminal shows the last session opened; hidden, it asks for nothing. */

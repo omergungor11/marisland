@@ -216,7 +216,11 @@ export function createRouteCard(o: RouteCardOptions): RouteCard {
     // where the card is now, not where the last draw left it
     watch();
     const v = guard.click(drawn.ids.turn, e.timeStamp, e.detail);
-    if (v !== 'go') return put(held, R.held[v]);
+    if (v !== 'go') {
+      put(held, R.held[v]);
+      // the line makes the card taller: its reading time starts now, not at the next press
+      return watch();
+    }
     put(held, '');
     o.send(commandOf(act, drawn), drawn);
   };

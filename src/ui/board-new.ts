@@ -133,7 +133,7 @@ export function createNewView(
       }
     } else {
       // the keyboard goes along: the plan's title takes it
-      focus(give.el.querySelector('h3'));
+      focus(give.el);
       give.useRecipe(recipe, (text) => {
         said = { id: recipe, text };
       });
