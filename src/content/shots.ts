@@ -2917,6 +2917,8 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
       ['F-jobs-540', 'İşler · narrow, 960×540', 'sessionlar', 960, 540],
       ['F-jobs-phone', 'İşler · phone', 'sessionlar', 390, 844],
       ['F-job-phone', 'İşler · phone, one job', 'sessionlar:@is,req-marketing-2', 390, 844],
+      ['F-job-ask', 'İşler · a terminal job answered', 'sessionlar:@is,mock-term-3', 1512, 860],
+      ['F-job-ask-phone', 'İşler · phone, a plan', 'sessionlar:@is,mock-term-4', 390, 844],
       ['F-jobs-empty', 'İşler · nothing matches', 'sessionlar:zzz', 960, 540],
     ] as const
   ).map(([id, title, admin, width, height]): ShotPreset => ({

@@ -843,7 +843,8 @@ async function startSession(
     ...(mark.schedule ? { schedule: mark.schedule } : {}),
     ...(web ? { web } : {}),
     ...(origin ? { from: origin } : {}),
-    // a copy's prompt quotes the terminal: it stays out of the record
+    // a copy's prompt quotes the terminal: the record keeps the user's answer only
+    ...(copy ? { prompt: copy.answer } : {}),
     ...(!copy &&
     !mark.route &&
     !mark.gate &&
@@ -888,6 +889,10 @@ async function startSession(
     });
   writeIndex();
   broadcast({ type: 'session', session });
+  if (copy) {
+    appendRaw(run, userRecord(copy.answer, now));
+    pushLine(run, { kind: 'user', text: clip(copy.answer) }, now);
+  }
 
   attachProc(
     run,

@@ -4,7 +4,7 @@ import { INBOX } from '../content/inbox.ts';
 import { THEMES } from '../content/themes.ts';
 import { isLive, type FleetGate, type FleetSession, type RouteRun } from './protocol.ts';
 import { formatDuration, gateLineShown, pendingGates } from './rows.ts';
-import { askOf, workState } from './state.ts';
+import { askOf, isTerminal, workState } from './state.ts';
 
 type Store = {
   readonly sessions: ReadonlyMap<string, FleetSession>;
@@ -112,7 +112,7 @@ export function inboxItems(store: Store & Parameters<typeof heldRoutes>[0]): Inb
 /** Terminal sessions whose turn ended, the latest first. */
 export const idleTerminals = (store: Store): FleetSession[] =>
   [...store.sessions.values()]
-    .filter((s) => workState(s, 0) === 'turn')
+    .filter((s) => isTerminal(s) && workState(s, 0) === 'turn')
     .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1));
 
 /** Session id → waiting since (its oldest item): the rows pinned to the top of the lists. */

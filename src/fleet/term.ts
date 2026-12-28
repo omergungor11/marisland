@@ -106,7 +106,13 @@ function blockRows(b: LogBlock, cols: number): TermRow[] {
     case 'say':
       return rowsOf(seq, key, 'say', text, cols);
     case 'end':
-      return rowsOf(seq, key, text.startsWith('done') ? 'end' : 'endfail', resultBar(text), cols);
+      return rowsOf(
+        seq,
+        key,
+        text.startsWith('done') ? 'end' : text.startsWith('error_max_turns') ? 'note' : 'endfail',
+        resultBar(text),
+        cols,
+      );
     case 'err':
       return rowsOf(seq, key, 'err', `${D.failWord}: ${text}`, cols);
     default:

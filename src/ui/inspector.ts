@@ -216,6 +216,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     {
       store,
       kb: o.kb,
+      answers,
       accents: o.accents,
       iconFor: o.iconFor,
       islandName: o.islandName,

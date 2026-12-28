@@ -114,12 +114,15 @@ export const FLEET_TERM = {
   promptPx: [38, 120] as const,
   /**
    * Result bar copy (TASK-579): the bridge writes "done · 13 turns · $0.4100 · 3551.0 s", the
-   * terminal shows "tamamlandı · 13 tur · $0.41 · 59 dk". Status words by prefix (`error_max_turns`
-   * reads as `error`); the run time in `sec` under a minute, else `FLEET_DURATION` minutes / hours.
+   * terminal shows "tamamlandı · 13 tur · $0.41 · 59 dk". Status words by prefix, the first
+   * match wins (`error_during_execution` reads as `error`); the run time in `sec` under a minute, else `FLEET_DURATION` minutes / hours.
    */
-  resultStatus: { done: 'tamamlandı', error: 'yarıda kaldı', stopped: 'durduruldu' } as Readonly<
-    Record<string, string>
-  >,
+  resultStatus: {
+    done: 'tamamlandı',
+    error_max_turns: 'tur sınırına geldi',
+    error: 'yarıda kaldı',
+    stopped: 'durduruldu',
+  } as Readonly<Record<string, string>>,
   sec: 'sn',
   colors: { stderr: '#C2413A', resultBg: '#6CC07A26', failBg: '#E2574C1F' },
   /** Gönder / Başlat label colour on the island accent: ink on the light accents (contrast ≥ 2.8, tested). */

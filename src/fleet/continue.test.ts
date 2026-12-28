@@ -2,16 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { CONTINUE as C } from '../content/continue.ts';
 import { TERMINAL } from '../content/terminal.ts';
 import { createFleetClient, type FleetStore } from './client.ts';
-import {
-  askSig,
-  continueState,
-  createContinues,
-  fillAnswer,
-  outOfTurns,
-  terminalCommand,
-} from './continue.ts';
+import { askSig, continueState, createContinues, fillAnswer, terminalCommand } from './continue.ts';
 import type { FleetSession, TerminalAsk } from './protocol.ts';
 import { waitingItems } from './inbox.ts';
+import { outOfTurns, workState } from './state.ts';
 
 const NOW = 1_800_000_000_000;
 const mock = (): FleetStore =>
@@ -157,6 +151,7 @@ describe('what the form offers', () => {
     const from = { id: 'x', title: 'y' };
     const cut = { from, status: 'error' as const, reason: 'error_max_turns' };
     expect(outOfTurns(cut)).toBe(true);
+    expect(workState(cut, 0)).toBe('turn');
     expect(outOfTurns({ ...cut, reason: 'exit 1' })).toBe(false);
     expect(outOfTurns({ ...cut, status: 'running' })).toBe(false);
     expect(outOfTurns({ ...cut, from: undefined })).toBe(false);

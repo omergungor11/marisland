@@ -39,7 +39,7 @@ export function createJobMenu(): JobMenu {
             const ask = sure && a === 'stop';
             const item = (act: string, label: string, tone = ''): string =>
               `<button type="button" role="menuitem" tabindex="-1" data-do="${act}" data-id="${esc(job)}" data-k="menu:${act}"${tone}>${esc(label)}</button>`;
-            const label = a === 'decide' ? J.decide : a === 'ask' ? J.seeAsk : J.act[a];
+            const label = a === 'decide' || a === 'ask' ? J.decide : J.act[a];
             return ask
               ? item(a, J.act.stopSure, ' data-tone="sure"') + item('keep', J.act.stopKeep)
               : item(a, label);

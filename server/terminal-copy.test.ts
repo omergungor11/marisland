@@ -6,7 +6,8 @@ import { CONTINUE as C } from '../src/content/continue.ts';
 import { TERMINAL } from '../src/content/terminal.ts';
 import { parseConfig, parseManifest } from './config.ts';
 import { claudeArgs } from './resume.ts';
-import { copyPlace, copyPrompt, copySpawn } from './terminal-copy.ts';
+import { PROMPT_KEEP } from '../src/fleet/protocol.ts';
+import { copyPlace, copyPrompt, copySpawn, keptAnswer } from './terminal-copy.ts';
 import { askOfState, newAskState, reduceAskLine, scrubText } from './transcript.ts';
 
 const say = (id: string, ...content: object[]): string =>
@@ -221,6 +222,15 @@ describe('the copy', () => {
         'Bash(rm -rf*)',
       ]),
     );
+  });
+
+  it('keeps the answer without the text of the questions', () => {
+    const q = (text: string) => ({ text, options: [] });
+    const ask = { stamp: '', kind: 'question' as const, questions: [q('Renk?'), q('Kaç\ntane?')] };
+    expect(keptAnswer(ask, 'Renk? Mavi, Mor\nKaç\ntane? İki\nAcele yok')).toBe(
+      'Mavi, Mor\nİki\nAcele yok',
+    );
+    expect(keptAnswer(ask, 'x'.repeat(5000))).toHaveLength(PROMPT_KEEP);
   });
 
   it('is told the question or plan again, then the answer', () => {

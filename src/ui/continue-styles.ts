@@ -48,6 +48,11 @@ export const CONTINUE_CSS = `
 @media (hover:hover){.mar-ct-opts button:hover,.mar-ct-term button:hover{filter:brightness(.96);}.mar-ct-go:hover:not([aria-disabled="true"]){filter:brightness(1.12);}}
 .mar-ses-term>.mar-ct{padding:2px 2px 12px;border-bottom:1.5px solid #3B3A5A1C;}
 .mar-ses-tinfo{display:flex;flex-direction:column;gap:9px;}
+.mar-lg .mar-lg-end[data-cut]{color:${quiet};}
+.mar-job .mar-ct{width:100%;max-width:640px;}
+.mar-job-ask>div:empty{display:none;}
+.mar-job-mine:empty{display:none;}
+.mar-job-mine .mar-jact{margin-top:8px;}
 .mar-fterm .mar-ses-from{min-height:32px;padding:0 8px;border:0;border-radius:9px;background:#3B3A5A12;color:${UI.ink};font:800 13px/1.3 ${nun};text-align:left;cursor:pointer;}
 .mar-fterm .mar-ses-now:has([data-again]) .mar-ses-wait{font-size:13.5px;}
 .mar-fterm .mar-ses-now [data-again]{min-height:32px;font-size:13.5px;}

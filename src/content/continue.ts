@@ -78,12 +78,18 @@ export const CONTINUE = {
   openCopy: 'Devam eden işi aç',
   /** On the terminal's job once a copy of it goes on. */
   continued: 'Bu işi buradan devam ettirdin. Terminalde yeniden yazarsan burada yine görünür.',
+  /** Its row in a list. */
+  continuedLine: 'Bu işi buradan devam ettirdin.',
   /** On the copy. */
   from: 'terminaldeki işin devamı',
+  /** On the copy's page, over what the user answered. */
+  mine: 'Senin cevabın',
   fromHint: (title: string): string => `Terminaldeki işi aç: ${title}`,
   /** A copy that used up its turns: nothing is lost, one press goes on. */
   turns: {
     head: 'Ara verdi, devam edebilir',
+    /** Its row in a list. */
+    line: 'Ara verdi, kaldığı yerden devam edebilir.',
     text: 'Uzun sürdü ve tek seferde yapabileceğinin sınırına geldi. Yaptıkları duruyor: devam edersen kaldığı yerden sürer ve kota harcar.',
     go: 'Devam et',
     prompt: 'Kaldığın yerden devam et.',

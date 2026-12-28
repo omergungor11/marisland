@@ -13,6 +13,7 @@ import { CONTINUE as C } from '../src/content/continue.ts';
 import { TERMINAL } from '../src/content/terminal.ts';
 import {
   isLive,
+  PROMPT_KEEP,
   type FleetEvent,
   type FleetIsland,
   type FleetProject,
@@ -103,11 +104,21 @@ export function copyPrompt(ask: NonNullable<OpenedJob['ask']>, answer: string): 
   ].join('\n\n');
 }
 
+/** The answer as the copy's record keeps it: without the question's text, which stays off the disk. */
+export function keptAnswer(ask: NonNullable<OpenedJob['ask']>, answer: string): string {
+  let text = answer;
+  for (const q of ask.questions ?? []) if (q.text) text = text.replaceAll(`${q.text} `, '');
+  text = text.trim();
+  return text.length <= PROMPT_KEEP ? text : `${text.slice(0, PROMPT_KEEP - 1)}…`;
+}
+
 /** What `startSession` needs of a copy. */
 export interface CopyMark {
   id: string;
   title: string;
   dir: string;
+  /** `keptAnswer`. */
+  answer: string;
   /** Asked again when the process is about to start: throws when it must not. */
   check(): void;
 }
@@ -169,7 +180,13 @@ export function createTerminalCopies(d: CopyDeps): TerminalCopies {
     const { job, dir, project } = checked(id, stamp);
     return d.start(
       { island: job.session.island, prompt: copyPrompt(job.ask!, text), project },
-      { id, title: job.session.title, dir, check: () => void checked(id, stamp) },
+      {
+        id,
+        title: job.session.title,
+        dir,
+        answer: keptAnswer(job.ask!, text),
+        check: () => void checked(id, stamp),
+      },
     );
   }
 

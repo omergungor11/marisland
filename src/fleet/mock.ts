@@ -673,7 +673,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
       agent: c.agent ?? 'default',
       title,
       // as the bridge: only what the user typed
-      ...(c.parentId || c.schedule || c.from ? {} : { prompt: c.prompt }),
+      ...(c.parentId || c.schedule ? {} : { prompt: c.prompt }),
       ...(c.from ? { from: c.from } : {}),
       status: 'running',
       startedAt: at,

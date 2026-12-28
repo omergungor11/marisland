@@ -1,4 +1,5 @@
 import type { FleetStore } from '../fleet/client.ts';
+import type { Continues } from '../fleet/continue.ts';
 import type { KbApi } from '../fleet/kb.ts';
 import type { ThemeId } from '../world/types.ts';
 
@@ -7,6 +8,8 @@ export interface BoardContext {
   store: FleetStore;
   /** null: no knowledge base (fleet off). */
   kb: KbApi | null;
+  /** Shared by every form that answers a terminal job (TASK-763). */
+  answers: Continues;
   accents: Readonly<Record<ThemeId, string>>;
   /** World island name of a theme (the Session'lar search matches it). */
   islandName(theme: ThemeId): string;

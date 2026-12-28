@@ -74,7 +74,9 @@ function blockHtml(
       return `<div class="mar-md">${renderMd(text)}</div>`;
     case 'end': {
       const ok = text.startsWith('done');
-      return `<span class="mar-lg-end"${ok ? '' : ' data-fail'}>${ok ? '✓' : '✕'} ${esc(resultBar(text))}</span>${time}`;
+      // nothing broke: it may go on
+      const cut = text.startsWith('error_max_turns');
+      return `<span class="mar-lg-end"${ok ? '' : cut ? ' data-cut' : ' data-fail'}>${ok ? '✓' : cut ? '•' : '✕'} ${esc(resultBar(text))}</span>${time}`;
     }
     default:
       return esc(text);

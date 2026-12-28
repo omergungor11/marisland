@@ -116,7 +116,8 @@ export interface FleetSession {
   /**
    * TASK-745: the prompt the user typed to start this session, for "Tekrar dene". Absent on terminal
    * sessions, route steps, hand-off children and scheduled starts (the bridge composes those, and they
-   * can hold other sessions' reports), on a prompt longer than `PROMPT_KEEP` and on older records.
+   * can hold other sessions' reports), on a prompt longer than `PROMPT_KEEP` and on older records. On a
+   * copy (`from`) it is the user's answer, without the question.
    */
   prompt?: string;
   /** Status detail for `error` / `stopped` (exit code, bridge restarted…). */

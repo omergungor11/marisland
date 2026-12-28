@@ -5,6 +5,7 @@
  * Nothing is decided twice: what waits for the user is `inbox.ts`, a step's state `state.ts`, time,
  * cost and turns `stats.ts`, the tree order `rows.ts`.
  */
+import { CONTINUE } from '../content/continue.ts';
 import { ADMIN, FLEET_PANEL } from '../content/fleet.ts';
 import { JOBS as J, TERMINAL_VIEW, type WorkState } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
@@ -20,7 +21,7 @@ import {
 import { reasonText } from './reason.ts';
 import { clipWords, tidyPaths } from './report-text.ts';
 import { fold, requestTree, resultBar } from './rows.ts';
-import { byItself, isTerminal, workState } from './state.ts';
+import { byItself, isTerminal, outOfTurns, workState } from './state.ts';
 import { dayStart, windowTotals, type Totals } from './stats.ts';
 
 const DAY = 86_400_000;
@@ -61,6 +62,8 @@ export interface Job {
   idle: boolean;
   /** A step ended in an error. */
   failed: boolean;
+  /** TASK-763: over, but this step only used up its turns: one press goes on ('' none). */
+  paused: string;
   /** A step was stopped and none failed. */
   stopped: boolean;
   /** Its items of the inbox, oldest first; without any, its held route. */
@@ -148,7 +151,8 @@ export function buildJobs(store: Store, now: number): Job[] {
     const waiting: JobWait[] = waits.get(id) ?? [];
     const live = mine.filter(isLive);
     const column: JobColumn = waiting.length ? 'waiting' : live.length ? 'running' : 'done';
-    const failed = mine.some((s) => s.status === 'error');
+    const failed = mine.some((s) => s.status === 'error' && !outOfTurns(s));
+    const paused = failed || column !== 'done' ? undefined : mine.find(outOfTurns);
     const project = root?.project ?? mine.find((s) => s.project)?.project;
     const projectName = root?.projectName ?? mine.find((s) => s.projectName)?.projectName;
     const files = [...new Set(mine.flatMap((s) => s.report?.files ?? []))];
@@ -161,6 +165,7 @@ export function buildJobs(store: Store, now: number): Job[] {
       column,
       idle: column === 'running' && live.every((s) => workState(s, 0) === 'turn'),
       failed,
+      paused: paused?.id ?? '',
       stopped: !failed && mine.some((s) => s.status === 'stopped'),
       waits: waiting,
       ...(route ? { route } : {}),
@@ -236,6 +241,7 @@ export function jobLine(job: Job): string {
     const why = reasonText(bad.session.reason);
     return one(J.error(real.length > 1 ? J.doing(island(bad.island), why) : why));
   }
+  if (job.paused) return CONTINUE.turns.line;
   const text = resultText(job);
   if (job.stopped) return text ? one(`${J.stopped} ${text}`) : J.stopped;
   if (text) return one(text);
@@ -373,7 +379,8 @@ export function boardOf(jobs: readonly Job[], c: JobQuery): Board {
     (a, b) => pin(a, b) || a.waits[0].since - b.waits[0].since || (a.id < b.id ? -1 : 1),
   );
   out.running.sort((a, b) => Number(a.idle) - Number(b.idle) || pin(a, b) || by(a, b));
-  const fresh = (j: Job): number => Number(j.failed && (j.endedAt ?? j.updatedAt) > c.now - DAY);
+  const fresh = (j: Job): number =>
+    Number((j.failed || !!j.paused) && (j.endedAt ?? j.updatedAt) > c.now - DAY);
   out.done.sort((a, b) => pin(a, b) || fresh(b) - fresh(a) || by(a, b));
   return out;
 }

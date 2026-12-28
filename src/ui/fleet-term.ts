@@ -12,7 +12,7 @@ import { STUDIO } from '../content/studio.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import { boxKey, boxState, createDrafts, type Drafts } from '../fleet/composer.ts';
-import { outOfTurns, type Continues } from '../fleet/continue.ts';
+import type { Continues } from '../fleet/continue.ts';
 import { createSure } from '../fleet/sure.ts';
 import { askTail, filesWritten, shortPath, type LogBlock } from '../fleet/log.ts';
 import type { FleetSession } from '../fleet/protocol.ts';
@@ -25,7 +25,7 @@ import {
   type ChainLinks,
   type NowView,
 } from '../fleet/session-view.ts';
-import { byItself, isTerminal, stateGlyph, workState } from '../fleet/state.ts';
+import { byItself, isTerminal, outOfTurns, stateGlyph, workState } from '../fleet/state.ts';
 import type { ThemeId } from '../world/types.ts';
 import { agentOptions } from './agent-pick.ts';
 import { putPortrait, sessionLook } from './bot-portrait.ts';

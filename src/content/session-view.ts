@@ -4,15 +4,16 @@ import type { StatusGlyph } from './fleet.ts';
 
 /**
  * Session view of the inspector (Phase 6 TASK-721): what a session is doing in words, its log, the
- * prompt box, and the read-only view of a terminal session (D-207). Pure data.
+ * prompt box, and the view of a terminal session (D-207, TASK-763). Pure data.
  */
 
 /**
  * What a session's status means for the user. `waiting` on the wire is four different things:
  *   approval — a hand-off gate the panel can answer
  *   handoff  — waits for the islands it handed work to
- *   question — a terminal session asked something (answered in the terminal only)
- *   turn     — a terminal session whose turn ended: nothing to answer, it is simply the user's turn
+ *   question — a terminal session asked something (answered in the terminal or by a copy, TASK-763)
+ *   turn     — a terminal session whose turn ended: nothing to answer, it is simply the user's turn;
+ *              or a copy of one that used up its turns
  */
 export type WorkState =
   | 'queued'
@@ -32,7 +33,7 @@ export const WORK_STATE = {
     running: 'Sürüyor',
     approval: 'Onayını bekliyor',
     handoff: 'Verdiği işi bekliyor',
-    question: 'Terminalde cevabını bekliyor',
+    question: 'Cevabını bekliyor',
     turn: 'Tur bitti, sıra sende',
     done: 'Bitti',
     error: 'Yarıda kaldı',
@@ -44,7 +45,7 @@ export const WORK_STATE = {
     running: 'sürüyor',
     approval: 'onayını bekliyor',
     handoff: 'verdiği işi bekliyor',
-    question: 'terminalde cevap bekliyor',
+    question: 'cevabını bekliyor',
     turn: 'sıra sende',
     done: 'bitti',
     error: 'yarıda kaldı',
@@ -56,8 +57,8 @@ export const WORK_STATE = {
     running: 'Senden bir şey beklemiyor.',
     approval: 'İzin verince ya da reddedince devam eder.',
     handoff: 'Senden bir şey beklemiyor.',
-    question: 'Buradan cevaplanamaz: işin açık olduğu terminalde cevapla.',
-    turn: 'Acil değil: terminalde yeni bir istek yazınca devam eder.',
+    question: 'Cevabını buradan yazabilirsin.',
+    turn: 'Acil değil: yeni bir istek yazınca devam eder.',
     done: '',
     error: 'Aşağıdan yazarak devam ettirebilirsin.',
     stopped: 'Aşağıdan yazarak devam ettirebilirsin.',
@@ -109,7 +110,6 @@ export const TERMINAL_VIEW = {
     Record<string, string>
   >,
   name: 'terminal',
-  badge: 'Terminal · salt okunur',
   /** Main thread label where the agent name would stand. */
   main: 'ana iş',
   noProject: 'proje adı yok',
@@ -121,7 +121,6 @@ export const TERMINAL_VIEW = {
   },
   subs: (n: number): string => `Subagent’lar · ${n}`,
   noSubs: 'Bu iş subagent çalıştırmadı.',
-  note: 'Bu işi terminalde sen yürütüyorsun; panel yalnız izler. Konuşma metni buraya gelmez, istek ve onay da buradan verilemez.',
 } as const;
 
 /** TASK-744: the İşler tab (`fleet/jobs.ts`, `ui/board-jobs.ts`): words and numbers. */
@@ -140,7 +139,6 @@ export const JOBS = {
   /** Open terminal sessions whose turn ended: under the working jobs, not counted with them. */
   idleHead: (n: number): string => `Açık terminal, sıra sende · ${n}`,
   decide: 'Cevapla',
-  seeAsk: 'Soruyu gör',
   /** TASK-745: the actions of a job (`fleet/job-actions.ts`). */
   act: {
     route: 'Plana git',
@@ -151,6 +149,8 @@ export const JOBS = {
     stopSure: 'Evet, durdur',
     stopKeep: 'Vazgeç',
     retry: 'Tekrar dene',
+    /** A copy of a terminal job that used up its turns. */
+    more: 'Devam et',
     pin: 'Sabitle',
     unpin: 'Sabitlemeyi kaldır',
     archive: 'Arşivle',
@@ -187,7 +187,7 @@ export const JOBS = {
     cancel: 'Vazgeç',
   },
   gate: (island: string, prompt: string): string => `${island} yapsın mı? ${prompt}`,
-  ask: (what: string): string => `${what}. Cevabı terminalde ver.`,
+  ask: (what: string): string => `${what}. Cevabını işin sayfasında yazabilirsin.`,
   doing: (island: string, what: string): string => `${island}: ${what}`,
   working: 'sürüyor',
   queued: 'sırada',
@@ -219,6 +219,7 @@ export const JOBS = {
       turn: 'Sıra sende',
       done: 'Bitti',
       cut: 'Yarıda kaldı',
+      paused: 'Ara verdi',
       stopped: 'Durduruldu',
     },
     /** How long a job that is over took. */
@@ -228,10 +229,9 @@ export const JOBS = {
     moreIslands: (n: number): string => `ve ${n} ada daha`,
     /** Other actions, on the page (a row has "…"). */
     more: 'Diğer',
-    askTerminal: 'Buradan cevaplanamaz. Cevabı işin açık olduğu terminalde ver.',
     now: 'Şu an ne yapıyor',
     nowStep: (at: number, all: number): string => `${at}. adım, toplam ${all}`,
-    turn: 'Terminaldeki tur bitti. Yeni bir istek yazınca devam eder.',
+    turn: 'Terminaldeki tur bitti, sıra sende.',
     why: 'Neden yarıda kaldı',
     whyAt: (island: string, why: string): string => `${island} adımında: ${why}`,
     whyHint:
@@ -241,7 +241,6 @@ export const JOBS = {
     part: 'Buraya kadar yapılan',
     noResult:
       'İş bitti ama özet yazmadı. Neler yaptığı “Teknik ayrıntılar”daki komut kaydında durur.',
-    noResultTerminal: 'Terminal işlerinin özeti panele gelmez.',
     files: (n: number): string => (n === 1 ? 'Hazırlanan dosya' : 'Hazırlanan dosyalar'),
     open: 'Aç',
     openLabel: (name: string): string => `Aç: ${name}`,

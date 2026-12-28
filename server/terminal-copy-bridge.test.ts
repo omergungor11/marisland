@@ -25,8 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { CONTINUE as C } from '../src/content/continue.ts';
 import { applyFleetEvent, emptyFleetState, type FleetState } from '../src/fleet/client.ts';
-import { outOfTurns } from '../src/fleet/continue.ts';
-import { workState } from '../src/fleet/state.ts';
+import { outOfTurns, workState } from '../src/fleet/state.ts';
 import type { FleetEvent, FleetSession, TerminalAsk } from '../src/fleet/protocol.ts';
 import { keyIn, protocols } from './fixtures/bridge-key.ts';
 import { fakeClaude } from './fixtures/fake-claude.ts';
@@ -253,7 +252,11 @@ describe('a terminal job goes on in the panel (TASK-763)', () => {
     expect(args).toContain('--max-turns');
     expect(args).not.toContain('--add-dir');
     expect(of(id)).toMatchObject({ project: 'site', status: 'running', from: { id: sid(1) } });
-    expect(of(id)).not.toHaveProperty('prompt');
+    // its page can say what was answered; the question stays out
+    expect(of(id)?.prompt).toBe(ANSWER);
+    page.ws.send(JSON.stringify({ type: 'tail', sessionId: id, from: 0 }));
+    await until(() => page.state.lines.get(id)?.[0]?.text === ANSWER);
+    expect(page.state.lines.get(id)![0]!.kind).toBe('user');
     // the terminal's own conversation was only read, and it waits no more
     expect(readFileSync(fileOf(1), 'utf8')).toBe(before);
     await until(() => of(sid(1))?.continued === id);
@@ -367,17 +370,17 @@ describe('a terminal job goes on in the panel (TASK-763)', () => {
     await until(() => !of(sid(4))?.continued && of(sid(4))?.status === 'waiting');
   }, 40_000);
 
-  it('keeps the question and the answer out of the snapshot, the log and every file', async () => {
+  it('keeps the question out of the snapshot, the log and every file', async () => {
     const fresh = await open(PAGE);
     expect(fresh.raw).toContain(sid(1));
-    for (const text of [QUESTION, ANSWER, 'Peki kac tane'])
+    for (const text of [QUESTION, 'Peki kac tane'])
       for (const place of [fresh.raw, log, other.raw]) expect(place).not.toContain(text);
     fresh.ws.close();
+    expect(log).not.toContain(ANSWER);
     for (const f of readdirSync(join(dir, 'runs'), { recursive: true, withFileTypes: true })) {
       if (!f.isFile()) continue;
       const text = readFileSync(join(f.parentPath, f.name), 'utf8');
       expect(text).not.toContain(QUESTION);
-      expect(text).not.toContain(ANSWER);
     }
   });
 });
