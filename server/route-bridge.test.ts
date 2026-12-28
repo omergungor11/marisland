@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { CHAT, RECIPE_WHY, ROUTE_RUN_WHY as W } from '../src/content/chat.ts';
+import { CHAT, RECIPE_WHY, ROUTE_RUN, ROUTE_RUN_WHY as W } from '../src/content/chat.ts';
 import { applyFleetEvent, emptyFleetState, type FleetState } from '../src/fleet/client.ts';
 import { buildJobs, jobLine, type Job } from '../src/fleet/jobs.ts';
 import type {
@@ -32,6 +32,7 @@ import type {
   FleetSession,
   RouteRun,
 } from '../src/fleet/protocol.ts';
+import { withMaxTurns } from './done-gate.ts';
 import { auth, keyIn, protocols } from './fixtures/bridge-key.ts';
 import { fakeClaude, type FakeCall, type FakeNext } from './fixtures/fake-claude.ts';
 
@@ -269,7 +270,13 @@ describe('a route over the bridge (TASK-741)', () => {
     await until(() => fake.calls().length > before + 2);
     const hand = fake.calls()[before + 2];
     const rights = (x: FakeCall): string[] => x.args.slice(x.args.indexOf('--permission-mode'));
-    expect(rights(b)).toEqual([...rights(hand), '--max-budget-usd', String(c.route.capUsd - 0.5)]);
+    // the approved dollars end a step, not the few turns of a job started by hand
+    expect(Number(flag(hand, '--max-turns'))).toBeLessThan(ROUTE_RUN.turns);
+    expect(rights(b)).toEqual([
+      ...withMaxTurns(rights(hand), ROUTE_RUN.turns),
+      '--max-budget-usd',
+      String(c.route.capUsd - 0.5),
+    ]);
     expect(b.cwd).toBe(hand.cwd);
     expect(flag(a, '--max-budget-usd')).toBe(String(c.route.capUsd));
     const prompt = flag(b, '-p');

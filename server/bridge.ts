@@ -35,7 +35,7 @@ import {
   type FleetRequest,
   type FleetSession,
 } from '../src/fleet/protocol.ts';
-import { CHAT, ROUTE_RUN_WHY } from '../src/content/chat.ts';
+import { CHAT, ROUTE_RUN, ROUTE_RUN_WHY } from '../src/content/chat.ts';
 import { WEB, WEB_PROMPT } from '../src/content/web.ts';
 import { parseReport } from '../src/fleet/report-text.ts';
 import { THEME_IDS } from '../src/world/types.ts';
@@ -753,6 +753,9 @@ async function spawnOf(
 
 const withBudget = (args: string[], usd: number | undefined): string[] =>
   usd === undefined ? args : [...args, '--max-budget-usd', String(usd)];
+/** A step of a route: the approved dollars end it, not the turns of a job started by hand. */
+const asStep = (args: string[], m: IslandManifest): string[] =>
+  withMaxTurns(args, Math.max(m.maxTurns, ROUTE_RUN.turns));
 
 /**
  * `mark`: started by a schedule (TASK-733), as a route's step (TASK-741) or by an allowed gate. Never
@@ -787,6 +790,7 @@ async function startSession(
   const from = mark.gate?.fromSessionId;
   if (from && index.sessions.find((s) => s.id === from)?.status !== 'waiting')
     throw new Error('gate: parent is not waiting');
+  if (mark.route) sp.args = asStep(sp.args, manifest);
   sp.args = withBudget(sp.args, routes.grant(requestId, id, mark.route ? 'step' : 'child'));
   const session: FleetSession = {
     id,
@@ -955,7 +959,9 @@ async function sendSession(
   const why = blocked(known);
   if (why) throw new Error(why);
   if (!prompt.trim()) throw new Error('send: prompt is required');
-  const sp = await spawnOf(known, loadManifest(known.island));
+  const manifest = loadManifest(known.island);
+  const sp = await spawnOf(known, manifest);
+  if (by === 'route') sp.args = asStep(sp.args, manifest);
   const knownProject = known.project
     ? loadProjects(home).find((p) => p.id === known.project)
     : undefined;
