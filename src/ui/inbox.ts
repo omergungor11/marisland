@@ -159,7 +159,7 @@ export function createInbox(o: InboxOptions): Inbox {
       return `<p class="mar-inb-what">${esc(it.what)}</p><p class="mar-inb-note">${I.ask.elsewhere}</p>`;
     const g = it.gate;
     const whole = full.has(g.id);
-    return `<p class="mar-inb-lbl">${I.gate.wants}</p><p class="mar-inb-prompt${whole ? '' : ' mar-inb-clamp'}">${esc(g.prompt)}</p><button class="mar-inb-more" type="button" data-k="more" data-more="${esc(g.id)}" aria-expanded="${whole}" hidden>${whole ? G.less : G.more}</button><p class="mar-inb-note">${I.gate.effect(name(g.toIsland), name(g.fromIsland))}</p>`;
+    return `<p class="mar-inb-lbl">${I.gate.wants(name(it.gate.toIsland))}</p><p class="mar-inb-prompt${whole ? '' : ' mar-inb-clamp'}">${esc(g.prompt)}</p><button class="mar-inb-more" type="button" data-k="more" data-more="${esc(g.id)}" aria-expanded="${whole}" hidden>${whole ? G.less : G.more}</button><p class="mar-inb-note">${I.gate.effect(name(g.toIsland), name(g.fromIsland))}</p>`;
   };
   const actsHtml = (it: InboxItem): string => {
     const next =

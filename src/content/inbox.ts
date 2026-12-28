@@ -9,30 +9,30 @@ export const INBOX = {
   subEmpty: 'bekleyen iş yok',
   empty: 'Seni bekleyen iş yok.',
   emptyHint:
-    'Bir ada başka adaya iş devretmek istediğinde ya da bir terminal session’ı soru sorduğunda burada görünür.',
+    'Bir ada başka adaya iş vermek istediğinde ya da terminaldeki bir iş soru sorduğunda burada görünür.',
   /** Head of a job's entry when it asks more than once. */
   entry: (title: string, n: number): string => `${title} · ${n} soru`,
   /** Breakdown of the count (tips). */
-  gates: (n: number): string => `${n} devir onayı`,
+  gates: (n: number): string => `${n} onay sorusu`,
   asks: (n: number): string => `${n} terminal sorusu`,
-  routes: (n: number): string => `${n} duran rota`,
+  routes: (n: number): string => `${n} duran plan`,
   since: (t: string): string => `${t} bekliyor`,
   sinceNow: 'yeni geldi',
   gate: {
-    wants: 'İstediği iş',
+    wants: (to: string): string => `${to} adası bunu yapsın mı?`,
     /** What each answer does; an approval spends quota. */
     effect: (to: string, from: string): string =>
-      `İzin verirsen ${to} adasında yeni bir session başlar ve kota harcar. Reddedersen ${from} işi kendisi tamamlar.`,
+      `İzin verirsen ${to} adasında yeni bir adım başlar ve kota harcar. Reddedersen ${from} işi kendisi tamamlar.`,
     /** Lines of the request before "devamı". */
     lines: 6,
   },
   ask: {
-    elsewhere: 'Buradan cevaplanamaz. Cevabı session’ın açık olduğu terminalde ver.',
-    open: 'Session’a bak',
+    elsewhere: 'Buradan cevaplanamaz. Cevabı işin açık olduğu terminalde ver.',
+    open: 'İşe bak',
   },
   route: {
-    kind: 'Rota',
-    elsewhere: 'Rota kartından sürdürülür. Sen devam ettirmeden sonraki adım başlamaz.',
+    kind: 'Plan',
+    elsewhere: 'Plan kartından sürdürülür. Sen devam ettirmeden sonraki adım başlamaz.',
   },
   next: 'Sonraki',
   sending: 'Gönderiliyor…',
@@ -47,7 +47,7 @@ export const INBOX = {
   },
   /** Terminal sessions whose turn merely ended: listed apart, never counted. */
   idle: {
-    head: (n: number): string => `${n} terminal session’ında tur bitti`,
+    head: (n: number): string => `${n} açık terminalde sıra sende`,
     hint: 'Onay beklemiyorlar, sayıya girmezler.',
   },
   answered: 'Az önce cevapladıkların',
