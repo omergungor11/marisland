@@ -167,10 +167,6 @@ export function createTodayPage(o: TodayOptions, inbox: HTMLElement): TodayPage 
     else if (td === 'all')
       o.all((b.closest<HTMLElement>('[data-col]') as HTMLElement).dataset.col as TodayColumn);
   };
-  /** Back from a job under the pointer: the second half of that double click takes no focus here. */
-  const onDown = (e: MouseEvent): void => {
-    if (e.detail > 1) e.preventDefault();
-  };
   /** A held key must not walk on into what comes up next. */
   const onKey = (e: KeyboardEvent): void => {
     if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
@@ -178,7 +174,6 @@ export function createTodayPage(o: TodayOptions, inbox: HTMLElement): TodayPage 
   // the inbox has its own listeners: only what is this page's
   for (const part of [first, cols]) {
     part.addEventListener('click', onClick);
-    part.addEventListener('mousedown', onDown);
     part.addEventListener('keydown', onKey);
   }
 
@@ -194,7 +189,6 @@ export function createTodayPage(o: TodayOptions, inbox: HTMLElement): TodayPage 
     dispose() {
       for (const part of [first, cols]) {
         part.removeEventListener('click', onClick);
-        part.removeEventListener('mousedown', onDown);
         part.removeEventListener('keydown', onKey);
       }
       el.remove();

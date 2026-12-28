@@ -192,7 +192,7 @@ export const JOB_CSS = `
 .mar-jmenu{position:absolute;z-index:3;top:42px;right:8px;min-width:210px;display:flex;flex-direction:column;padding:5px;border-radius:14px;background:${UI.surface};box-shadow:0 0 0 1.5px #3B3A5A33,0 8px 20px #3B3A5A40;}
 .mar-jobs .mar-jmenu button{min-height:40px;border:0;border-radius:10px;background:none;padding:0 12px;text-align:left;color:${UI.ink};font:700 15px/1.2 ${nun};}
 .mar-jobs .mar-jmenu button:focus-visible{background:#3B3A5A14;outline-offset:-2px;}
-@media (hover:hover){.mar-jobs .mar-jact:not([aria-disabled="true"]):hover,.mar-jobs-filter:hover,.mar-jf button:hover{filter:brightness(.93);}.mar-jobs li>.mar-jmore:not([aria-expanded="true"]):hover,.mar-jobs .mar-jmenu button:not([data-tone]):hover,.mar-job-back:hover{background:#3B3A5A14;}}
+@media (hover:hover){.mar-jobs .mar-jact:not([aria-disabled="true"]):hover,.mar-jobs-filter:hover,.mar-jf button:hover,.mar-job-back:hover{filter:brightness(.93);}.mar-jobs li>.mar-jmore:not([aria-expanded="true"]):hover,.mar-jobs .mar-jmenu button:not([data-tone]):hover{background:#3B3A5A14;}}
 .mar-jobs .mar-jnote{font:800 14px/1.4 ${nun};color:${bad};overflow-wrap:anywhere;}
 .mar-jobs .mar-jnote:empty{display:none;}
 .mar-jobs .mar-jquiet{font:600 14px/1.45 ${nun};color:${quiet};}
@@ -200,7 +200,7 @@ export const JOB_CSS = `
 .mar-job,.mar-jredo{height:100%;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 28px;display:flex;flex-direction:column;align-items:flex-start;gap:14px;overflow-wrap:break-word;${thin}}
 .mar-job[hidden],.mar-jredo[hidden],.mar-job [hidden]{display:none!important;}
 .mar-job>*,.mar-jredo>*{flex:none;max-width:100%;}
-.mar-jobs .mar-job-back{min-height:36px;margin:0 0 -8px -2px;border:0;border-radius:10px;padding:0 10px 0 6px;background:none;font:800 15px/1 ${nun};color:${UI.ink};}
+.mar-jobs .mar-job-back{max-width:100%;min-height:36px;margin:0 0 -4px;border:0;border-radius:10px;padding:0 14px;background:#3B3A5A14;font:800 14px/1.2 ${nun};color:${UI.ink};}
 .mar-job-title{font:600 25px/1.25 'Fredoka',sans-serif;outline:none;max-width:34ch;}
 .mar-jobs .mar-job-head{display:flex;align-items:center;gap:8px;margin-top:-8px;font:700 15px/1.4 ${nun};color:${quiet};}
 .mar-job-head::before{content:'';flex:none;width:10px;height:10px;border-radius:50%;background:#7F7A96;}
@@ -236,10 +236,8 @@ export const JOB_CSS = `
 .mar-job-steps li[data-s="error"] em{color:${bad};}
 .mar-job-steps li[data-s="done"] em{color:#2F6B3B;}
 /* a file of it */
-.mar-job-doc .mar-md{width:100%;max-width:76ch;font:600 15px/1.6 ${nun};}
-.mar-job-doc .mar-md code{font-size:13.5px;}
-.mar-job-doc .mar-md table{font-size:14px;}
-.mar-jobs .mar-job-doc>.mar-jquiet{margin-top:-10px;}
+.mar-job-doc>.mar-fl{width:100%;height:auto;}
+.mar-jobs .mar-job-doc .mar-md :is(ul,ol){list-style:revert;}
 /* reply box and "try again" form */
 .mar-job-reply{width:100%;max-width:640px;}
 .mar-jreply{display:flex;flex-direction:column;gap:8px;}
@@ -253,18 +251,17 @@ export const JOB_CSS = `
 .mar-jobs .mar-jredo-note.mar-jredo-warn{color:${bad};font-weight:800;}
 .mar-jredo-acts{width:100%;max-width:640px;}
 /* technical details */
-.mar-job-tech{width:100%;border-top:1.5px solid #3B3A5A14;padding-top:6px;font:600 14px/1.5 ${nun};color:${quiet};}
-.mar-job-tech summary{width:max-content;min-height:36px;padding:0 10px 0 4px;border-radius:10px;font:700 15px/36px ${nun};cursor:pointer;}
-.mar-job-tech dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 16px;}
-.mar-job-tech dd{color:${UI.ink};overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
-.mar-job-tech>dl{padding:4px 4px 10px;}
-.mar-job-tech ol{display:flex;flex-direction:column;gap:10px;}
-.mar-job-tech ol>li{padding:12px 14px;border-radius:12px;background:#3B3A5A0A;box-shadow:inset 3px 0 0 var(--acc);}
+.mar-job-tech{width:100%;margin-top:0;color:${quiet};}
+.mar-job-tech>summary{width:max-content;padding-right:10px;border-radius:10px;}
+.mar-job-tech dd{color:${UI.ink};font-variant-numeric:tabular-nums;}
+.mar-jobs .mar-job-tech>dl{padding:4px 4px 12px;}
+.mar-job-tech>ol{display:flex;flex-direction:column;gap:10px;}
+.mar-job-tech>ol>li{padding:12px 14px;border-radius:12px;background:#3B3A5A0A;box-shadow:inset 3px 0 0 var(--acc);}
 .mar-job-tech h5{margin:0 0 6px;font:800 14.5px/1.4 ${nun};color:${UI.ink};}
 .mar-job-tech h5 span{font-weight:600;}
 .mar-jobs .mar-job-tech .mar-jtext{margin-bottom:8px;font-size:14.5px;color:${UI.ink};}
 .mar-job-tech li>div>p:not(.mar-jtext){margin-top:8px;}
-.mar-job-tech ul{color:${UI.ink};overflow-wrap:anywhere;}
+.mar-job-tech>ol>li>div>ul{color:${UI.ink};overflow-wrap:anywhere;}
 .mar-job-techacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}
 .mar-jobs .mar-job-techacts .mar-jact{min-height:36px;font-size:14px;padding:0 14px;}
 .mar-job-logslot .mar-lg{height:min(420px,60vh);margin-top:12px;color:${UI.ink};}

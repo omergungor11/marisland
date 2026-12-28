@@ -188,7 +188,6 @@ export const JOBS = {
   },
   gate: (island: string, prompt: string): string => `${island} yapsın mı? ${prompt}`,
   ask: (what: string): string => `${what}. Cevabı terminalde ver.`,
-  alsoWaits: (n: number): string => `+${n} bekleyen daha`,
   doing: (island: string, what: string): string => `${island}: ${what}`,
   working: 'sürüyor',
   queued: 'sırada',
@@ -198,15 +197,7 @@ export const JOBS = {
   stopped: 'Durduruldu.',
   noSummary: 'Özet kaydı yok.',
   terminalNoSummary: 'Terminal işi: özet ve maliyet gelmez.',
-  terminal: 'terminal · salt okunur',
-  failedTag: 'Yarıda kaldı',
-  stoppedTag: 'Durduruldu',
   steps: (done: number, all: number): string => `${done}/${all} adım`,
-  files: (n: number): string => `${n} dosya değişti`,
-  /** Island chips of a card past this are counted. */
-  chips: 5,
-  moreChips: (n: number): string => `+${n}`,
-  arrow: '→',
   /** A gate's target before it is answered. */
   planned: 'onay bekliyor',
   /** Characters of a card's title and of its sentence: cut between words, never by the layout. */
@@ -215,9 +206,6 @@ export const JOBS = {
   turns: (n: string): string => `${n} tur`,
   back: 'İşler',
   backLabel: 'İş listesine dön',
-  waitsHead: 'Seni bekliyor',
-  stepsHead: (n: number): string => `Adımlar · ${n}`,
-  stepFiles: 'Değişen dosyalar',
   stepNext: 'Sonraki adım önerisi',
   stepOpened: 'Açılan adresler',
   moreFiles: (n: number): string => `${n} dosya daha`,
@@ -241,7 +229,6 @@ export const JOBS = {
     /** Other actions, on the page (a row has "…"). */
     more: 'Diğer',
     askTerminal: 'Buradan cevaplanamaz. Cevabı işin açık olduğu terminalde ver.',
-    alsoWaits: (n: number): string => `Bu işin ${n} sorusu daha var`,
     now: 'Şu an ne yapıyor',
     nowStep: (at: number, all: number): string => `${at}. adım, toplam ${all}`,
     turn: 'Terminaldeki tur bitti. Yeni bir istek yazınca devam eder.',
@@ -263,10 +250,6 @@ export const JOBS = {
     copied: 'Kopyalandı',
     /** A file the panel cannot show: it stands in a project, not among the fleet's own. */
     elsewhere: 'Panelde açılmayan dosyalar projenin kendi klasöründedir.',
-    fileLoading: 'Dosya açılıyor…',
-    fileEmpty: 'Dosya boş.',
-    fileGone: 'Bu dosya artık yerinde değil.',
-    fileFailed: 'Dosya okunamadı: bridge cevap vermedi. Geri dönüp yeniden dene.',
     backToJob: 'İşe dön',
     steps: 'Adımlar',
     tech: 'Teknik ayrıntılar',
@@ -292,11 +275,9 @@ export const JOBS = {
     bySchedule: 'Zamanlanmış iş',
     byYou: 'Sen',
     byTerminal: 'Sen, terminalde',
-    long: (t: string): string => `Uzun sürüyor (${t})`,
+    long: (t: string): string => `${t}, uzun sürüyor`,
     log: 'Komut kaydı',
     logHide: 'Kaydı gizle',
-    logEmpty: 'Bu adımın komut kaydı yok.',
-    logLoading: 'Kayıt yükleniyor…',
   },
   /** TASK-759: the search and the one "Süz" button of İşler, and what they say is active. */
   filter: {

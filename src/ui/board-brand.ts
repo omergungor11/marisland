@@ -19,8 +19,8 @@ import { put, setHtml, typedIn } from './dom.ts';
 import { escHtml as esc, renderMd } from './md.ts';
 
 /**
- * Projeler → a brand's knowledge (TASK-738): its sections, "Markayı tanı", the form and the bridge's
- * preview. As in the studio the panel sends sections and shows what comes back; the bridge renders,
+ * Dosyalar → a brand's knowledge (TASK-738): its sections, "Markayı tanı", the form and the bridge's
+ * preview. The title and the way back are the page's (`files.ts`). As in the studio the panel sends sections and shows what comes back; the bridge renders,
  * checks and writes. Part of the text is model output: everything goes through `esc`.
  */
 export interface BrandView {
@@ -29,8 +29,10 @@ export interface BrandView {
   readonly brand: string;
   open(id: string): void;
   render(): void;
-  /** Esc: preview → form → knowledge → the project cards. */
+  /** Esc: preview → form → knowledge; false there. */
   back(): boolean;
+  /** Something typed that is not written yet. */
+  dirty(): boolean;
   /** `<brand>[,<what>]`; what = `learned`, `preview`, `edit`, `jobs` (captures). */
   show(arg: string): void;
   /** After `show`, once the view is on screen: captures that start at a part of it. */
@@ -51,21 +53,18 @@ const lineByLine = (text: string): string => text.replace(/\n(?!\s*[-*] )/g, '\n
 export function createBrandView(
   o: BoardContext,
   brands: () => readonly FleetBrand[],
-  close: (brand: string) => void,
+  close: () => void,
   openChat: (id: string) => void,
 ): BrandView {
   const { store } = o;
   const el = document.createElement('div');
   el.className = 'mar-sch mar-stu mar-brand';
-  el.setAttribute('role', 'region');
   el.innerHTML = `
-    <div class="mar-sch-bar"><button class="mar-alink" type="button" data-act="close">${esc(B.back)}</button><h3></h3></div>
     <div class="mar-sch-notes" role="status"></div>
     <div class="mar-brand-read"></div>
     <div class="mar-sch-form mar-brand-form" hidden></div>
     <div class="mar-sch-form mar-brand-prev" hidden></div>`;
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
-  const title = q<HTMLElement>('h3');
   const notes = q<HTMLElement>('.mar-sch-notes');
   const readEl = q<HTMLElement>('.mar-brand-read');
   const formEl = q<HTMLElement>('.mar-brand-form');
@@ -122,10 +121,10 @@ export function createBrandView(
 
   // ---- reading --------------------------------------------------------------------------------
   const button = (act: string, label: string, go = false, busy = false): string =>
-    `<button class="mar-abtn${go ? ' mar-abtn-go' : ''}" type="button" data-act="${act}" data-k="${act}"${busy ? ' aria-disabled="true"' : ''}>${esc(label)}</button>`;
+    `<button class="mar-fl-btn${go ? ' mar-fl-go' : ''}" type="button" data-act="${act}" data-k="${act}"${busy ? ' aria-disabled="true"' : ''}>${esc(label)}</button>`;
   const notesHtml = (k: BrandKnowledge | undefined): string => {
     const note = (kind: string, text: string, acts = ''): string =>
-      `<div class="mar-sch-note" data-n="${kind}">${esc(text)}${acts ? `<div class="mar-aform-acts">${acts}</div>` : ''}</div>`;
+      `<div class="mar-sch-note" data-n="${kind}">${esc(text)}${acts ? `<div class="mar-fl-acts">${acts}</div>` : ''}</div>`;
     const out: string[] = [];
     if (offline()) out.push(note('bad', B.offline));
     else if (waiting) out.push(note('warn', B.waiting));
@@ -169,7 +168,7 @@ export function createBrandView(
         j.summary ? `<p>${esc(j.summary)}</p>` : ''
       }${
         talk
-          ? `<button type="button" class="mar-alink" data-act="talk" data-chat="${esc(talk)}" data-k="talk:${esc(j.run)}" aria-label="${esc(`${B.jobs.talk}: ${j.title}`)}">${esc(B.jobs.talk)}</button>`
+          ? `<button type="button" class="mar-fl-btn" data-act="talk" data-chat="${esc(talk)}" data-k="talk:${esc(j.run)}" aria-label="${esc(`${B.jobs.talk}: ${j.title}`)}">${esc(B.jobs.talk)}</button>`
           : ''
       }</li>`;
     });
@@ -185,7 +184,7 @@ export function createBrandView(
           : ''
       }${jobsHtml(k)}`;
     const learn = store.knowledge?.learn === true;
-    const acts = `<div class="mar-aform-acts mar-brand-acts">${button('edit', B.edit)}${learn ? button('learn', B.learn, true, k.running) : ''}</div>`;
+    const acts = `<div class="mar-fl-acts mar-brand-acts">${button('edit', B.edit)}${learn ? button('learn', B.learn, true, k.running) : ''}</div>`;
     const how = learn
       ? `<p class="mar-stu-what">${esc(B.learnNote(B.run.budgetUsd, B.run.timeoutMs / 60_000))}</p>`
       : `<div class="mar-stu-off"><p>${esc(B.off.text)}</p><p><code>${esc(B.off.command)}</code></p></div>`;
@@ -205,12 +204,12 @@ export function createBrandView(
     shown = null;
     said = null;
     prevEl.innerHTML = '';
-    formEl.innerHTML = `<h3>${esc(B.form.title)}</h3><p class="mar-stu-what">${esc(B.form.note)}</p>${SECTION_IDS.map(
+    formEl.innerHTML = `<h4>${esc(B.form.title)}</h4><p class="mar-stu-what">${esc(B.form.note)}</p>${SECTION_IDS.map(
       (id) =>
         `<label class="mar-sch-field"><span>${esc(B.sections[id].heading)} · ${esc(B.sections[id].ask)}</span><textarea class="mar-aprompt" data-f="${id}" rows="${Math.min(8, Math.max(2, d.sections[id].split('\n').length + 1))}" maxlength="${B.sectionMax}" spellcheck="false" placeholder="${esc(B.unknown)}">${esc(d.sections[id])}</textarea></label>`,
     ).join(
       '',
-    )}<p class="mar-aerr" role="alert" hidden></p><div class="mar-aform-acts"><button class="mar-abtn" type="button" data-act="cancel">${esc(B.cancel)}</button><button class="mar-abtn mar-abtn-go" type="button" data-act="preview" data-busy>${esc(B.toPreview)}</button></div>`;
+    )}<p class="mar-aerr" role="alert" hidden></p><div class="mar-fl-acts"><button class="mar-fl-btn" type="button" data-act="cancel">${esc(B.cancel)}</button><button class="mar-fl-btn mar-fl-go" type="button" data-act="preview" data-busy>${esc(B.toPreview)}</button></div>`;
     el.scrollTop = 0;
     focusAfter = 'textarea';
   };
@@ -230,11 +229,11 @@ export function createBrandView(
   // ---- preview --------------------------------------------------------------------------------
   const openPreview = (v: BrandPreview): void => {
     shown = { view: v, at: performance.now() };
-    prevEl.innerHTML = `<h3>${esc(v.diff ? B.preview.edit : B.preview.create)}</h3>${
+    prevEl.innerHTML = `<h4>${esc(v.diff ? B.preview.edit : B.preview.create)}</h4>${
       v.diff
         ? diffHtml(v.diff)
         : `<pre class="mar-stu-file" tabindex="0" role="group" aria-label="${esc(B.preview.create)}">${esc(v.text)}</pre>`
-    }<p class="mar-stu-what">${esc(B.preview.note)}</p><p class="mar-aerr" role="alert" hidden></p><div class="mar-aform-acts"><button class="mar-abtn" type="button" data-act="cancel">${esc(B.cancel)}</button><button class="mar-abtn" type="button" data-act="back">${esc(B.edit)}</button><button class="mar-abtn mar-abtn-go" type="button" data-act="apply" data-busy>${esc(B.preview.go)}</button></div>`;
+    }<p class="mar-stu-what">${esc(B.preview.note)}</p><p class="mar-aerr" role="alert" hidden></p><div class="mar-fl-acts"><button class="mar-fl-btn" type="button" data-act="cancel">${esc(B.cancel)}</button><button class="mar-fl-btn" type="button" data-act="back">${esc(B.edit)}</button><button class="mar-fl-btn mar-fl-go" type="button" data-act="apply" data-busy>${esc(B.preview.go)}</button></div>`;
     el.scrollTop = 0;
     // not on the button that writes: a second press of the same key gives nothing away
     focusAfter = '.mar-brand-prev [data-act="cancel"]';
@@ -282,15 +281,18 @@ export function createBrandView(
   function render(): void {
     if (!brand) return;
     const b = brands().find((x) => x.id === brand);
-    if (!b) return leave();
+    if (!b) {
+      toRead();
+      focusAfter = '';
+      brand = '';
+      return close();
+    }
     if (store.knowledge && !offline() && !waiting && asked !== store.bridge) {
       asked = store.bridge;
       send({ type: 'knowledge', op: 'open', brand }, 'state');
     }
     settle();
     const k = known();
-    put(title, B.title(b.name));
-    el.setAttribute('aria-label', B.title(b.name));
     readEl.hidden = formOpen || shown !== null;
     formEl.hidden = !formOpen || shown !== null;
     prevEl.hidden = shown === null;
@@ -304,28 +306,26 @@ export function createBrandView(
       if (!o.capture) el.querySelector<HTMLElement>(sel)?.focus();
     }
   }
-  const leave = (): void => {
-    const was = brand;
-    toRead();
-    focusAfter = '';
-    said = null;
-    brand = '';
-    close(was);
-  };
   const open = (id: string): void => {
     toRead();
     said = null;
     brand = id;
     asked = undefined;
     el.scrollTop = 0;
-    focusAfter = '[data-act="close"]';
+    focusAfter = '';
+  };
+  /** What a preview was made from counts as typed too: the rebuilt form starts with it. */
+  const dirty = (): boolean => {
+    const was = known()?.sections;
+    return (
+      formOpen && (typedIn(formEl) || SECTION_IDS.some((id) => draft?.sections[id] !== was?.[id]))
+    );
   };
 
   const onClick = (e: MouseEvent): void => {
     const hit = (e.target as Element).closest<HTMLElement>('[data-act]');
     const act = hit?.dataset.act;
     if (!act) return;
-    if (act === 'close') return leave();
     if (act === 'talk') return openChat(hit.dataset.chat ?? '');
     const k = known();
     if (act === 'cancel') toRead();
@@ -362,6 +362,7 @@ export function createBrandView(
       return brand;
     },
     open,
+    dirty,
     render,
     back() {
       if (!brand) return false;
@@ -374,14 +375,12 @@ export function createBrandView(
           focusAfter = '[data-act="see"]';
         }
       } else if (formOpen) {
-        // what a preview was made from counts as typed too: the rebuilt form starts with it
-        const was = known()?.sections;
-        if (typedIn(formEl) || SECTION_IDS.some((id) => draft?.sections[id] !== was?.[id])) {
+        if (dirty()) {
           if (!o.capture) formEl.querySelector<HTMLElement>('[data-act="cancel"]')?.focus();
           return true;
         }
         toRead();
-      } else leave();
+      } else return false;
       render();
       return true;
     },

@@ -4,18 +4,10 @@
  * the window uses (tab filter, stale check, `[[link]]` lookup, hit grouping, dir shortening).
  * No three.js, no DOM.
  */
-import { ADMIN, type AdminTab } from '../content/fleet.ts';
+import { ADMIN } from '../content/fleet.ts';
 import type { FleetMode } from './client.ts';
 import { createKbMock } from './kb-mock.ts';
-import type {
-  FleetBrand,
-  FleetProject,
-  KbDoc,
-  KbFile,
-  KbFileKind,
-  KbHit,
-  KbSource,
-} from './protocol.ts';
+import type { FleetBrand, FleetProject, KbDoc, KbFile, KbHit, KbSource } from './protocol.ts';
 
 export interface KbTreeResponse {
   sources: KbSource[];
@@ -142,42 +134,6 @@ export function createKb(
 
 // ---- pure helpers ----------------------------------------------------------------------------
 
-const KB_TABS: Readonly<
-  Record<Exclude<AdminTab, 'sohbet' | 'projeler' | 'sessionlar'>, readonly KbFileKind[]>
-> = {
-  hafiza: ['memory'],
-  bilgi: ['knowledge', 'claude', 'config', 'doc', 'other'],
-  raporlar: ['report'],
-};
-
-/**
- * The tab's files (optionally one source): grouped by source in `sourceOrder` (the tree's order),
- * then by path; reports newest first (dated names).
- */
-export function tabFiles(
-  files: readonly KbFile[],
-  tab: Exclude<AdminTab, 'sohbet' | 'projeler' | 'sessionlar'>,
-  source = '',
-  sourceOrder: readonly string[] = [],
-): KbFile[] {
-  const kinds = KB_TABS[tab];
-  const rank = (f: KbFile): number => {
-    const i = sourceOrder.indexOf(f.source);
-    return i < 0 ? sourceOrder.length : i;
-  };
-  const out = files.filter((f) => kinds.includes(f.kind) && (!source || f.source === source));
-  return out.sort(
-    (a, b) =>
-      rank(a) - rank(b) ||
-      (tab === 'raporlar' ? b.path.localeCompare(a.path) : a.path.localeCompare(b.path)),
-  );
-}
-
-export const kbTabOf = (
-  kind: KbFileKind,
-): Exclude<AdminTab, 'sohbet' | 'projeler' | 'sessionlar'> =>
-  kind === 'memory' ? 'hafiza' : kind === 'report' ? 'raporlar' : 'bilgi';
-
 export const isStale = (f: Pick<KbFile, 'mtime'>, now: number, days = ADMIN.staleDays): boolean =>
   now - f.mtime > days * 86_400_000;
 
@@ -199,23 +155,6 @@ export function resolveLink(
     baseName(f.path).toLowerCase() === n ||
     f.path.slice(f.path.lastIndexOf('/') + 1).toLowerCase() === n;
   return files.find((f) => f.source === fromSource && hit(f)) ?? files.find(hit);
-}
-
-export interface HitGroup {
-  path: string;
-  hits: KbHit[];
-  total: number;
-}
-/** Hits grouped by file in first-seen order, `cap` lines kept per file. */
-export function groupHits(hits: readonly KbHit[], cap = ADMIN.search.linesPerFile): HitGroup[] {
-  const by = new Map<string, HitGroup>();
-  for (const h of hits) {
-    let g = by.get(h.path);
-    if (!g) by.set(h.path, (g = { path: h.path, hits: [], total: 0 }));
-    g.total++;
-    if (g.hits.length < cap) g.hits.push(h);
-  }
-  return [...by.values()];
 }
 
 /** `/Users/<x>/…` or `/home/<x>/…` → `~/…` (the browser cannot read the real home). */

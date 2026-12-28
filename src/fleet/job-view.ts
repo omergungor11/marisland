@@ -131,7 +131,11 @@ export function reportFile(line: string): ReportFile {
  * The knowledge base's name (`KbFile.path`) of a file a report names, '' when the panel cannot show
  * it. A session writes in its island's directory, so a plain path is looked up there first.
  */
-export function kbPathOf(path: string, island: FleetIsland, known: ReadonlySet<string>): string {
+export function kbPathOf(
+  path: string,
+  island: FleetIsland,
+  known: { has(path: string): boolean },
+): string {
   const p = path.replace(/^(…|\.)\//, '');
   const other = /^(?:fleet\/)?islands\/([^/]+)\/(.+)$/.exec(p);
   const tries = [other ? `island:${other[1]}/${other[2]}` : '', `island:${island}/${p}`, p];
@@ -250,8 +254,7 @@ function techOf(s: FleetSession, now: number, tzMin: number, single: boolean): S
   const facts: Fact[] = [
     [N.agent, agentText(s)],
     ...(s.model ? [[N.model, s.model] as const] : []),
-    [N.time, sessionSpan(s, now)],
-    ...(long === null ? [] : [[N.time, P.long(formatDuration(long))] as const]),
+    [N.time, long === null ? sessionSpan(s, now) : P.long(sessionSpan(s, now))],
     ...(isTerminal(s)
       ? []
       : [

@@ -32,3 +32,24 @@ export const typedIn = (el: HTMLElement): boolean =>
   [...el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input,textarea')].some(
     (f) => f.value !== f.defaultValue,
   );
+
+/**
+ * A press that brings up other content under the pointer: the second half of a double click must
+ * neither press nor focus what stands there now. Call `swapped` when the content changed.
+ */
+export function guardSwap(el: HTMLElement): { swapped(): void; dispose(): void } {
+  let changed = false;
+  const onAny = (e: MouseEvent): void => {
+    if (e.type === 'mousedown' && e.detail <= 1) changed = false;
+    if (!changed || e.detail <= 1) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  for (const type of ['mousedown', 'click'] as const) el.addEventListener(type, onAny, true);
+  return {
+    swapped: () => void (changed = true),
+    dispose() {
+      for (const type of ['mousedown', 'click'] as const) el.removeEventListener(type, onAny, true);
+    },
+  };
+}

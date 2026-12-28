@@ -28,27 +28,24 @@ export const SCHEDULE = {
   /** Window of "what past sessions of this island cost". */
   costDays: 30,
 
-  views: [
-    ['liste', 'Pano'],
-    ['zamanli', 'Zamanlanmış'],
-  ] as const,
-  viewsLabel: 'İş görünümü',
-  title: 'Zamanlanmış görevler',
+  title: 'Zamanlanmış işler',
+  about: 'Seçtiğin saatte, sen başında yokken kendiliğinden başlayan işler.',
   /** Tag of a session a schedule started. */
   tag: 'zamanlı',
-  tagHint: 'Bu işi zamanlanmış bir görev başlattı',
-  origin: 'zamanlanmış görev başlattı',
-  alert: 'Zamanlanmış görevlerde bakman gereken bir şey var',
+  tagHint: 'Bu iş zamanı gelince kendiliğinden başladı',
+  origin: 'zamanı gelince kendiliğinden başladı',
+  alert: 'Zamanlanmış işlerde bakman gereken bir şey var',
 
-  used: (n: number, max: number): string => `Bugün ${n}/${max} otomatik başlatma`,
+  used: (n: number, max: number): string =>
+    `Bugün kendiliğinden başlayan: ${n}. Günde en çok ${max}.`,
   rules: (grace: number): string =>
-    `Vakti gelince bridge açık değilse, makine uykudaysa ya da ${grace} dakikadan fazla gecikirse o gün atlanır; sonradan telafi edilmez. Her görev günde en çok bir kez kendiliğinden başlar.`,
+    `Vakti gelince bridge açık değilse, makine uykudaysa ya da ${grace} dakikadan fazla gecikirse o gün atlanır; sonradan telafi edilmez. Her iş günde en çok bir kez kendiliğinden başlar.`,
   pause: 'Hepsini duraklat',
   resume: 'Devam ettir',
-  paused: 'Hepsi duraklatıldı: hiçbir görev kendiliğinden başlamaz.',
-  add: 'Yeni görev',
+  paused: 'Hepsi duraklatıldı: hiçbir iş kendiliğinden başlamaz.',
+  add: 'Yeni zamanlanmış iş',
   empty:
-    'Henüz zamanlanmış görev yok. “Yeni görev” ile bir adaya her gün aynı saatte iş verebilirsin.',
+    'Henüz zamanlanmış iş yok. “Yeni zamanlanmış iş” ile bir adaya her gün aynı saatte iş verebilirsin.',
   offline: 'Bridge bağlı değil',
 
   days: {
@@ -73,14 +70,18 @@ export const SCHEDULE = {
   edit: 'Düzenle',
   remove: 'Sil',
   cancel: 'Vazgeç',
+  /** An open row. */
+  what: 'Ne yapıyor',
+  where: 'Nerede',
+  rulesTitle: 'Nasıl çalışır?',
 
   askOn: {
-    title: 'Bu görev sen başında yokken çalışsın mı?',
+    title: 'Bu iş sen başında yokken çalışsın mı?',
     alone: (when: string): string =>
       `${when} kendiliğinden başlar; o sırada kimse izlemez. Başka adaya iş vermek isterse her zamanki gibi onayını bekler.`,
     quota: 'Her çalışma Claude kotandan harcar.',
     cap: (max: number, others: number): string =>
-      `Bütün görevler birlikte günde en çok ${max} kez kendiliğinden başlayabilir${others ? `; şu an ${others} görev daha açık` : ''}. Bu sınır panelden yükseltilemez.`,
+      `Zamanlanmış işler birlikte günde en çok ${max} kez kendiliğinden başlayabilir${others ? `; şu an ${others} tanesi daha açık` : ''}. Bu sınır panelden yükseltilemez.`,
     go: 'Evet, aç',
   },
   askRun: {
@@ -89,9 +90,9 @@ export const SCHEDULE = {
     go: 'Şimdi başlat',
   },
   askDel: {
-    title: 'Bu görev silinsin mi?',
-    text: 'Yazdığın iş de silinir. Başlattığı işler ve kayıttaki satırları kalır.',
-    go: 'Görevi sil',
+    title: 'Bu zamanlanmış iş silinsin mi?',
+    text: 'Yazdığın metin ve saati silinir. Şimdiye kadar başlattığı işler ve geçmişteki satırları kalır.',
+    go: 'Evet, sil',
   },
   cost: {
     known: (island: string, days: number, n: number, total: string, avg: string, max: string) =>
@@ -102,9 +103,9 @@ export const SCHEDULE = {
   },
 
   form: {
-    create: 'Yeni zamanlanmış görev',
-    edit: 'Görevi düzenle',
-    island: 'Ada',
+    create: 'Yeni zamanlanmış iş',
+    edit: 'Zamanlanmış işi düzenle',
+    island: 'Hangi ada yapsın?',
     project: 'Proje',
     noProject: 'proje yok',
     gone: (id: string): string => `${id} (kayıtlı değil)`,
@@ -114,7 +115,7 @@ export const SCHEDULE = {
     timeHint: 'örn. 09:00',
     days: 'Günler',
     save: 'Kaydet',
-    savedOff: 'Kaydedilen görev kapalı durur; açmadan önce sorulur.',
+    savedOff: 'Kaydedilen iş kapalı durur; açmadan önce sorulur.',
   },
   errors: {
     prompt: 'Ne yapılacağını yaz.',
@@ -122,20 +123,25 @@ export const SCHEDULE = {
     days: 'En az bir gün seç.',
   },
 
-  ok: 'Tamam',
-  offNotice: (n: number): string => `${n} çalışma üst üste yarıda kaldı, bridge bu görevi kapattı.`,
+  ok: 'Kapalı kalsın',
+  offNotice: (n: number): string => `${n} çalışma üst üste yarıda kaldı, bridge bu işi kapattı.`,
+  /** Under the notice on top of the page: what to do about it. */
+  offWhatNow:
+    'Son çalışmaya bakıp nedenini gör. Düzelttiysen yeniden aç, istemiyorsan kapalı kalsın.',
+  offLook: 'Son çalışmaya bak',
+  offAgain: 'Yeniden aç',
   problem: {
     log: 'Zamanlayıcı durdu: kayıt dosyası (schedule-log.jsonl) okunamıyor, bugün kaç kez başlatıldığı bilinmiyor. Dosyayı düzeltip bridge’i yeniden başlat.',
     schedules:
-      'Zamanlayıcı durdu: görev dosyası (schedules.json) okunamıyor. Dosyayı düzeltip bridge’i yeniden başlat.',
+      'Zamanlayıcı durdu: zamanlanmış işlerin dosyası (schedules.json) okunamıyor. Dosyayı düzeltip bridge’i yeniden başlat.',
     write:
       'Zamanlayıcı durdu: diske yazılamıyor. Yer ve izinleri kontrol edip bridge’i yeniden başlat.',
     internal: 'Zamanlayıcı beklenmedik bir sorunla durdu. Bridge’in çıktısına bak, yeniden başlat.',
   },
 
   log: {
-    title: 'Kayıt',
-    empty: 'Henüz kayıt yok.',
+    title: 'Geçmiş çalışmalar',
+    empty: 'Henüz çalışan olmadı.',
     more: (n: number): string => `${n} satır daha`,
     less: 'daha az',
     auto: 'kendiliğinden başladı',
@@ -162,13 +168,13 @@ export const SCHEDULE = {
 
   /** The feature is off: how to switch it on. */
   how: {
-    title: 'Zamanlanmış görevler kapalı',
+    title: 'Zamanlanmış işler kapalı',
     text: 'Bu özellik sen yokken Claude’a iş başlatır ve kotandan harcar, bu yüzden varsayılan olarak kapalıdır. Açmak için bridge’i şöyle başlat:',
     command: 'FLEET_SCHEDULE=1 pnpm bridge',
     or: 'Kalıcı olsun istersen:',
     config: 'fleet/fleet.config.json → "schedule": { "enabled": true }',
     after:
-      'Bridge’i yeniden başlatman gerekir. Yeni görevler yine kapalı oluşturulur, her birini ayrıca açarsın.',
+      'Bridge’i yeniden başlatman gerekir. Yeni işler yine kapalı oluşturulur, her birini ayrıca açarsın.',
     old: 'Bağlı bridge bu özelliği tanımıyor: güncel sürümle yeniden başlat.',
   },
 } as const;

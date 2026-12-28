@@ -38,7 +38,7 @@ import { createSure } from '../fleet/sure.ts';
 import { jobRow } from '../fleet/today.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import type { BoardContext } from './board-context.ts';
-import { put, setHtml } from './dom.ts';
+import { guardSwap, put, setHtml } from './dom.ts';
 import { createJobMenu, createRedoForm, createReplyBox, type Redo } from './job-controls.ts';
 import { createJobFile } from './job-file.ts';
 import { createJobPage } from './job-page.ts';
@@ -224,8 +224,11 @@ export function createJobsTab(
   /** "Not sent": said on the job it was pressed on. */
   let unsent = '';
   let home: JobsHome | null = null;
-  /** What is on screen changed since the button of the mouse last went down. */
-  let swapped = false;
+  /**
+   * On the whole page: a press here can bring up Bugün, the timeline or the session view, and the
+   * second half of a double click must do nothing there either.
+   */
+  const guard = guardSwap(document.body);
   let screen = '';
   /** The files the panel can show, asked for once per opened job that names one. */
   let tree: KbTreeResponse | null = null;
@@ -485,7 +488,7 @@ export function createJobsTab(
     render: () => render(),
   });
   const { el: jobEl, title: jobTitle, acts: jobActs, reply: jobReply } = jobPage;
-  const file = createJobFile(o, track);
+  const file = createJobFile(o, { tree: () => tree, track, changed: () => showFile() });
   el.append(jobEl, file.el, form.el);
 
   // ---- menu, reply box, form ---------------------------------------------------------------------
@@ -632,6 +635,7 @@ export function createJobsTab(
     listEl.hidden = !!job;
     if (!job) file.close();
     jobEl.hidden = !job || file.path !== '';
+    file.render();
     if (job) loadTree(job);
     if (job) jobPage.draw(job, now, tz);
     else renderBoard(board, now, tz);
@@ -647,7 +651,7 @@ export function createJobsTab(
     renderRedo();
     tools.hidden = openId !== '' || redoId !== '';
     const at = `${openId}|${redoId}|${file.path}`;
-    if (at !== screen) swapped = true;
+    if (at !== screen) guard.swapped();
     screen = at;
     if (reveal && reveal.offsetParent) {
       reveal.scrollIntoView({ block: 'nearest' });
@@ -730,10 +734,14 @@ export function createJobsTab(
     else return leaveJob();
     return true;
   };
-  /** From a file back to the job that made it, onto its "Aç". */
+  const showFile = (): void => {
+    render();
+    if (!o.capture) file.title.focus({ preventScroll: true });
+  };
+  /** From a file back to the one before it, or to the job that made it, onto its "Aç". */
   const closeFile = (): void => {
     const was = file.path;
-    file.close();
+    if (file.back()) return showFile();
     render();
     if (!o.capture)
       (jobEl.querySelector<HTMLElement>(`[data-file="${CSS.escape(was)}"]`) ?? jobTitle).focus({
@@ -839,6 +847,7 @@ export function createJobsTab(
     const d = b.dataset;
     // the second click of a double click lands on whatever the first one brought up
     if (e.detail > 1) return;
+    guard.swapped();
     if (b.getAttribute('aria-disabled') === 'true') return;
     if (d.more) {
       if (menuId === d.more) return closeMenu();
@@ -865,10 +874,8 @@ export function createJobsTab(
     if (d.sid) return o.openSession(d.sid);
     if (d.term) return o.openTerminal(d.term);
     if (d.file) {
-      file.open(d.file, d.name ?? '');
-      render();
-      if (!o.capture) file.title.focus({ preventScroll: true });
-      return;
+      file.open(d.file);
+      return showFile();
     }
     if (jobPage.press(b)) return;
     if (d.job) return showJob(d.job);
@@ -977,15 +984,8 @@ export function createJobsTab(
     for (const b of el.querySelectorAll('.mar-jmore')) b.setAttribute('aria-expanded', 'false');
   };
 
-  /** The second half of a double click: no focus either on what the first one brought up. */
-  const onDown = (e: MouseEvent): void => {
-    if (e.detail <= 1) swapped = false;
-    else if (swapped || (e.target as Element).closest('button')) e.preventDefault();
-  };
-
   for (const part of [el, tools]) {
     part.addEventListener('click', onClick);
-    part.addEventListener('mousedown', onDown);
     part.addEventListener('keydown', onKey);
     part.addEventListener('input', onInput);
   }
@@ -1049,11 +1049,11 @@ export function createJobsTab(
       sure.clear();
       for (const part of [el, tools]) {
         part.removeEventListener('click', onClick);
-        part.removeEventListener('mousedown', onDown);
         part.removeEventListener('keydown', onKey);
         part.removeEventListener('input', onInput);
       }
       el.removeEventListener('change', onChange);
+      guard.dispose();
       jobPage.dispose();
       file.dispose();
       tools.remove();

@@ -2,6 +2,7 @@ import { JOBS } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import { jobView, kbPathOf, type JobAsk, type JobKind, type StepTech } from '../fleet/job-view.ts';
 import type { Job, JobWait } from '../fleet/jobs.ts';
+import { fileTitle } from '../fleet/files.ts';
 import type { KbTreeResponse } from '../fleet/kb.ts';
 import { askTail, logBlocks, runSummary } from '../fleet/log.ts';
 import { syncKeyed } from '../fleet/rows.ts';
@@ -69,7 +70,7 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
       <div class="mar-job-reply"></div>
       <p class="mar-jnote" role="status"></p>
       <div class="mar-job-steps"></div>
-      <details class="mar-job-tech"><summary data-k="tech">${esc(P.tech)}</summary><dl></dl><ol></ol></details>`;
+      <details class="mar-fold mar-job-tech"><summary data-k="tech">${esc(P.tech)}</summary><dl class="mar-facts"></dl><ol></ol></details>`;
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
   const title = q<HTMLElement>('.mar-job-title');
   const head = q<HTMLElement>('.mar-job-head');
@@ -116,12 +117,12 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
     return out;
   };
   const factsHtml = (list: readonly (readonly [string, string])[]): string =>
-    list.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+    list.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
   const techHtml = (t: StepTech): string => {
     const used = t.terminal ? '' : toolsOf(t.id);
     const button = (attr: string, k: string, label: string, extra = ''): string =>
       `<button class="mar-jact" type="button" data-tone="quiet" ${attr}="${esc(t.id)}" data-k="${k}:${esc(t.id)}" aria-label="${esc(`${label}: ${t.title}`)}"${extra}>${esc(label)}</button>`;
-    return `<h5>${esc(THEMES[t.island].displayName)} <span>${esc(t.title)}</span></h5>${t.summary ? text(t.summary) : ''}<dl>${factsHtml([...t.facts, ...(used ? [[P.facts.tools, used] as const] : [])])}</dl>${
+    return `<h5>${esc(THEMES[t.island].displayName)} <span>${esc(t.title)}</span></h5>${t.summary ? text(t.summary) : ''}<dl class="mar-facts">${factsHtml([...t.facts, ...(used ? [[P.facts.tools, used] as const] : [])])}</dl>${
       t.opened.length
         ? `<p>${esc(JOBS.stepOpened)}</p><ul>${t.opened.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>`
         : ''
@@ -180,18 +181,19 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
     next: string,
   ): string => {
     const tree = h.tree();
-    const known = new Set(tree?.files.map((f) => f.path));
+    const known = new Map(tree?.files.map((f) => [f.path, fileTitle(f)]));
     let away = false;
     const rows = list
       .map((f) => {
         const path = kbPathOf(f.path, f.island, known);
+        const name = known.get(path) ?? f.name;
         if (!path) away = true;
         const btn = path
-          ? `<button class="mar-jact" type="button" data-tone="quiet" data-file="${esc(path)}" data-name="${esc(f.name)}" data-k="file:${esc(f.path)}" aria-label="${esc(P.openLabel(f.name))}">${esc(P.open)}</button>`
+          ? `<button class="mar-jact" type="button" data-tone="quiet" data-file="${esc(path)}" data-k="file:${esc(f.path)}" aria-label="${esc(P.openLabel(name))}">${esc(P.open)}</button>`
           : tree || !o.kb || !store.connected
             ? `<button class="mar-jact" type="button" data-tone="bare" data-copy="${esc(f.path)}" data-k="copy:${esc(f.path)}" aria-label="${esc(P.copyLabel(f.name))}">${esc(copied === f.path ? P.copied : P.copy)}</button>`
             : '';
-        return `<li><span title="${esc(f.path)}"><b>${esc(f.name)}</b>${f.note ? `<span>${esc(f.note)}</span>` : ''}</span>${btn}</li>`;
+        return `<li><span title="${esc(f.path)}"><b>${esc(name)}</b>${f.note ? `<span>${esc(f.note)}</span>` : ''}</span>${btn}</li>`;
       })
       .join('');
     const rest = moreFiles ? `<li><span>${esc(JOBS.moreFiles(moreFiles))}</span></li>` : '';
