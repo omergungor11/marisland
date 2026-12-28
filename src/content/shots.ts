@@ -2646,7 +2646,8 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
       ['F-today-empty', 'Bugün · no job yet', 'bugun', 'empty', 1512, 860],
       ['F-today-empty-phone', 'Bugün · no job yet, phone', 'bugun', 'empty', 390, 844],
       ['F-today-calm', 'Bugün · nothing waits or runs', 'bugun', 'calm', 1512, 860],
-      ['F-today-job', 'Bugün · a finished job', 'bugun:@is,done', undefined, 1512, 860],
+      ['F-today-job', 'Bugün · a finished job', 'bugun:@is,req-marketing-2', undefined, 1512, 860],
+      ['F-jobs-none', 'İşler · no job yet', 'sessionlar', 'empty', 1512, 860],
     ] as const
   ).map(([id, title, admin, fleetChain, width, height]): ShotPreset => ({
     id,

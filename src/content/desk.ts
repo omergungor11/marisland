@@ -105,7 +105,7 @@ export const DESK = {
     /** The drawn bar is the true duration, never under this (px). */
     minBar: 5,
     /** Click / focus box of a short bar (px). */
-    minHit: 24,
+    minHit: 32,
     /** Free px kept between two boxes of a row. */
     rowGap: 3,
     /** The title goes inside a bar this wide, beside a shorter one when `outMin` px are free. */
@@ -139,7 +139,7 @@ export const DESK = {
     older: (n: number): string => `${n} eski adım`,
     olderHint: 'Bu aralıktan eski adımları listede aç',
     offline: 'Bridge koptu, son bilinen durum',
-    empty: 'Henüz iş yok. Bir adanın + düğmesiyle ya da bir bota tıklayarak başlat.',
+    empty: 'Henüz iş yok. “Yeni iş ver”e basarak ilkini başlat.',
     spans: 'Zaman aralığı',
     now: 'şimdi',
     hidden: (n: number): string => `+${n}`,
