@@ -136,6 +136,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     sample.title = FRAME.sampleTip;
     root.appendChild(sample);
     sampleEl = sample;
+    root.classList.add('mar-sampled');
   }
 
   const drafts = createDrafts();
@@ -437,6 +438,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
       term.dispose();
       strip.remove();
       sampleEl?.remove();
+      root.classList.remove('mar-sampled');
       give.dispose();
       command.dispose();
       dock.dispose();

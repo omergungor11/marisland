@@ -1,4 +1,5 @@
 import { DESK } from '../content/desk.ts';
+import { FRAME } from '../content/frame.ts';
 import { UI } from '../content/palette.ts';
 import { GIVE_CSS } from './give-styles.ts';
 import { mixHex } from './hud-math.ts';
@@ -181,6 +182,7 @@ ${GIVE_CSS}
 .mar-insp-row.mar-insp-wide{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) ${L.menu.row}px;}
 .mar-insp-row.mar-insp-wide .mar-insp-nav{grid-area:1/1;padding:12px 10px 8px 12px;}
 .mar-insp-row.mar-insp-wide .mar-insp-title b{font-size:22px;}
+.mar-sampled .mar-insp-row.mar-insp-wide .mar-insp-title::after{content:'${FRAME.sample}';font:800 13px/1.15 ${nun};color:${mute(0.35)};}
 .mar-insp-row.mar-insp-wide .mar-board{grid-area:2/1;padding:0 8px 6px;}
 .mar-insp-row .mar-menu{grid-area:3/1;padding:8px;}
 .mar-insp-row .mar-menu>div{flex-direction:row;gap:2px;}

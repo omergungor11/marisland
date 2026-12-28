@@ -219,6 +219,9 @@ export const HUD_CSS = `
 /* narrow portrait phones */
 @media (max-width:480px){
   .mar-wordmark{font-size:24px;}
+  .mar-sample{left:138px;top:12px;}
+  /* the panel covers the map there: its title says it */
+  .mar-hud:has(.mar-insp-row.mar-insp-wide) .mar-sample{display:none;}
   .mar-compass{width:52px;height:52px;}
   .mar-btn{width:44px;height:44px;}
   .mar-dial{--d:56px;}
