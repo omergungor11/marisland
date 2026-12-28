@@ -250,7 +250,8 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     put(titleEl, s.title);
     titleEl.title = s.title;
     setHtml(sub, subHtml(s, links));
-    const live = v.state !== 'done' && v.state !== 'error' && v.state !== 'stopped';
+    const live =
+      v.state !== 'done' && v.state !== 'error' && v.state !== 'stopped' && !outOfTurns(s);
     nowEl.hidden = false;
     nowEl.dataset.w = v.needs || outOfTurns(s) ? 'needs' : live ? 'live' : v.state;
     setHtml(nowEl, nowHtml(s, v, links.children.find((c) => c.gate)?.gate?.id));
