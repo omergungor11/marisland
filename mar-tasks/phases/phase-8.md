@@ -88,3 +88,29 @@ Today "İş ver" carries the text into Sohbet, whose start page is full of recip
 - **Yours:** `command.ts`, `desk.ts`, `desk-layout.ts`, `fleet-ui.ts`, `board-chat.ts`, `route-card.ts`, `content/{frame,chat}.ts`, `chat-mock.ts` (each kind of answer reachable in the mock by an invented
   text, deterministic). **Not yours:** `inbox.ts`, `board-jobs.ts`, `src/ui/today.ts`, `server/*`: if the bridge lacks something, report it, do not add it.
 - Shots: new `F-give-think`, `F-give-plan`, `F-give-started`, one phone frame. Measure and report: presses from the closed panel to a started job (goal: "İş ver" and "Başlat").
+
+## Wave 3
+
+TASK-760 starts early, beside TASK-758 (it depends on 756 only). TASK-759 starts when 758 is merged.
+
+### TASK-760: Dosyalar and Ayarlar (general-purpose, port 4188, tag t760)
+Today Dosyalar is four tabs plus two views of one of them. Nobody can tell Hafıza from Bilgi, the lists show file paths and bytes, and half of the page says "Soldan bir dosya seç". Draft: view "B" / `files`.
+- **Dosyalar is one page:** one search, one row of kind filters with counts (Hepsi, Projeler, Markalar, Notlar, Bilgiler, Raporlar), one list. Default Hepsi, newest first; "Bugünün raporu" stands first.
+  One sentence under the title says what is here. The owner (island) is a second, quieter filter, not a column of its own.
+- **Row:** kind in words, title, whose it is, when it changed. No path, no byte count, no English tag (`feedback`, `reference`): those are in the opened file under "Teknik ayrıntılar".
+  A title that is only a file name (`haftalik-rapor-akisi`) reads as words. Search finds titles and content, says how many, marks the words, and says what to do when nothing is found.
+- **Opened:** a row opens in the place of the list, at full width, with "‹ Dosyalar" (Esc too; focus and scroll of the list come back). Everything a file, a project, a brand and the computed report can do today
+  stays: list it in the report with its old and new place.
+- **Project:** what it is, what runs in it now, its brand, "Bu projede iş ver" first; path and "Kaldır" under the details. "Proje ekle" is a button of the page. **Report:** Gün / Hafta, the three counts of
+  `counts.ts` first, then what finished and what broke off; cost, turns and steps in the details; copy and download stay.
+- **Ayarlar:** three named views: "Zamanlanmış işler", "Agent'lar ve skill'ler", "Görüntü ve ses" (the HUD's settings, the same state and code, not a copy; the sheet of "Harita araçları" stays).
+  A scheduled job is one row: what, when in words, on or off, how the last one went; the rest opens on a click. A job the bridge switched off says why and what to do, on top; the dot in the menu goes
+  away when it was dealt with. Agents and skills: first a sentence what each is, the island picker, then the list; templates only when adding one.
+- **Safety is not redesigned:** deleting, "Şimdi çalıştır", studio writes and brand facts keep their confirmations, guards and exact commands.
+- Empty, bridge gone, nothing found, a broken file: each says in one sentence what it is and what to do.
+- Old links (`admin=projeler…`, `hafiza:…`, `bilgi:…`, `raporlar:…`, `sessionlar:@zamanli…`, `@studyo…`) open the same thing in its new place; a table in the report.
+- **Yours:** `board-kb.ts`, `board-projects.ts`, `board-brand.ts`, `board-report.ts`, `board-schedule.ts`, `board-studio.ts` and their styles and content, a new `src/ui/files.ts` with a pure model in
+  `src/fleet/files.ts` + test, in `board.ts` only what names Dosyalar and Ayarlar (`FILES`, `subs`, `bar`, search, `show`), in `hud.ts` only what the shared settings need.
+  **Not yours:** `command.ts`, `desk.ts`, `desk-layout.ts`, `fleet-ui.ts`, `board-chat.ts`, `route-card.ts`, `content/chat.ts` (TASK-758, running now); `today.ts`, `inbox.ts`, `board-jobs.ts`.
+- New text at least 13 px, targets at least 32 px: measured with a script on every view you touch. Shots: one frame per view, one phone frame of the list.
+- Measure and report: clicks from the closed panel to an opened report and to an opened note.
