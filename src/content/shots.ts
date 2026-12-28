@@ -61,6 +61,11 @@ export interface ShotPreset {
   fleetQuery?: string;
   /** M51 (TASK-622): open the courier ship card of this island (theme id) at boot. */
   fleetCard?: ThemeId;
+  /**
+   * TASK-758: the command card at a step: a sample conversation's id, `off` (chat switched off), `own`
+   * (its island list), or a text that is sent; a frozen mock stays at "Planı hazırlıyor".
+   */
+  fleetGive?: string;
   /** `pick=` (TASK-650): click this once ready (`ship:<theme>` or `x,y` CSS px) through the real pick path. */
   pick?: string;
   /** Opening-sequence still at this time (s) (`introt=`). */
@@ -3049,8 +3054,9 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
         844,
       ],
       // TASK-750: the recipes on the start page, a kept route's card, the name field
-      ['F-recipes', 'Chat · recipes', 'sohbet:@new', 1280, 1100],
-      ['F-recipes-phone', 'Chat · recipes, phone', 'sohbet:@new', 390, 844],
+      // (TASK-758: they stand on the page "Yeni iş ver" now)
+      ['F-recipes', 'New job · the page and the kept plans', 'yeni', 1512, 860],
+      ['F-recipes-phone', 'New job · the page, phone', 'yeni', 390, 844],
       [
         'F-recipe-kept',
         'Route card · kept as a recipe',
@@ -3082,7 +3088,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     cam: 'overview',
     time: 14,
     simt: 2,
-    ...(height === 720 ? { quality: 'medium' as const } : {}),
+    ...(height === 720 || height === 860 ? { quality: 'medium' as const } : {}),
     width,
     height,
     hud: true,
@@ -3091,6 +3097,41 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     admin,
     sets: ['dev'],
   })),
+  // ---- TASK-758: giving a job from the map, step by step on the command card, and on the panel's page
+  ...(
+    [
+      ['F-give-think', 'Give · the plan is being made', 'Kahve sitesi için açılış duyurusu yaz'],
+      ['F-give-plan', 'Give · the plan', '00000000-0000-4000-8000-000000000710'],
+      ['F-give-started', 'Give · started', '00000000-0000-4000-8000-000000000780'],
+      ['F-give-ask', 'Give · a question', '00000000-0000-4000-8000-000000000720'],
+      ['F-give-failed', 'Give · no plan', '00000000-0000-4000-8000-000000000730'],
+      ['F-give-off', 'Give · chat is off', 'off'],
+      ['F-give-own', 'Give · chat is off, the islands', 'own'],
+      ['F-give-plan-720', 'Give · the plan, 1280×720', '00000000-0000-4000-8000-000000000710'],
+      ['F-give-plan-phone', 'Give · the plan, phone', '00000000-0000-4000-8000-000000000710'],
+      ['F-give-think-phone', 'Give · thinking, phone', 'Kahve sitesi için açılış duyurusu yaz'],
+      ['F-give-page', 'Give · the plan in the panel', '00000000-0000-4000-8000-000000000710'],
+    ] as const
+  ).map(([id, title, what]): ShotPreset => {
+    const phone = id.endsWith('-phone');
+    return {
+      id,
+      title,
+      seed: 1001,
+      cam: 'overview',
+      time: 14,
+      simt: 2,
+      ...(phone ? {} : { quality: 'medium' as const }),
+      width: phone ? 390 : id.endsWith('-720') ? 1280 : 1512,
+      height: phone ? 844 : id.endsWith('-720') ? 720 : 860,
+      hud: true,
+      fleet: 'mock',
+      ...(id === 'F-give-page'
+        ? { panel: 'admin' as const, admin: `yeni:${what}` }
+        : { fleetGive: what }),
+      sets: ['dev'],
+    };
+  }),
   // ---- TASK-749: a route on the map. Running = the mock's only running route (Research -> Design,
   // panel closed); paused = Marketing -> QA, its conversation open (the camera leaves the islands left
   // of the panel; on a phone the panel covers the map, so only the running one is framed there)

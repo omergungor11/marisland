@@ -1,5 +1,6 @@
 import { DESK } from '../content/desk.ts';
 import { UI } from '../content/palette.ts';
+import { GIVE_CSS } from './give-styles.ts';
 import { mixHex } from './hud-math.ts';
 
 /**
@@ -59,7 +60,7 @@ export const DESK_CSS = `
 .mar-desk .mar-label-sub{display:none;}
 .mar-desk .mar-label-in{height:32px;}
 
-/* command card: what waits, runs and is done, and the text box */
+/* command card: what waits, runs and is done, and the steps of giving a job */
 .mar-cmd{position:absolute;z-index:2;display:flex;flex-direction:column;gap:8px;padding:14px 16px;background:${UI.surface};border-radius:20px;box-shadow:${soft};opacity:0;visibility:hidden;pointer-events:none;}
 .mar-hud-on .mar-cmd{opacity:1;visibility:visible;pointer-events:auto;}
 .mar-cmd[hidden],.mar-hud-on.mar-panel-photo .mar-cmd,.mar-hud-on.mar-panel-edit .mar-cmd{display:none;}
@@ -70,24 +71,16 @@ export const DESK_CSS = `
 .mar-hud .mar-cmd-counts .mar-cmd-open{margin-left:auto;display:flex;align-items:center;gap:8px;background:none;box-shadow:inset 0 0 0 1.5px #3B3A5A33;}
 .mar-cmd-aside .mar-cmd-open{display:none!important;}
 .mar-cmd-open svg{flex:none;display:block;}
-.mar-cmd-box{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto;align-items:center;gap:0 12px;}
-.mar-cmd textarea{grid-column:1/3;box-sizing:border-box;width:100%;height:100%;border:0;border-radius:12px;padding:10px 12px;background:#FFFFFF;box-shadow:inset 0 0 0 1.5px #3B3A5A26;font:700 16px/1.4 ${nun};color:${UI.ink};resize:none;outline:none;scrollbar-width:thin;}
-.mar-cmd textarea::placeholder{color:${mute(0.35)};opacity:1;}
-.mar-cmd textarea:focus-visible{outline:none;box-shadow:inset 0 0 0 2.5px ${UI.ink};}
-.mar-cmd-note{margin:0;padding:0 2px;font:700 14px/1.3 ${nun};color:${mute(0.25)};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.mar-cmd-note.mar-cmd-warn{color:#B3372C;}
-.mar-hud .mar-cmd-go{height:40px;margin-top:8px;border:0;border-radius:12px;padding:0 22px;background:${UI.ink};color:#FFFFFF;font:800 15px/1 ${nun};cursor:pointer;}
-@media (hover:hover){.mar-hud .mar-cmd button:hover{filter:brightness(.95);}.mar-hud .mar-cmd .mar-cmd-go:hover{filter:brightness(1.25);}}
+@media (hover:hover){.mar-hud .mar-cmd-counts button:hover{filter:brightness(.95);}}
 .mar-cmd-short{padding:12px;}
-.mar-cmd-short .mar-cmd-box{grid-template-rows:minmax(0,1fr);}
-.mar-cmd-short textarea{grid-column:1;}
-.mar-cmd-short .mar-cmd-go{height:44px;margin:0;}
-.mar-cmd-short .mar-cmd-note:not(.mar-cmd-warn){position:absolute;width:1px;height:1px;clip-path:inset(50%);}
-.mar-cmd-short .mar-cmd-note.mar-cmd-warn{position:absolute;left:12px;bottom:calc(100% + 6px);padding:8px 12px;border-radius:12px;background:${UI.surface};box-shadow:${soft};}
+/* a step to read has the low card to itself */
+.mar-cmd-high.mar-cmd-short .mar-cmd-counts{display:none;}
+.mar-cmd>.mar-give{flex:1 1 auto;min-height:0;}
 .mar-cmd-phone .mar-cmd-counts{gap:6px;}
 .mar-hud .mar-cmd-phone .mar-cmd-counts button{flex:1 1 0;padding:0 4px;font-size:14px;}
 .mar-hud .mar-cmd-phone .mar-cmd-counts .mar-cmd-open{flex:0 0 44px;justify-content:center;padding:0;}
 .mar-cmd-phone .mar-cmd-open span{display:none;}
+${GIVE_CSS}
 
 /* timeline (İşler) and the terminal strip */
 .mar-tl{box-sizing:border-box;padding:0 ${L.padX}px;}

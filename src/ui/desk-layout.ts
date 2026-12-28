@@ -38,6 +38,8 @@ export interface DeskLayout {
   command: Box | null;
   /** The low command card: text box and button in one row, no example. */
   commandShort: boolean;
+  /** It has something to read (TASK-758): `command` is the most it takes, its bottom stays. */
+  commandHigh: boolean;
   /** The terminal at the bottom; null: closed, or no room for it. */
   strip: Box | null;
   /** null while closed. */
@@ -79,19 +81,24 @@ function wideWidth(vw: number): number {
   return Math.min(want, vw - 2 * L.margin - L.gap - I.minFree.wide);
 }
 
-/** `fleet`: there is one to show (the first snapshot arrived). `strip`: the terminal is open. */
+/**
+ * `fleet`: there is one to show (the first snapshot arrived). `strip`: the terminal is open. `high`:
+ * the command card is at a step that has to be read.
+ */
 export function deskLayout(
   vw: number,
   vh: number,
   inspector: InspectorMode,
   fleet: boolean,
   strip = false,
+  high = false,
 ): DeskLayout {
   const { margin: m, gap, inspector: I, command: C, compass: K } = L;
   const out: DeskLayout = {
     mode: 'desk',
     command: null,
     commandShort: vh < C.tallFrom,
+    commandHigh: high,
     strip: null,
     inspector: null,
     line: null,
@@ -102,7 +109,9 @@ export function deskLayout(
   };
   const open = inspector !== 'closed';
   const wide = inspector === 'wide';
-  const cmdH = out.commandShort ? C.short : C.tall;
+  /** Height of the command card over `b`, under a HUD row that ends at `top`. */
+  const cmdH = (b: number, top: number, most: number): number =>
+    high ? Math.max(C.highMin, Math.min(most, b - top - gap)) : out.commandShort ? C.short : C.tall;
 
   if (vw < L.minWidth || vh < L.minHeight) {
     out.mode = 'sheet';
@@ -116,9 +125,10 @@ export function deskLayout(
     } else if (fleet) {
       out.commandShort = true;
       const b = vh - C.phoneMargin;
-      out.command = { l: C.phoneMargin, t: b - C.short, r: vw - C.phoneMargin, b };
       out.barAt = 'under';
       out.bar = barBox(m, L.bar.under);
+      const h = cmdH(b, out.bar.b, Math.round(vh * C.high.phoneShare));
+      out.command = { l: C.phoneMargin, t: b - h, r: vw - C.phoneMargin, b };
     }
     return out;
   }
@@ -179,7 +189,8 @@ export function deskLayout(
     const cw = Math.min(C.width, room);
     const l = Math.round(m + (room - cw) / 2);
     const b = vh - (out.commandShort ? m : C.bottom);
-    out.command = { l, t: b - cmdH, r: l + cw, b };
+    const most = out.commandShort ? C.high.short : C.high.tall;
+    out.command = { l, t: b - cmdH(b, out.bar.b, most), r: l + cw, b };
   }
   return out;
 }

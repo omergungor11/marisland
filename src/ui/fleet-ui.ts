@@ -159,6 +159,10 @@ export function createFleetUi(d: FleetUiDeps): FleetUi {
   }
   if (preset?.fleetTerm) dk.openTerminal(preset.fleetTerm);
   if (preset?.fleetCard) cc.show(preset.fleetCard);
+  if (preset?.fleetGive) {
+    dk.give.show(preset.fleetGive);
+    dk.flush();
+  }
   const tip = createFleetTip(h.el);
   scope.defer(() => tip.dispose());
   // the island is re-picked only once the target moved `focusMoveU` (or the world changed)

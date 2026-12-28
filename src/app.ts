@@ -653,6 +653,7 @@ export async function boot(): Promise<void> {
         const line = new RouteLine(lifeOpts, wv.life.ctx, {
           routes,
           focus: () => mapView?.focus() ?? null,
+          turns: (chat) => fleet.chatTurns(chat),
           hidden: () => mapView?.hidden() ?? false,
           clockMs,
           path: (from, to) => cour.path(from, to),

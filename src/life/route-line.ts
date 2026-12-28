@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { ROUTE_DIGITS, ROUTE_MAP } from '../content/route-map.ts';
 import { FIXED_STEP } from '../core/clock.ts';
-import type { RouteRun } from '../fleet/protocol.ts';
+import type { ChatTurn, RouteRun } from '../fleet/protocol.ts';
 import { swellY } from '../shared/fields.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import { AgentKind, rotYFor, type AgentKindOpts } from './agents.ts';
@@ -30,6 +30,8 @@ import {
 export interface RouteLineDeps {
   routes: () => readonly RouteRun[];
   focus: () => MapFocus;
+  /** Messages of a conversation: a plan in the last one shows before it is approved. */
+  turns?: (chat: string) => readonly ChatTurn[] | undefined;
   /** Photo and edit mode show the world only. */
   hidden: () => boolean;
   /** Fleet clock in ms for the engine's sim time (s), as the couriers'. */
@@ -145,7 +147,12 @@ export class RouteLine extends AgentKind {
     this.t = this.simT - (1 - a) * FIXED_STEP;
     const run = this.deps.hidden()
       ? null
-      : routeOnMap(this.deps.routes(), this.deps.focus(), this.deps.clockMs(this.t));
+      : routeOnMap(
+          this.deps.routes(),
+          this.deps.focus(),
+          this.deps.clockMs(this.t),
+          this.deps.turns,
+        );
     this.n = 0;
     if (!run) {
       this.shown = null;

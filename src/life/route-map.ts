@@ -2,12 +2,12 @@
  * The way ahead of a route on the sea (TASK-749), pure: which route is on the map, and where its
  * marks lie. `route-line.ts` draws them.
  *
- * The route shown is the one open in the panel; with no conversation open there (or the panel closed)
- * it is the only one that runs. Another tab of the panel, or a route that is over: nothing.
+ * The route shown is the one of the conversation on screen (the panel's, or the command card's), a plan
+ * that waits for its approval included; with none it is the only one that runs. Another tab of the panel, or a route that is over: nothing.
  */
 import { ROUTE_MAP } from '../content/route-map.ts';
 import { pointAtLength } from '../core/math/catmull-rom.ts';
-import type { RouteRun } from '../fleet/protocol.ts';
+import type { ChatTurn, RouteRun } from '../fleet/protocol.ts';
 import type { ThemeId } from '../world/types.ts';
 import type { Berth, VoyageRoute } from './courier-route.ts';
 
@@ -17,16 +17,39 @@ export type MapFocus = string | null;
 const open = (r: RouteRun): boolean =>
   r.status === 'running' || r.status === 'paused' || r.status === 'interrupted';
 
+/** Plans as runs that have not begun, one object per plan: the map asks every frame. */
+const plans = new WeakMap<ChatTurn, RouteRun>();
+type Routed = ChatTurn & Pick<RouteRun, 'route'>;
+function proposed(chat: string, turn: Routed): RouteRun {
+  let p = plans.get(turn);
+  if (!p) {
+    const { id, route, at } = turn;
+    const steps = route.steps.map(() => ({ state: 'planned' as const }));
+    p = { id, chat, turn: id, route, status: 'paused', steps, at, updatedAt: at, costUsd: 0 };
+    plans.set(turn, p);
+  }
+  return p;
+}
+
+/** `turns`: the messages of a conversation, as far as they are here. */
 export function routeOnMap(
   routes: readonly RouteRun[],
   focus: MapFocus,
   now: number,
+  turns?: (chat: string) => readonly ChatTurn[] | undefined,
 ): RouteRun | null {
   if (focus === '') return null;
   const known = routes.filter((r) => r.at <= now);
   if (focus !== null) {
     const mine = known.filter((r) => r.chat === focus).sort((a, b) => b.at - a.at);
-    if (mine.length > 0) return mine.find(open) ?? null;
+    const live = mine.find(open);
+    if (live) return live;
+    const said = turns?.(focus) ?? [];
+    let i = said.length - 1;
+    while (i >= 0 && !said[i].route) i--;
+    if (i >= 0 && !mine.some((r) => r.turn === said[i].id))
+      return proposed(focus, said[i] as Routed);
+    if (mine.length > 0) return null;
   }
   const running = known.filter((r) => r.status === 'running');
   return running.length === 1 ? running[0] : null;

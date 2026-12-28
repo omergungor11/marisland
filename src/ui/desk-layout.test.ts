@@ -61,6 +61,39 @@ describe('deskLayout (TASK-756)', () => {
     }
   });
 
+  it('a step to read: the command card grows upward and keeps clear (TASK-758)', () => {
+    for (const [vw, vh] of [...PHONES, ...DESKS])
+      for (const mode of ['closed', 'narrow'] as const) {
+        const at = `${vw}×${vh} ${mode}`;
+        const low = deskLayout(vw, vh, mode, true);
+        const d = deskLayout(vw, vh, mode, true, false, true);
+        expect(d.command === null, at).toBe(low.command === null);
+        if (!d.command || !low.command) continue;
+        expect(low.commandHigh, at).toBe(false);
+        expect(d.commandHigh, at).toBe(true);
+        // the same place and width, only the top moves
+        expect([d.command.l, d.command.r, d.command.b]).toEqual([
+          low.command.l,
+          low.command.r,
+          low.command.b,
+        ]);
+        expect(d.command.b - d.command.t, at).toBeGreaterThanOrEqual(DESK.layout.command.highMin);
+        expect(d.command.t, at).toBeGreaterThan(0);
+        const boxes = coveredBoxes(d);
+        for (const [i, a] of boxes.entries())
+          for (const b of boxes.slice(i + 1)) expect(over(a, b), at).toBe(false);
+        // the camera frames what is left above it
+        expect(deskInsets(d, vw, vh, FRAMING.hudInsets).bottom).toBe(
+          vh - d.command.t + DESK.layout.gap,
+        );
+      }
+    // a phone: the lower half
+    const phone = deskLayout(390, 844, 'closed', true, false, true).command as Box;
+    expect(phone.t).toBeGreaterThanOrEqual(844 / 2 - 10);
+    // the full panel shows the steps itself
+    expect(deskLayout(1512, 860, 'wide', true, false, true).command).toBeNull();
+  });
+
   it('full panel: the whole height, the map beside it, no command card', () => {
     for (const [vw, vh] of MAIN) {
       const d = deskLayout(vw, vh, 'wide', true);
