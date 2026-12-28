@@ -315,7 +315,9 @@ async function runShot(
     r.metrics = m;
     if (isBlank(m)) r.failures.push(`blank frame (sigma ${m.lumSigma.toFixed(4)})`);
     if (isMagenta(m)) r.failures.push(`magenta ${(m.magentaFrac * 100).toFixed(1)}%`);
-    if (p.deltaT && snap && !snap.error) {
+    // not at high: nothing asserts this number, the medium set has it, and 60 frames at 1080p take a
+    // software renderer ten minutes, with the second capture waiting behind them (W8 in CI)
+    if (p.deltaT && snap && !snap.error && !WOW_HIGH) {
       await o.page.evaluate(`window.__marisland.step(1/30, ${Math.round(p.deltaT * 30)})`);
       const png2 = await o.page.screenshot({ type: 'png', timeout: 240_000 });
       writeFileSync(resolve(OUT, `${p.id}+dt.png`), png2);
