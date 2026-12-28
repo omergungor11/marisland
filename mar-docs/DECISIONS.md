@@ -2,6 +2,14 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-249: A waiting job from the terminal is answered in the panel, as a copy (TASK-763, changes D-207) — 2026-12-28
+
+**Decision.** The question and its options, the plan, or the last text of ONE opened terminal job go to the page that opened it: read by `transcript.ts` only, scrubbed line by line, capped; never in the
+snapshot, a file or a log. "Buradan devam et" starts a panel session from a copy (`--resume <id> --fork-session --session-id <new>`, `server/terminal-copy.ts`) in the job's own directory, if that
+belongs to a project. The terminal's conversation is only read. The copy gets its island's tools and limits, not what was allowed in the terminal (`--setting-sources user --strict-mcp-config`). The
+server refuses while the job works, for subagents, foreign directories, a second copy and more than two at once. Out of turns is "Ara verdi", with "Devam et".
+**Not proven without a real run.** How the CLI treats an open question in a copy, the three flags together, what the first cost figure counts, the transcript shape of a real plan.
+
 ## D-248: The job page says it in words, one main action per state (TASK-759) — 2026-12-28
 
 **Decision.** `ui/job-page.ts` with the pure `fleet/job-view.ts`: title, one line of state, then what matters for that state (question, what it does now, result and files, why it broke off), one main

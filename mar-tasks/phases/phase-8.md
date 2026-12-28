@@ -148,3 +148,17 @@ can go on from there.
   works and says that it is a sample.
 - Tests with the fake CLI of the bridge tests: the exact argv, refusals, double press, scrubbing, no text in the snapshot. No real `claude` run: how the CLI treats an open question in a copy is one of the
   things the user's first real try has to show; say in the report what was not proven.
+
+### TASK-761: phone, empty states, last small texts (general-purpose, port 4186, tag t761)
+The new pages came from five tasks; this one makes them one product. No new feature.
+- **Held by a test:** no text under 13 px and no target under 32 px on every page of the panel, the command card, the narrow card, the timeline and the terminal strip, at 1512x860, 960x540, 390x844 and
+  360x740; nothing overlaps, nothing is wider than the screen. One Playwright script (`scripts/`, `pnpm ui:check`) that ends in about a minute, with a list of exceptions that gives a reason each. Not in CI.
+- **Words:** no `bridge`, `pnpm bridge`, `FLEET_CHAT=1`, `session`, `fork`, `default`, `error_*`, `exit 1` in a sentence for the user outside "Teknik ayrıntılar". One name for the program ("Panelin
+  bilgisayarındaki program"), one sentence for "not connected" and one for "chat is off", each with what to do; the command itself stands behind "Nasıl açılır?". Loading captions in Turkish. The button
+  "terminaldeki işin devamı" says what it does ("Terminaldeki işi aç").
+- **One way to a job:** rows of a project's page and of the report open the job page, not the session view; back returns to where one came from.
+- **Phone:** the three Ayarlar names fit one line; Dosyalar's search and filters take less of the first screen; the plan card shows its steps in full and "Planın tamamı" does not stand alone in a row; the
+  timeline's titles can be read; "Buradan devam et" is on screen without scrolling where it can be.
+- **Counts:** archived jobs are not counted in "Bugün bitti" while they have no row (or have one).
+- **Leftovers:** `FRAME.filesLabel` and other copy nobody uses.
+- Safety does not change: approvals, stop, removal, "Buradan devam et" keep their guards and exact commands.
