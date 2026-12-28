@@ -49,6 +49,8 @@ export const CONTINUE_CSS = `
 .mar-ses-term>.mar-ct{padding:2px 2px 12px;border-bottom:1.5px solid #3B3A5A1C;}
 .mar-ses-tinfo{display:flex;flex-direction:column;gap:9px;}
 .mar-fterm .mar-ses-from{min-height:32px;padding:0 8px;border:0;border-radius:9px;background:#3B3A5A12;color:${UI.ink};font:800 13px/1.3 ${nun};text-align:left;cursor:pointer;}
+.mar-fterm .mar-ses-now:has([data-again]) .mar-ses-wait{font-size:13.5px;}
+.mar-fterm .mar-ses-now [data-again]{min-height:32px;font-size:13.5px;}
 .mar-tl .mar-term-answer{align-self:flex-start;min-height:32px;padding:0 14px;border:0;border-radius:999px;background:${UI.surface};color:${UI.ink};font:800 13.5px/1 ${nun};cursor:pointer;}
 .mar-term-foot:has(.mar-term-answer:not([hidden])) p{max-height:none;font-size:13px;}
 `;
