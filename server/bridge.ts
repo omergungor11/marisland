@@ -949,7 +949,7 @@ async function sendSession(
   const blocked = (s: FleetSession): string | undefined => {
     if (by === 'chain') return s.status === 'waiting' ? undefined : 'send: parent is not waiting';
     if (by === 'user' && routes.active(s.requestId)) return ROUTE_RUN_WHY.send;
-    if (s.status === 'waiting') return 'send: kapı bekliyor';
+    if (s.status === 'waiting') return 'send: önce bekleyen soruyu cevapla';
     return isLive(s) ? 'send: session is still running' : undefined;
   };
   const why = blocked(known);

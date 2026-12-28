@@ -204,7 +204,7 @@ describe('running a recipe (TASK-750)', () => {
   it('opens a conversation with a freshly built card and starts nothing', () => {
     const c = koş();
     const turn = c.turn();
-    expect(turn).toMatchObject({ status: 'done', prompt: 'Tarifi koş: Afiş' });
+    expect(turn).toMatchObject({ status: 'done', prompt: 'Hazır işi çalıştır: Afiş' });
     expect(turn.costUsd).toBeUndefined();
     const route = turn.route as ChatRoute;
     expect(route).toMatchObject({

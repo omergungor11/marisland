@@ -189,7 +189,7 @@ const samples = (now: number): Conversation[] => [
         tookS: 24,
         status: 'done',
         prompt: 'Sadakat kartı için bir şeyler yapalım.',
-        reply: 'Kart sayfasını ve tanıtım metnini kapsayan bir rota önerdim.',
+        reply: 'Kart sayfasını ve tanıtım metnini kapsayan bir plan önerdim.',
         routeRefused: ROUTE_WHY.gives(2, CHAT.limits.gives),
         costUsd: 0.07,
       },
@@ -284,7 +284,7 @@ const morningSamples = (): Conversation[] => [
         auto: true,
         prompt: MORNING.title,
         reply:
-          'Seni bekleyen iki şey var:\n- Deneme Berber açılış haftası rotası duraklatıldı: ilk adım rotada olmayan bir devir istedi.\n- Marketing’den Design’a giden devir onayını bekliyor.\n\nBir iş hata verdi: Marisland’da zoom kademesi titremesi araması.\n\nÖrnek Kahve’nin şubeler sayfasına yol tarifi düğmesi eklendi ve telefonda denetlendi.\n\nMaliyet: Örnek Kahve $0.82, Deneme Berber $0.31, markasız işler en az $0.40.',
+          'Seni bekleyen iki şey var:\n- Deneme Berber açılış haftası planı duraklatıldı: ilk adım planda olmayan bir iş istedi.\n- Marketing’den Design’a verilecek iş onayını bekliyor.\n\nBir iş yarıda kaldı: Marisland’da zoom kademesi titremesi araması.\n\nÖrnek Kahve’nin şubeler sayfasına yol tarifi düğmesi eklendi ve telefonda denetlendi.\n\nMaliyet: Örnek Kahve $0.82, Deneme Berber $0.31, markasız işler en az $0.40.',
         costUsd: MORNING_MOCK_COST,
       },
     ],
@@ -343,7 +343,7 @@ const approved: Approved[] = [
     brand: 'deneme-berber',
     agoMin: 14,
     prompt: 'Açılış haftası için gönderiler hazırla, araştırma yapma.',
-    reply: 'Araştırmasız, doğrudan metinlerle başlayan bir rota önerdim.',
+    reply: 'Araştırmasız, doğrudan metinlerle başlayan bir plan önerdim.',
     route: {
       title: 'Deneme Berber açılış haftası',
       steps: [
@@ -366,7 +366,7 @@ const approved: Approved[] = [
       status: 'paused',
       steps: [{ state: 'done', sessionId: 'mock-marketing-chain' }, { state: 'planned' }],
       costUsd: 0.31,
-      why: 'İlk adım rotada olmayan bir devir istedi (Design). Karar gelen kutusunda; rota sen devam ettirene kadar bekler.',
+      why: 'İlk adım planda olmayan bir iş istedi (Design). Soru bekleyenler listesinde; plan sen devam ettirene kadar bekler.',
     },
   },
   {

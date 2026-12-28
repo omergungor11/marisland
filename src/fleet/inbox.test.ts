@@ -218,7 +218,7 @@ describe('inbox (TASK-722)', () => {
     const items = waitingItems(st);
     expect(items.map((i) => i.id)).toEqual(['g:g1', 't:q', 'g:g2']);
     expect(waitingSummary(items)).toBe('2 onay sorusu · 1 terminal sorusu');
-    expect(waitingSummary(items.slice(0, 1))).toBe('1 devir onayı');
+    expect(waitingSummary(items.slice(0, 1))).toBe('1 onay sorusu');
     expect(waitingSummary([])).toBe('');
     expect(idleTerminals(st).map((s) => s.id)).toEqual(['idle2', 'idle1']);
     // many idle terminals change nothing about the count

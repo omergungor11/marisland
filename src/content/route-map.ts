@@ -180,6 +180,6 @@ export const ROUTE_DIGITS = PENS.map((lines) =>
 
 /** The ship's hover tip while it carries a route's report. */
 export const ROUTE_SHIP_TIP = {
-  kind: 'Rota kuryesi',
-  held: 'rota duraklatıldı',
+  kind: 'Plan kuryesi',
+  held: 'plan duraklatıldı',
 } as const;
