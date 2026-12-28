@@ -90,6 +90,19 @@ export function fileTitle(f: Pick<KbFile, 'title' | 'path'>): string {
   return words.charAt(0).toLocaleUpperCase('tr') + words.slice(1);
 }
 
+/** A line of a file as one reads it: without its markdown. */
+export const plainLine = (text: string): string =>
+  text
+    .replace(/^\s*(#{1,6}\s+|>\s?|[-*]\s+|\d+[.)]\s+)/, '')
+    .replace(
+      /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,
+      (_, name: string, label?: string) => label ?? name,
+    )
+    .replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1')
+    .replace(/\*\*|`/g, '')
+    .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, '$1$2')
+    .trim();
+
 function ownerOf(f: KbFile, i: FilesInput): FileOwner {
   const s = i.sources.find((x) => x.id === f.source);
   const island = f.island ?? s?.island;
@@ -188,7 +201,10 @@ export function buildFiles(i: FilesInput, q: FilesQuery): FilesView {
       if (title) inTitle.add(e.key);
       else if (!mine && !findFolded(e.also, text)) return [];
       // line 0 is the file's head: it is not part of the text one reads
-      const body = (mine ?? []).filter((h) => h.line > 0);
+      const body = (mine ?? [])
+        .filter((h) => h.line > 0)
+        .map((h) => ({ ...h, text: plainLine(h.text) }))
+        .filter((h) => h.text !== e.title);
       const lines = body.slice(0, T.search.lines);
       return [{ ...e, lines, moreLines: body.length - lines.length }];
     });

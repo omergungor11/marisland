@@ -19,12 +19,15 @@ export const REPORT_CSS = `
 .mar-rep-nav button[aria-disabled="true"]{opacity:.35;cursor:default;}
 .mar-rep-export{margin-left:auto;flex-wrap:wrap;justify-content:flex-end;}
 .mar-rep-said{font:800 13px/1.2 ${nun};color:${muted(0.25)};}
-.mar-rep-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:0 0 10px;}
+.mar-rep .mar-rep-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:0 0 10px;}
+.mar-rep .mar-rep-bar{margin-bottom:10px;}
+.mar-rep .mar-atag{font-size:13px;}
 .mar-rep-tile{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:12px;background:#FFFFFF;box-shadow:0 2px 0 #3B3A5A14;}
 .mar-rep-tile dt{font:800 13px/1.2 ${nun};color:${muted(0.4)};}
 .mar-rep-tile dd{margin:0;font:600 24px/1.15 'Fredoka',sans-serif;font-variant-numeric:tabular-nums;}
 .mar-rep-tile dd.mar-rep-was{font:700 13px/1.25 ${nun};color:${muted(0.4)};}
 .mar-rep-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;align-items:start;}
+.mar-rep-grid>div{display:flex;flex-direction:column;gap:10px;min-width:0;}
 .mar-rep-grid+.mar-rep-grid{margin-top:10px;}
 .mar-rep-card{min-width:0;padding:8px 10px 10px;border-radius:14px;background:#FFFFFF;box-shadow:0 2px 0 #3B3A5A14;}
 .mar-rep-wide{grid-column:1 / -1;}
@@ -59,7 +62,7 @@ export const REPORT_CSS = `
 .mar-rep-meter i{display:block;height:100%;border-radius:3px;background:${UI.secondary};}
 .mar-rep-link{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:32px;border:0;border-radius:6px;padding:0 2px;background:none;font:800 14px/1.35 ${nun};color:${UI.ink};cursor:pointer;text-align:left;}
 .mar-rep-link span{min-width:0;border-bottom:1.5px solid #4FC3C980;}
-.mar-rep-more{margin-top:4px;color:#22686D;}
+.mar-rep-more{margin-top:4px;padding:0 6px;text-decoration:underline;text-decoration-color:#3B3A5A55;text-underline-offset:3px;}
 /* session rows */
 .mar-rep-row{display:flex;align-items:flex-start;gap:8px;width:100%;min-height:40px;border:0;border-radius:10px;padding:6px 6px;background:none;cursor:pointer;color:${UI.ink};text-align:left;}
 @media (hover:hover){.mar-rep-row:hover{background:#3B3A5A0A;}}

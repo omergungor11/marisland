@@ -642,59 +642,18 @@ export const FLEET_GATE = {
  * Wide mode of the inspector (the admin window of M43, TASK-585; `ui/board.ts` since TASK-720): the
  * fleet's projects, sessions and the knowledge base (read-only, searchable).
  */
-export type AdminTab = 'sohbet' | 'projeler' | 'sessionlar' | 'hafiza' | 'bilgi' | 'raporlar';
 export const ADMIN = {
-  /** Tab ids (URL `admin=<tab>:<path>`) and labels, in bar order. */
-  tabs: [
-    ['sohbet', 'Sohbet'],
-    ['projeler', 'Projeler'],
-    ['sessionlar', 'İşler'],
-    ['hafiza', 'Hafıza'],
-    ['bilgi', 'Bilgi'],
-    ['raporlar', 'Raporlar'],
-  ] as const satisfies readonly (readonly [AdminTab, string])[],
-  /** A file older than this (days, from `mtime`) gets the "eski" badge. */
+  /** A file older than this (days, from `mtime`) says so when it is opened. */
   staleDays: 30,
-  stale: 'eski',
-  search: {
-    placeholder: 'Ara: hafıza, bilgi, rapor',
-    minChars: 2,
-    debounceMs: 250,
-    /** Matching lines shown per file. */
-    linesPerFile: 3,
-    empty: 'Eşleşen satır yok',
-    /** A hit in the frontmatter (the document header), which has no line number. */
-    header: 'üst',
-    count: (hits: number, files: number): string => `${hits} satır · ${files} dosya`,
-  },
-  /** Projeler tab. */
+  /** Dosyalar → a project; its own words are `content/files.ts`. */
   projects: {
-    /** Jobs (`fleet/counts.ts`); the card's head is narrow: what is zero is left out. */
-    counts: (waiting: number, running: number, finished: number): string =>
-      [
-        waiting ? `${waiting} bekliyor` : '',
-        running ? `${running} sürüyor` : '',
-        finished ? `${finished} bitti` : '',
-      ]
-        .filter(Boolean)
-        .join(' · ') || 'iş yok',
-    countsTip: (waiting: number, running: number, finished: number): string =>
-      `${waiting} iş seni bekliyor · ${running} iş sürüyor · ${finished} iş bugün bitti`,
-    noAgents: 'Henüz agent yok',
-    start: 'Bu projede başlat',
     startGo: 'Başlat',
     cancel: 'Vazgeç',
-    promptPlaceholder: 'Ne yapılsın? Proje dizini işe eklenir.',
-    add: '+ proje',
-    addHint: 'Ekibin çalışabileceği bir dizin kaydet',
-    fields: { name: 'Ad', dir: 'Dizin (mutlak yol)', note: 'Not' },
     addGo: 'Kaydet',
-    remove: 'Kaldır',
     removeHint: 'Projeyi listeden kaldır',
-    removeAsk: 'Listeden kaldırılsın mı? Dizine ve dosyalara dokunulmaz.',
+    removeAsk: 'Listeden kaldırılsın mı? Klasöre ve dosyalara dokunulmaz.',
     removeGo: 'Listeden kaldır',
-    empty: 'Kayıtlı proje yok',
-    /** TASK-737: the brand choice on a project's card. */
+    /** TASK-737: the brand choice of a project. */
     brand: {
       label: 'Marka',
       none: 'Marka yok',
@@ -703,15 +662,6 @@ export const ADMIN = {
       nameMax: 60,
       go: 'Ekle',
     },
-    /** Accent bar when a project has no `color` (by index). */
-    palette: [
-      '#4FC3C9',
-      '#FF8A65',
-      '#9C7BD8',
-      '#6CC07A',
-      '#F2B740',
-      '#E86A92',
-    ] as readonly string[],
   },
   /** İşler tab (TASK-744; the Session'lar tab of TASK-630): jobs on a board, filtered and sorted. */
   sessions: {
@@ -806,16 +756,9 @@ export const ADMIN = {
     brandTaken: 'bu adla bir marka zaten var',
     brandMissing: 'marka bulunamadı',
   },
-  /** KB tabs. */
+  /** The knowledge base: files read over the bridge. */
   kb: {
-    loading: 'Yükleniyor…',
     offline: 'Bridge bağlı değil',
-    offlineHint:
-      'Bilgi tabanı bridge üzerinden okunur: `pnpm bridge` ile başlat, yazdığı bağlantıyı aç.',
-    noFiles: 'Bu kaynakta dosya yok',
-    pick: 'Soldan bir dosya seç',
-    allSources: 'Tümü',
-    unresolved: 'hafıza bulunamadı',
     kind: {
       memory: 'hafıza',
       knowledge: 'bilgi',
@@ -825,8 +768,6 @@ export const ADMIN = {
       config: 'config',
       other: 'diğer',
     },
-    /** Disc colour of the non-island sources (fleet, mar-docs, hq-memory). */
-    neutralDisc: '#9A95AE',
     size: (bytes: number): string =>
       bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(bytes < 10_240 ? 1 : 0)} KB`,
   },

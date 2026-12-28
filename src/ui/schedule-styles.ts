@@ -67,8 +67,8 @@ export const SCHEDULE_CSS = `
 .mar-sch-ask b{font:800 15px/1.3 ${nun};}
 .mar-sch-ask p{margin-top:4px!important;font:700 14px/1.4 ${nun};}
 .mar-sch-ask .mar-fl-acts{margin-top:10px;}
-.mar-sch-form{margin-bottom:10px;padding:10px 12px 12px;border-radius:14px;background:#FFFFFF;box-shadow:inset 0 0 0 1.5px #3B3A5A26,0 2px 0 #3B3A5A14;}
-.mar-sch-field{display:flex;flex-direction:column;gap:4px;margin-bottom:8px;min-width:0;}
+.mar-sch-form{margin-bottom:12px;padding:14px 16px 16px;border-radius:14px;background:#FFFFFF;box-shadow:inset 0 0 0 1.5px #3B3A5A26,0 2px 0 #3B3A5A14;}
+.mar-sch-field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;min-width:0;}
 .mar-sch-field>span{font:800 14px/1.3 ${nun};}
 .mar-sch-form select.mar-ainput{height:42px;cursor:pointer;}
 .mar-sch-two{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;}

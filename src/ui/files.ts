@@ -240,7 +240,10 @@ export function createFilesPage(
     }
     setHtml(name, marked(r.title, text));
     put(time, r.key === REPORT_KEY ? '' : r.when);
-    setHtml(line, `<i>${esc(T.kind[r.kind])}</i>${r.owner ? ` <span>${esc(r.owner)}</span>` : ''}`);
+    setHtml(
+      line,
+      `<i>${esc(T.kind[r.kind])}</i>${r.owner && r.kind !== 'marka' ? ` <span>${esc(r.owner)}</span>` : ''}`,
+    );
     setHtml(
       lines,
       r.lines

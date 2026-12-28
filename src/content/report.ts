@@ -100,8 +100,8 @@ export const REPORT = {
   idle: (n: number): string => `${n} açık terminalde sıra sende (sayılara girmez).`,
   statusNote: 'Süren işlerin durumu şu anki durumdur.',
   noSummary: 'özet kaydı yok',
-  more: (n: number): string => `${n} daha`,
-  less: 'daha az',
+  more: (n: number): string => `${n} tane daha göster`,
+  less: 'Daha az göster',
   noProject: 'proje yok',
   terminal: 'terminal',
   coverage: {

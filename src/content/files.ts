@@ -112,6 +112,7 @@ export const FILES = {
     give: 'Bu projede iş ver',
     island: 'Hangi ada yapsın?',
     prompt: 'Ne yapılsın?',
+    promptHint: 'Örnek: Menü sayfasındaki fiyatları güncelle.',
     quota: 'Başlatınca Claude kotandan harcar.',
     noPrompt: 'Önce ne yapılmasını istediğini yaz.',
     started: 'İş başladı, aşağıdaki listede görünür.',

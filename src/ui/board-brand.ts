@@ -168,7 +168,7 @@ export function createBrandView(
         j.summary ? `<p>${esc(j.summary)}</p>` : ''
       }${
         talk
-          ? `<button type="button" class="mar-alink" data-act="talk" data-chat="${esc(talk)}" data-k="talk:${esc(j.run)}" aria-label="${esc(`${B.jobs.talk}: ${j.title}`)}">${esc(B.jobs.talk)}</button>`
+          ? `<button type="button" class="mar-fl-btn" data-act="talk" data-chat="${esc(talk)}" data-k="talk:${esc(j.run)}" aria-label="${esc(`${B.jobs.talk}: ${j.title}`)}">${esc(B.jobs.talk)}</button>`
           : ''
       }</li>`;
     });

@@ -68,7 +68,7 @@ export const STUDIO = {
   toPreview: 'Önizle',
   waiting: 'Bridge’den cevap bekleniyor…',
   noTools: 'araç yok',
-  readOnly: 'Salt okunur',
+  readOnly: 'Panelden değiştirilemez',
   notNow: 'Şu an kullanılamaz',
   fileOf: (name: string): string => `${name} dosyası`,
 

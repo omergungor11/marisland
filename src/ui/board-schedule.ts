@@ -226,7 +226,7 @@ export function createScheduleView(
       `<span class="mar-fl-disc" style="background:${o.accents[s.island]}" aria-hidden="true">${o.iconFor(s.island)}</span>`,
     );
     const more = opened.has(s.id)
-      ? `<dl class="mar-facts">${fact(S.what, esc(s.prompt))}${fact(S.where, esc(where))}${fact(S.next, esc(nextText(s, st.paused || st.problem !== undefined, now, (t) => o.tzMin(t))))}${fact(
+      ? `<dl class="mar-facts">${title === s.prompt.trim() ? '' : fact(S.what, esc(s.prompt))}${fact(S.where, esc(where))}${fact(S.next, esc(nextText(s, st.paused || st.problem !== undefined, now, (t) => o.tzMin(t))))}${fact(
           S.last,
           last
             ? `${esc(relTime(last.dueAt ?? last.at, now, o.tzMin(now)))} · ${entryHtml(last, `last:${s.id}`)}`

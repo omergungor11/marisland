@@ -208,7 +208,7 @@ export function createReportView(o: BoardContext, projects: () => FleetProject[]
     const days = `<div class="mar-rep-grid">${chart(r)}</div>`;
     // the chart stays: it is the way to a day that has something
     if (reportEmpty(r)) return `<p class="mar-rep-empty">${esc(R.empty)}</p>${days}`;
-    return `${tiles(r, false)}<div class="mar-rep-grid">${listCard(r, 'done')}${listCard(r, 'failed')}${listCard(r, 'open')}</div>${days}`;
+    return `${tiles(r, false)}<div class="mar-rep-grid"><div>${listCard(r, 'done')}</div><div>${listCard(r, 'failed')}${listCard(r, 'open')}</div></div>${days}`;
   };
   const technical = (r: Report): string => {
     const notes = reportNotes(r);

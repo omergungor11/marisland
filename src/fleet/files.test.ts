@@ -2,7 +2,14 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { FILES as T } from '../content/files.ts';
 import { FLEET } from '../content/fleet.ts';
 import { createFleetClient, type FleetStore } from './client.ts';
-import { buildFiles, fileKindOf, fileTitle, type FilesInput, type FilesQuery } from './files.ts';
+import {
+  buildFiles,
+  fileKindOf,
+  fileTitle,
+  plainLine,
+  type FilesInput,
+  type FilesQuery,
+} from './files.ts';
 import type { KbTreeResponse } from './kb.ts';
 import { createKbMock } from './kb-mock.ts';
 import type { KbFile } from './protocol.ts';
@@ -132,6 +139,19 @@ describe('Dosyalar (TASK-760)', () => {
     const quiet = buildFiles(input({ sessions: new Map() }), ask({ kind: 'proje' }));
     const p = store.projects.get('marisland')!;
     expect(quiet.rows.find((r) => r.key === 'proje:marisland')!.at).toBe(p.createdAt);
+  });
+
+  it('a matching line reads as text, and is not the title again', async () => {
+    expect(plainLine('- [[golge-acne]] — **çizgili** gölge, `shadow.bias` ve *normalBias*')).toBe(
+      'golge-acne — çizgili gölge, shadow.bias ve normalBias',
+    );
+    expect(plainLine('## Düzeltme')).toBe('Düzeltme');
+    expect(plainLine('> [belge](docs/a.md) | 3 * 4')).toBe('belge | 3 * 4');
+    const text = 'gölge';
+    const f = buildFiles(input(), ask({ text, hits: await kb.search(text) }));
+    const note = f.rows.find((r) => r.title === 'Gölge acne: iskele')!;
+    expect(note.lines.map((l) => l.text)).not.toContain(note.title);
+    expect(f.rows.flatMap((r) => r.lines).every((l) => !/\*\*|\[\[|`/.test(l.text))).toBe(true);
   });
 
   it('a title that is only a file name reads as words', () => {

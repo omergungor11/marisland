@@ -142,7 +142,7 @@ export function createStudioView(o: BoardContext): StudioView {
     return `<li class="mar-sch-item" data-key="${esc(key)}"><button class="mar-sch-main" type="button" data-act="view" data-k="view:${esc(key)}" aria-expanded="${on}"><b>${esc(x.name)}</b>${x.description ? `<span class="mar-sch-meta">${esc(x.description)}</span>` : ''}</button>${
       why === undefined
         ? ''
-        : `<p class="mar-sch-warn">${esc(own ? S.notNow : S.readOnly)}: ${esc(why)}</p>`
+        : `<p class="mar-sch-warn">${esc(own ? S.notNow : S.readOnly)}${on ? `: ${esc(why)}` : ''}</p>`
     }${
       on
         ? `${facts}${x.text ? `<pre class="mar-stu-file" tabindex="0" role="group" aria-label="${esc(S.fileOf(x.name))}">${esc(x.text)}</pre>` : ''}${own && enabled ? `<div class="mar-sch-acts">${act('edit', S.edit)}${act('del', S.remove)}</div>` : ''}`

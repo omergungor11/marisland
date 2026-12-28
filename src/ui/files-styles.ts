@@ -20,7 +20,7 @@ export const FILES_CSS = `
 .mar-fl ul{list-style:none;}
 .mar-fl-list{height:100%;box-sizing:border-box;padding:2px 2px 16px;${scroll}}
 .mar-fl-top{display:flex;align-items:flex-start;gap:12px;padding:0 10px 10px;}
-.mar-fl-top p{flex:1;max-width:58ch;font:600 14.5px/1.5 ${nun};color:${quiet};}
+.mar-fl-top p{flex:1;font:600 14.5px/1.5 ${nun};color:${quiet};}
 .mar-fl-find{position:sticky;top:-2px;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:4px 10px 10px;background:${UI.surface};}
 .mar-fl-search,.mar-fl-owner{box-sizing:border-box;height:42px;border:0;border-radius:12px;background:#3B3A5A10;font:700 15px/1 ${nun};color:${UI.ink};outline:none;}
 .mar-fl-search{min-width:0;padding:0 14px;-webkit-appearance:none;appearance:none;cursor:text;}
@@ -99,6 +99,10 @@ export const FILES_CSS = `
 .mar-fl .mar-md>:first-child{margin-top:0;}
 .mar-fl .mar-md code,.mar-fl .mar-doc pre code{font:500 13.5px/1.55 ${mono};}
 .mar-fl .mar-md table{font-size:14px;}
+/* a brand */
+.mar-fl .mar-brand h4{margin:0 0 6px;}
+.mar-fl .mar-brand-jobs h4{margin-top:18px;}
+.mar-fl .mar-brand .mar-stu-what{max-width:76ch;margin:0 0 10px;}
 /* a project */
 .mar-pj{display:flex;flex-direction:column;gap:16px;}
 .mar-pj>*{flex:none;}
@@ -127,11 +131,17 @@ export const FILES_CSS = `
 }
 /* Ayarlar → Görüntü ve ses */
 .mar-look{height:100%;box-sizing:border-box;padding:4px 10px 16px;max-width:520px;${scroll}}
+.mar-look{display:flex;flex-direction:column;}
+.mar-look-rows{display:contents;}
+.mar-look .mar-wide{order:1;flex:none;margin-top:16px;}
+.mar-look .mar-look-hint{order:2;}
+.mar-look .mar-switch{height:32px;width:52px;}
+.mar-look .mar-switch i{top:5px;}
 .mar-look p{margin:0 0 10px;font:600 14.5px/1.5 ${nun};color:${quiet};}
 .mar-look .mar-row{min-height:52px;border-bottom:1.5px solid #3B3A5A12;}
 .mar-look .mar-row em{font:700 14px/1.2 ${nun};color:${quiet};}
 .mar-look .mar-seg button{min-height:34px;color:${UI.ink};}
 .mar-look .mar-wide{border-radius:12px;color:${UI.ink};}
 .mar-look .mar-wide kbd{font-size:13px;}
-.mar-look .mar-look-hint{margin-top:12px;}
+.mar-look p.mar-look-hint{margin-top:12px;}
 `;
