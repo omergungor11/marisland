@@ -1,6 +1,6 @@
 import { DESK, type InspectorMode } from '../content/desk.ts';
 import { FLEET_PANEL as P } from '../content/fleet.ts';
-import { FRAME } from '../content/frame.ts';
+import { FRAME, GIVE } from '../content/frame.ts';
 import { INBOX } from '../content/inbox.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
@@ -15,6 +15,7 @@ import { createBoard } from './board.ts';
 import type { DeskLayout } from './desk-layout.ts';
 import { createFleetList } from './fleet-list.ts';
 import { createFleetTerm } from './fleet-term.ts';
+import type { Give } from './give.ts';
 import { createInbox } from './inbox.ts';
 
 const C = DESK.copy;
@@ -55,13 +56,13 @@ export interface Inspector {
   open(view: InspectorView, byKey?: boolean): void;
   /** The same from inside the full panel (its timeline): Back returns there. */
   push(view: InspectorView): void;
-  /** Full panel, Sohbet: a new conversation with this text in its field; false: no field there. */
-  compose(text: string): boolean;
+  /** The page "Yeni iş ver" is on screen: the steps of giving a job stand there (TASK-758). */
+  readonly giving: boolean;
   /** The timeline is on screen. */
   readonly line: boolean;
   /** `bugun` or `<tab>[:<arg>]` of the full panel (`admin=`), opened. */
   showBoard(spec: string, byKey?: boolean): void;
-  /** TASK-749: `Board.mapFocus` while the wide mode is on screen, else null. */
+  /** TASK-749: `Board.mapFocus` while the wide mode is on screen, else the command card's conversation. */
   mapFocus(): string | null;
   /** The inbox at this hand-off's card. */
   openGate(gateId: string): void;
@@ -80,6 +81,8 @@ export interface InspectorOptions {
   kb: KbApi | null;
   /** Prompt drafts, shared with the strip's terminal (TASK-746). */
   drafts: Drafts;
+  /** The steps of giving a job; the page "Yeni iş ver" shows them. */
+  give: Give;
   /** Holds the timeline; the İşler section shows it. */
   lineEl: HTMLElement;
   /** The terminal strip fits: a session can be opened in it. */
@@ -212,7 +215,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       openTerminal: o.onTerminal,
       active: () => view?.kind === 'board',
     },
-    { inbox: inbox.el, line: o.lineEl },
+    { inbox: inbox.el, line: o.lineEl, give: o.give },
   );
   el.prepend(board.menu);
   el.append(inbox.el, list.el, term.el, board.el);
@@ -282,8 +285,9 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     }
     newBtn.hidden = v.kind !== 'list' || !v.island;
     modeBtn.hidden = wide;
-    // Sohbet has its own button for the same thing
-    giveBtn.hidden = !wide || board.chatOpen();
+    giveBtn.hidden = !wide || board.newOpen();
+    // a plan that came meanwhile waits on that page
+    put(giveBtn, o.give.ready ? GIVE.page.ready[o.give.ready] : FRAME.newJob);
   };
 
   /** Put the view's parts on screen. */
@@ -345,7 +349,10 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     board.show('bugun');
     go({ kind: 'board' }, 'push');
   };
-  const onGive = (): void => void board.compose('');
+  const onGive = (): void => {
+    board.compose('');
+    o.onChange();
+  };
   const onClose = (): void => api.close();
   const isField = (t: HTMLElement | null): boolean =>
     t?.tagName === 'INPUT' ||
@@ -401,12 +408,8 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     get line() {
       return view?.kind === 'board' && board.line();
     },
-    compose(text) {
-      remember(true);
-      go({ kind: 'board' }, 'reset');
-      const ok = board.compose(text);
-      o.onChange();
-      return ok;
+    get giving() {
+      return view?.kind === 'board' && board.newOpen();
     },
     showBoard(spec, byKey = false) {
       remember(byKey);
@@ -414,7 +417,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       go({ kind: 'board' }, 'reset');
       if (byKey) takeFocus();
     },
-    mapFocus: () => (view?.kind === 'board' ? board.mapFocus() : null),
+    mapFocus: () => (view?.kind === 'board' ? board.mapFocus() : o.give.focus()),
     openGate(id) {
       inbox.openGate(id);
       go({ kind: 'inbox' }, 'reset');

@@ -83,9 +83,14 @@ export function giveStep(i: GiveInput): GiveStep {
   return { kind: 'answer', text: last.reply ?? '', plan };
 }
 
-/** The card needs its tall box: there is something to read before the next press. */
+/**
+ * The card needs its tall box: there is something to read before the next press. Without chat the way
+ * out ("İşi bir adaya kendin ver") stands under the sentence.
+ */
 export const giveIsHigh = (s: GiveStep): boolean =>
-  !['write', 'blocked', 'load', 'think', 'started'].includes(s.kind);
+  s.kind === 'blocked'
+    ? s.avail !== 'offline'
+    : !['write', 'load', 'think', 'started'].includes(s.kind);
 
 /** What a screen reader is told when the step comes up; '' nothing. */
 export function giveSays(s: GiveStep): string {

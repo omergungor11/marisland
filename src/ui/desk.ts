@@ -12,6 +12,7 @@ import { DOCK_TERM } from '../content/dock-term.ts';
 import { createCommand } from './command.ts';
 import { coveredBoxes, deskLayout, type Box, type DeskLayout } from './desk-layout.ts';
 import { createDockTerm } from './dock-term.ts';
+import { createGive, type Give } from './give.ts';
 import { createInspector, type Inspector } from './inspector.ts';
 import { createTimelineDock } from './timeline-dock.ts';
 
@@ -32,6 +33,8 @@ import { createTimelineDock } from './timeline-dock.ts';
  */
 export interface Desk {
   readonly inspector: Inspector;
+  /** The steps of giving a job (TASK-758), on the command card or in the panel. */
+  readonly give: Give;
   readonly layout: DeskLayout;
   /** Boxes the labels and the courier card keep clear of (a new array on every layout). */
   readonly covered: readonly Box[];
@@ -151,8 +154,23 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
   const lineEl = document.createElement('div');
   lineEl.className = 'mar-line';
   lineEl.hidden = true;
+  const give = createGive({
+    store,
+    accents: o.accents,
+    now: o.now,
+    tzMin,
+    capture: o.capture,
+    openJob: (id) => inspector.showBoard(id ? `sessionlar:@is,${id}` : 'sessionlar', true),
+    openChat: (id) => inspector.showBoard(`sohbet:${id}`, true),
+    onIsland(t) {
+      inspector.push({ kind: 'draft', island: t });
+      o.onFly(t);
+    },
+    onChange: () => flush(),
+  });
   const inspector = createInspector(root, {
     ...shared,
+    give,
     kb: o.kb,
     drafts,
     lineEl,
@@ -196,7 +214,6 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     onWaiting: (byKey) => inspector.open({ kind: 'inbox' }, byKey),
     onJobs: (byKey) => inspector.showBoard('sessionlar', byKey),
     onPanel: (byKey) => inspector.showBoard('bugun', byKey),
-    onGive: (text) => inspector.compose(text),
   });
   // Tab order: the command card comes first, then the card it opens
   root.insertBefore(command.el, inspector.el);
@@ -259,7 +276,8 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     const mode = shut ? 'closed' : inspector.mode;
     const [vw, vh] = [window.innerWidth, window.innerHeight];
     const fleet = store.ready && !shut;
-    layout = deskLayout(vw, vh, mode, fleet, stripOpen);
+    // `high` counts by its class only: the camera does not follow every line of a plan
+    layout = deskLayout(vw, vh, mode, fleet, stripOpen, give.high);
     stripFits = !!layout.strip || deskLayout(vw, vh, mode, fleet, true).strip !== null;
     covered = coveredBoxes(layout);
     const { bar, barAt } = layout;
@@ -275,7 +293,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
       root.style.setProperty('--mar-bar-b', `${vh - bar.t}px`);
     }
     root.style.setProperty('--mar-cshift', `${layout.compassShift}px`);
-    command.place(layout.command, layout.commandShort, layout.mode === 'desk');
+    command.place(layout.command, layout.commandShort, layout.mode === 'desk', layout.commandHigh);
     // the narrow card has its own way to the panel
     command.el.classList.toggle('mar-cmd-aside', mode === 'narrow');
     dock.place(layout.line);
@@ -315,11 +333,22 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     // the bar of the last session opened stays marked: Back leads to it
     if (inspector.sessionId) dock.setSelected(inspector.sessionId);
     command.render();
+    syncGive();
     syncTerm();
     inspector.render(last);
     if (inspector.line) dock.render(last);
     state();
     rendering = false;
+  }
+
+  /** The one element of the steps: on the panel's page while that is open, else on the map's card. */
+  function syncGive(): void {
+    if (!inspector.giving) command.hold(give.el);
+    give.place(inspector.giving ? 'page' : layout.command ? 'map' : '');
+    // the page just opened: it takes the element before that is drawn
+    if (inspector.giving && command.el.contains(give.el)) inspector.render(last);
+    give.render();
+    if (give.high !== layout.commandHigh) relayout();
   }
 
   /** The terminal shows the last session opened; hidden, it asks for nothing. */
@@ -353,6 +382,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
 
   return {
     inspector,
+    give,
     get layout() {
       return layout;
     },
@@ -391,6 +421,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
       stripX.removeEventListener('click', closeStrip);
       term.dispose();
       strip.remove();
+      give.dispose();
       command.dispose();
       dock.dispose();
       inspector.dispose();

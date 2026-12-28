@@ -32,10 +32,6 @@ export const FRAME = {
   /** The card on the map while the panel is closed; its steps: `GIVE`. */
   command: {
     label: 'İş ver',
-    placeholder: 'Ne yapılmasını istiyorsun?',
-    example: 'Örnek: “Kahve sitesi için açılış duyurusu yaz”',
-    go: 'İş ver',
-    empty: 'Önce ne yapılmasını istediğini yaz.',
     /** Whole words on the card, one word on a phone. */
     counts: {
       waiting: (n: number): string => (n ? `${n} iş seni bekliyor` : 'Seni bekleyen iş yok'),
@@ -60,7 +56,6 @@ export const GIVE = {
   startedMs: 12_000,
   field: 'Ne yapılmasını istiyorsun?',
   placeholder: 'Ne yapılmasını istiyorsun? Örneğin: kahve sitesi için açılış duyurusu yaz',
-  placeholderShort: 'Ne yapılmasını istiyorsun?',
   /** Said before the press: the message itself costs, too. */
   note: 'Önce planı görürsün. Göndermek kotandan harcar.',
   go: 'İş ver',
@@ -92,9 +87,12 @@ export const GIVE = {
   },
   edit: {
     head: 'Neyi değiştireyim?',
+    /** There is no plan yet. */
+    plainHead: 'Mesajını yaz',
+    back: 'Geri',
     placeholder: 'Örneğin: görsel olmasın, yalnız metin yaz',
     go: 'Gönder',
-    note: 'Yeni bir plan çıkar. Göndermek kotandan harcar.',
+    note: 'Göndermek kotandan harcar.',
   },
   ask: {
     head: 'Bir şey soruyor',
