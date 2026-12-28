@@ -145,7 +145,8 @@ ${GIVE_CSS}
 .mar-tl-bar[aria-current] .mar-tl-fill{outline:2px solid ${UI.ink};outline-offset:0;}
 @media (hover:hover){.mar-tl-bar:hover .mar-tl-fill{filter:brightness(.94);}}
 .mar-tl .mar-tl-bar:focus-visible{outline-offset:0;z-index:2;}
-.mar-tl-empty{position:absolute;left:calc(var(--tl-head) + ${L.padX}px);right:${L.padX}px;top:${L.headH + L.axisH}px;bottom:${L.padY}px;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 16px;font:700 13.5px/1.4 ${nun};color:${mute(0.15)};pointer-events:none;}
+.mar-tl-empty p{margin:0;}
+.mar-tl-empty{position:absolute;left:calc(var(--tl-head) + ${L.padX}px);right:${L.padX}px;top:${L.headH + L.axisH}px;bottom:${L.padY}px;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 16px;font:700 13.5px/1.4 ${nun};color:${mute(0.15)};pointer-events:none;}
 .mar-tl-tip{position:absolute;left:0;top:0;z-index:5;width:max-content;max-width:min(320px,100%);display:flex;flex-direction:column;gap:2px;padding:8px 12px 9px 14px;border-radius:12px;background:${UI.surface};
   box-shadow:inset 4px 0 0 var(--acc),${soft};font:700 13px/1.35 ${nun};color:${mute(0.25)};pointer-events:none;opacity:0;visibility:hidden;}
 .mar-tl-tip b{font:800 13px/1.3 ${nun};color:${UI.ink};overflow-wrap:anywhere;}
@@ -195,6 +196,8 @@ ${GIVE_CSS}
 .mar-insp-row.mar-insp .mar-menu .mar-sch-dot::after{position:absolute;right:4px;top:4px;margin:0;}
 .mar-insp-row .mar-menu em{min-width:20px;padding:0 5px;font:800 13px/20px ${nun};}
 .mar-sampled .mar-insp-row:not(.mar-insp-wide) .mar-insp-title span::before{content:'${FRAME.sample} · ';}
+/* a middle-sized window: the wide panel and the compass leave no room beside the name */
+@media (min-width:481px) and (max-width:1100px){.mar-hud:has(.mar-insp-wide.mar-insp-on) .mar-sample{left:16px;top:62px;}}
 /* second row of a section */
 .mar-sub{display:flex;flex-wrap:wrap;gap:4px;padding:3px;border-radius:14px;background:#3B3A5A10;}
 .mar-insp .mar-sub button{height:34px;border:0;border-radius:11px;padding:0 14px;background:none;font:800 14px/1 ${nun};color:${mute(0.15)};white-space:nowrap;cursor:pointer;}

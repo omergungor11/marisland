@@ -141,6 +141,14 @@ function open(v: CheckView, port: number): void {
   d.flush();
 }
 
+/** Open every fold on screen; false: there was none to open. */
+function unfold(): boolean {
+  const all = [...document.querySelectorAll<HTMLDetailsElement>('#app details:not([open])')];
+  const shown = all.filter((d) => d.checkVisibility());
+  for (const d of shown) d.open = true;
+  return shown.length > 0;
+}
+
 async function settle(): Promise<void> {
   for (let i = 0; i < 3; i++) {
     await frame();
@@ -344,6 +352,7 @@ export interface UiCheck {
   run(v: CheckView, port: number, rules: CheckRules): Promise<Finding[]>;
   /** Only opened, for a picture. */
   open(v: CheckView, port: number): Promise<void>;
+  unfold(): boolean;
 }
 
 declare global {
@@ -355,6 +364,7 @@ declare global {
 injectStyles();
 window.__uiCheck = {
   ready: preloadFonts(),
+  unfold,
   async open(v, port) {
     open(v, port);
     await settle();
@@ -363,11 +373,10 @@ window.__uiCheck = {
     open(v, port);
     await settle();
     const first = measure(rules);
-    const folds = [...document.querySelectorAll<HTMLDetailsElement>('#app details:not([open])')];
-    if (!folds.length) return first;
-    for (const d of folds) d.open = true;
+    if (!unfold()) return first;
     await settle();
-    for (const d of document.querySelectorAll<HTMLDetailsElement>('#app details')) d.open = true;
+    // redrawn meanwhile: open what came back closed
+    unfold();
     await frame();
     const seen = new Set(first.map((f) => f.kind + f.where));
     return [...first, ...measure(rules).filter((f) => !seen.has(f.kind + f.where))];

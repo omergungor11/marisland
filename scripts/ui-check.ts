@@ -1,10 +1,11 @@
 /**
- * `pnpm ui:check [--only=ID,ID] [--shots] [--port=4186]` (TASK-761): opens every view of the panel, the
+ * `pnpm ui:check [--only=ID,ID] [--shots|--folds] [--port=4186]` (TASK-761): opens every view of the panel, the
  * command card, the narrow card, the timeline and the terminal strip at four sizes and fails on text
  * under 13 px, a target under 32 px, things on top of each other, a page wider than the screen, and
  * words a person who sees the panel for the first time cannot know. About a minute; not part of CI.
  * Its page is built in memory and served from it: no server, and `--port` is one nobody listens on
- * ("no bridge"). `--shots` writes a picture of each view to `shots/ui-check/`.
+ * ("no bridge"). `--shots` writes a picture of each view to `shots/ui-check/`, `--folds`
+ * the same with every fold open.
  */
 import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -17,7 +18,8 @@ const ROOT = resolve(import.meta.dirname, '..');
 const opt = (k: string): string | undefined =>
   process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const only = opt('only')?.split(',');
-const SHOTS = process.argv.includes('--shots');
+const FOLDS = process.argv.includes('--folds');
+const SHOTS = FOLDS || process.argv.includes('--shots');
 const NO_BRIDGE = Number(opt('port') ?? 4186);
 const OUT = resolve(ROOT, 'shots/ui-check');
 /** Under `.localhost` the page counts as secure (`crypto.randomUUID`). */
@@ -92,6 +94,7 @@ async function runSize(
     rows.push(...found.map((f) => ({ ...f, view, size })));
     if (!SHOTS) continue;
     await page.evaluate(`window.__uiCheck.open(${args})`);
+    if (FOLDS) await page.evaluate('window.__uiCheck.unfold()');
     await page.screenshot({ path: resolve(OUT, `${v.id}-${size}.png`) });
   }
   await page.close();

@@ -16,7 +16,7 @@ export const SCHEDULE_CSS = `
 .mar-sch h4{margin:0 0 10px;font:600 18px/1.3 'Fredoka',sans-serif;}
 .mar-sch p,.mar-sch ul,.mar-sch dl,.mar-sch dd{margin:0;padding:0;}
 .mar-sch ul{list-style:none;}
-.mar-sch-how{height:100%;display:flex;align-items:center;justify-content:center;}
+.mar-sch-how{height:100%;overflow-y:auto;display:flex;align-items:safe center;justify-content:center;}
 .mar-sch-how .mar-astate{max-width:420px;}
 .mar-sch-how .mar-astate p+p{margin-top:8px;}
 .mar-sch-how code{overflow-wrap:anywhere;}

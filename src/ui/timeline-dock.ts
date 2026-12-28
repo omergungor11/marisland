@@ -414,6 +414,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
       emptyEl.hidden = all.length > 0;
       // without a word from a bridge nothing is known: no "no jobs"
       const known = store.connected || store.ready;
+      fleetBtn.hidden = !known;
       setHtml(emptyEl, known ? `<p>${esc(C.empty)}</p>` : missing(TODAY.link.none, 'program'));
       for (const b of spansEl.children as unknown as HTMLElement[]) {
         const v = Number(b.dataset.span);

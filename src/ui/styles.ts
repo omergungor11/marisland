@@ -524,6 +524,6 @@ ${FILES_CSS}
 .mar-how summary::-webkit-details-marker{display:none;}
 .mar-hud .mar-how summary:focus-visible{outline:2.5px solid ${UI.ink};outline-offset:1px;border-radius:6px;}
 .mar-how p{margin:0 0 6px;text-align:left;}
-.mar-how code{display:inline-block;padding:3px 8px;border-radius:8px;background:#FFFFFF;font:600 13px/1.45 ${mono};color:${UI.ink};overflow-wrap:anywhere;user-select:all;}
+.mar-how code{display:block;box-sizing:border-box;width:fit-content;max-width:100%;margin:0 0 10px;padding:4px 9px;text-align:left;border-radius:8px;background:#FFFFFF;font:600 13px/1.45 ${mono};color:${UI.ink};overflow-wrap:anywhere;user-select:all;}
 .mar-astate code{font:500 13px/1.4 ${mono};background:#3B3A5A0F;border-radius:6px;padding:1px 5px;}
 `;
