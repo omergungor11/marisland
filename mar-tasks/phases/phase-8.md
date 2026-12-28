@@ -114,3 +114,20 @@ Today Dosyalar is four tabs plus two views of one of them. Nobody can tell Hafı
   **Not yours:** `command.ts`, `desk.ts`, `desk-layout.ts`, `fleet-ui.ts`, `board-chat.ts`, `route-card.ts`, `content/chat.ts` (TASK-758, running now); `today.ts`, `inbox.ts`, `board-jobs.ts`.
 - New text at least 13 px, targets at least 32 px: measured with a script on every view you touch. Shots: one frame per view, one phone frame of the list.
 - Measure and report: clicks from the closed panel to an opened report and to an opened note.
+
+### TASK-759: İşler and the job page (general-purpose, port 4189, tag t759)
+A job is opened from Bugün, from "İşi gör" and from İşler, and lands on a page of 11 px chips: state, "zamanlı", "$0.81 · 9 tur", "engine", "exit 1", "Özet kaydı yok". Draft: view "B" / functions `det` and `jobs`.
+- **Job page, in this order:** way back; title; one line with island, state in words and how long; then what matters for its state. *Waiting:* the question with its answer, the same card as in Bugün (one
+  inbox, one guard: open it there, never a second approval). *Running:* what it does now, and which step of how many. *Finished:* the result in words, the files it made, each with "Aç". *Broke off:* why in
+  words, "Tekrar dene". *Several steps:* a short numbered list of who did what, the numbers and colours of the plan card.
+- One main action per state ("Durdur", "Devamını iste", "Tekrar dene", "Cevapla"), the others behind "Diğer". Every action of today stays, with its confirmation: list old and new place.
+- **"Teknik ayrıntılar"**, closed: agent (never the bare word "default": "Genel agent"), model, turns, cost, tools, raw reason, command log, ids, "Terminalde aç". Nothing is lost.
+- **İşler:** three groups under each other as in the draft: "Seni bekliyor", "Sürüyor", "Bitti" (today first, older ones under "Daha eski"), rows like Bugün's (`today-styles.ts`: reuse, do not copy). The
+  search and one "Süz" button; islands, project, time, failed only, archive and sort are inside it, and what is active is said in words with "Temizle". Pin and archive stay.
+- **"Zaman çizelgesi"** is the other view of the same page: readable names, "şimdi" on the right edge, a job opens on a click. Its island rows and ranges stay.
+- Empty, bridge gone, nothing matches the filter: one sentence and what to do.
+- **Yours:** `board-jobs.ts`, `job-controls.ts`, `session-styles.ts`, `session-log.ts`, `timeline-dock.ts`, `src/fleet/{jobs,job-actions}.ts`, `content/session-view.ts`; in `today.ts` and `board.ts` only what the
+  shared row and the way back need. `board-jobs.ts` has 1,100 lines: split the job page into its own file first, as a commit without a change in behaviour.
+  **Not yours:** TASK-760's files (`files.ts`, `board-kb/projects/brand/report/schedule/studio`), running now; `give.ts`, `route-card.ts`, `inbox.ts` beyond an export.
+- New text at least 13 px, targets at least 32 px, measured with a script. Shots: the job page in its four states, İşler, the filter open, the timeline, two phone frames.
+- Measure and report: clicks from the closed panel to a read result and to an opened result file.
