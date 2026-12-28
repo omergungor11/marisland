@@ -346,7 +346,7 @@ Any click or key jumps to the final pose with a 400 ms ease.
 
 - **Fonts:** Fredoka 600/700 for titles and labels; Nunito 700/800 for small text.
 - **Tokens:** surface `#FFF8EC`, ink `#3B3A5A`, primary `#FF8A65`, secondary `#4FC3C9`, muted `#B8B3C9`. Button lip `0 4px 0 #3B3A5A22`. Radius 16 px (pills 999 px).
-- **Layout:** wordmark top-left, compass top-right, dock at bottom centre with Time, Weather, New Seed, Photo, Sound. 16 px margins; the dock wraps on narrow screens.
+- **Layout:** wordmark top-left, compass top-right, the time dial and one named button "Harita araçları" at the bottom centre; its list holds weather, new world, tour, edit, photo, sound and the display settings, by name (TASK-756). 16 px margins. With a fleet the command card (three counts, a text box) takes the bottom centre and the row stands beside the compass, or at the bottom left while the full panel is open (`ui/desk-layout.ts`); island labels then say only the island's name. Copy is Turkish.
 - **Buttons:** 52 px circles with 24 px inline-SVG line icons (stroke 2.5, round caps).
   - Hover: −2 px lift, scale 1.06, 120 ms.
   - Press: scale 0.9 on `k=400, c=18`.

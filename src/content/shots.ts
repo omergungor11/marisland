@@ -2581,8 +2581,48 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     hud: true,
     fleet: 'mock',
     panel: 'admin',
+    admin: 'projeler',
     sets: ['dev'],
   },
+  // ---- TASK-756 (D-243): the frame. Closed (map, command card), open on each menu entry, the narrow
+  // card beside the command card, at the user's window, a smaller one and a phone
+  ...(
+    [
+      ['F-closed', 'Frame · closed', undefined, 1512, 860],
+      ['F-closed-720', 'Frame · closed, 1280×720', undefined, 1280, 720],
+      ['F-closed-540', 'Frame · closed, 960×540', undefined, 960, 540],
+      ['F-closed-phone', 'Frame · closed, phone', undefined, 390, 844],
+      ['F-open', 'Frame · Bugün', 'bugun', 1512, 860],
+      ['F-open-isler', 'Frame · İşler', 'sessionlar', 1512, 860],
+      ['F-open-cizelge', 'Frame · İşler, timeline', 'sessionlar:@cizelge', 1512, 860],
+      ['F-open-sohbet', 'Frame · Sohbet', 'sohbet', 1512, 860],
+      ['F-open-dosyalar', 'Frame · Dosyalar', 'projeler', 1512, 860],
+      ['F-open-ayarlar', 'Frame · Ayarlar', 'sessionlar:@zamanli', 1512, 860],
+      ['F-open-720', 'Frame · Bugün, 1280×720', 'bugun', 1280, 720],
+      ['F-open-540', 'Frame · Bugün, 960×540', 'bugun', 960, 540],
+      ['F-open-phone', 'Frame · Bugün, phone', 'bugun', 390, 844],
+      ['F-narrow', 'Frame · narrow card, island', 'coding', 1512, 860],
+      ['F-narrow-inbox', 'Frame · narrow card, inbox', 'inbox', 1512, 860],
+    ] as const
+  ).map(([id, title, what, width, height]): ShotPreset => ({
+    id,
+    title,
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    ...(height >= 720 && width > 600 ? { quality: 'medium' as const } : {}),
+    width,
+    height,
+    hud: true,
+    fleet: 'mock',
+    ...(what === 'coding' || what === 'inbox'
+      ? { fleetList: what }
+      : what
+        ? { panel: 'admin' as const, admin: what }
+        : {}),
+    sets: ['dev'],
+  })),
   // TASK-619: the confirm step before a project is unregistered
   {
     id: 'F-admin-remove',
@@ -2628,12 +2668,12 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     fleetList: 'fleet',
     sets: ['dev'],
   },
-  // ---- TASK-720 panel v2: the timeline dock alone at the three acceptance sizes (overlapping lanes,
-  // lanes with one session, waiting work), then with the inspector. Over ~0.62 Mpx on medium: the low
+  // ---- TASK-720 / 756: the timeline in İşler at the three acceptance sizes (overlapping lanes,
+  // lanes with one session, waiting work), then the narrow card. Over ~0.62 Mpx on medium: the low
   // memory budget is set at 960×540
   {
     id: 'F-dock-540',
-    title: 'Timeline dock · 960×540',
+    title: 'İşler · timeline, 960×540',
     seed: 1001,
     cam: 'overview',
     time: 14,
@@ -2642,11 +2682,13 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     height: 540,
     hud: true,
     fleet: 'mock',
+    panel: 'admin',
+    admin: 'sessionlar:@cizelge',
     sets: ['dev'],
   },
   {
     id: 'F-dock-720',
-    title: 'Timeline dock · 1280×720',
+    title: 'İşler · timeline, 1280×720',
     seed: 1001,
     cam: 'overview',
     time: 14,
@@ -2656,11 +2698,13 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     height: 720,
     hud: true,
     fleet: 'mock',
+    panel: 'admin',
+    admin: 'sessionlar:@cizelge',
     sets: ['dev'],
   },
   {
     id: 'F-dock-1080',
-    title: 'Timeline dock · 1920×1080',
+    title: 'İşler · timeline, 1920×1080',
     seed: 1001,
     cam: 'overview',
     time: 14,
@@ -2670,6 +2714,8 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     height: 1080,
     hud: true,
     fleet: 'mock',
+    panel: 'admin',
+    admin: 'sessionlar:@cizelge',
     sets: ['dev'],
   },
   {
@@ -2705,7 +2751,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
   },
   {
     id: 'F-desk-admin',
-    title: 'Inspector wide · 1280×720',
+    title: 'Panel · Projeler, 1280×720',
     seed: 1001,
     cam: 'overview',
     time: 14,
@@ -2716,6 +2762,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     hud: true,
     fleet: 'mock',
     panel: 'admin',
+    admin: 'projeler',
     sets: ['dev'],
   },
   {
@@ -2735,8 +2782,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     sets: ['dev'],
   },
   // ---- TASK-746: the terminal in the dock strip: live (the long session), waiting at a gate,
-  // finished, a read-only terminal session, beside the wide board; the switch and the head on a
-  // narrowed strip; "Terminalde aç" in a job's menu and steps
+  // finished, a read-only terminal session, under the full panel; the head on a narrowed strip; "Terminalde aç" in a job's menu and steps
   ...(
     [
       ['F-term-dock', 'Terminal strip · live, 1280', 'mock-devops-0', 1280, 720],
@@ -2745,7 +2791,6 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
       ['F-term-dock-ro', 'Terminal strip · a terminal session', 'mock-term-0', 1280, 720],
       ['F-term-dock-board', 'Terminal strip · beside İşler, 1920', 'mock-devops-0', 1920, 1080],
       ['F-term-dock-narrow', 'Terminal strip · narrowed, 960×540', 'mock-devops-0', 960, 540],
-      ['F-term-switch', 'Strip switch · timeline, narrowed', undefined, 960, 540],
     ] as const
   ).map(([id, title, fleetTerm, width, height]): ShotPreset => ({
     id,
@@ -2759,7 +2804,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     height,
     hud: true,
     fleet: 'mock',
-    ...(fleetTerm ? { fleetTerm } : {}),
+    fleetTerm,
     ...(id === 'F-term-dock-board'
       ? { panel: 'admin' as const, admin: 'sessionlar' }
       : height === 540
@@ -3063,7 +3108,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
   },
   {
     id: 'F-desk-phone',
-    title: 'Small viewport · no dock, sheet',
+    title: 'Phone · sheet',
     seed: 1001,
     cam: 'overview',
     time: 14,

@@ -1,4 +1,5 @@
 import { ADMIN as A, type AdminTab } from '../content/fleet.ts';
+import { FRAME, type FrameSection } from '../content/frame.ts';
 import { MORNING } from '../content/morning.ts';
 import { REPORT as R } from '../content/report.ts';
 import { SCHEDULE as S } from '../content/schedule.ts';
@@ -18,15 +19,35 @@ import { createStudioView } from './board-studio.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
- * Wide mode of the inspector (TASK-720; the "Admin" window of M43 before): the tab bar with the
- * search field, and Sohbet (TASK-743) / Projeler / İşler / Hafıza / Bilgi / Raporlar under it. Raporlar holds two
- * views (TASK-732): "Özet", the computed report, and "Dosyalar", the report files of the knowledge
- * base. İşler (TASK-744, tab id `sessionlar`) has three: "Pano", "Zamanlanmış" (TASK-733), the tasks that start sessions by
- * themselves, and "Agent · Skill" (TASK-734), what the sessions of an island can run as and use.
+ * The full panel (TASK-756, D-243; the wide mode of TASK-720): a named menu and the screens it opens.
+ * This file is the frame: which screen stands where. The screens keep their own files and the ids of
+ * their links (`admin=`).
+ *
+ *   Bugün     — the inbox, and today's board under it (without the column that says the same)
+ *   İşler     — the board (`sessionlar`), or the timeline
+ *   Sohbet    — conversations
+ *   Dosyalar  — Projeler, Hafıza, Bilgi, Raporlar (its two views: the computed report, the files)
+ *   Ayarlar   — Zamanlanmış, Agent · Skill (`sessionlar:@zamanli`, `:@studyo`)
  */
 export interface Board {
   el: HTMLElement;
-  /** `<tab>[:<arg>]` (`admin=`): a KB tab opens the `KbFile.path`, `sessionlar` searches the arg. */
+  /** The menu; the panel puts it beside the screens or, on a phone, under them. */
+  menu: HTMLElement;
+  /** Name of the open section. */
+  title(): string;
+  /** The open section is Bugün: the inbox stands in it. */
+  today(): boolean;
+  chatOpen(): boolean;
+  /** The timeline is on screen (while the panel is). */
+  line(): boolean;
+  /** Work waiting for the user: the number in the menu. */
+  /** The number beside Bugün; `hint` says what it is made of. */
+  setWaiting(n: number, hint: string): void;
+  /** The menu runs left to right (a phone). */
+  setMenuRow(row: boolean): void;
+  /** A new general conversation with this text in its field (`ChatTab.compose`). */
+  compose(text: string): boolean;
+  /** `bugun` or `<tab>[:<arg>]` (`admin=`): a KB tab opens the `KbFile.path`, `sessionlar` searches the arg. */
   show(spec: string): void;
   /** Esc inside the card: true when a tab closed a question or stepped back a level itself. */
   back(): boolean;
@@ -39,50 +60,94 @@ export interface Board {
   dispose(): void;
 }
 
-const SESS_VIEWS = [...S.views, STUDIO.view] as const;
-const isKb = (t: AdminTab): t is KbTab => t !== 'sohbet' && t !== 'projeler' && t !== 'sessionlar';
+/** What is on screen: a tab of the links, or Bugün. */
+type Tab = AdminTab | 'bugun';
+type SessView = 'liste' | 'cizelge' | 'zamanli' | 'studyo';
 
-export function createBoard(o: BoardContext): Board {
+const SETTINGS = [...S.views.filter(([id]) => id === 'zamanli'), STUDIO.view] as const;
+const FILES = A.tabs.filter(([id]) => id !== 'sohbet' && id !== 'sessionlar');
+const isKb = (t: Tab): t is KbTab =>
+  t !== 'bugun' && t !== 'sohbet' && t !== 'projeler' && t !== 'sessionlar';
+
+/** `slots`: elements of the panel that a screen shows (the inbox, the timeline). */
+export function createBoard(
+  o: BoardContext,
+  slots: { inbox: HTMLElement; line: HTMLElement },
+): Board {
+  const menu = document.createElement('nav');
+  menu.className = 'mar-menu';
+  menu.setAttribute('aria-label', FRAME.menuLabel);
+  menu.innerHTML = `<div role="tablist" aria-orientation="vertical">${FRAME.sections
+    .map(
+      ([id, label]) =>
+        `<button type="button" role="tab" data-sec="${id}" aria-selected="false"><span>${esc(label)}</span>${id === 'bugun' ? '<em hidden></em>' : ''}</button>`,
+    )
+    .join('')}</div>`;
+  const menuList = menu.firstElementChild as HTMLElement;
+  const secBtns = [...menu.querySelectorAll<HTMLButtonElement>('[data-sec]')];
+  const secBtn = (id: FrameSection): HTMLButtonElement =>
+    secBtns.find((b) => b.dataset.sec === id) as HTMLButtonElement;
+  const waitEl = menu.querySelector('em') as HTMLElement;
+
   const el = document.createElement('div');
   el.className = 'mar-board';
+  const row = (cls: string, label: string, btns: readonly (readonly [string, string])[]): string =>
+    `<div class="mar-sub ${cls}" role="group" aria-label="${esc(label)}" hidden>${btns
+      .map(
+        ([id, text]) =>
+          `<button type="button" data-sub="${id}" aria-pressed="false">${esc(text)}</button>`,
+      )
+      .join('')}</div>`;
   el.innerHTML = `
     <div class="mar-board-bar">
-      <div class="mar-admin-tabs" role="tablist">${A.tabs
-        .map(
-          ([id, label]) =>
-            `<button type="button" role="tab" data-tab="${id}" aria-selected="false">${esc(label)}${id === 'sessionlar' ? '<em class="mar-admin-tabn"></em>' : ''}</button>`,
-        )
-        .join('')}</div>
+      ${row('mar-sub-files', FRAME.filesLabel, FILES)}
+      ${row('mar-sub-set', FRAME.settingsLabel, SETTINGS)}
+      ${row('mar-sub-jobs', FRAME.sections[1][1], [
+        ['liste', FRAME.toList],
+        ['cizelge', FRAME.toLine],
+      ])}
       <div class="mar-rep-views" role="group" aria-label="${esc(R.viewsLabel)}" hidden>${R.views
         .map(
           ([id, label]) =>
             `<button class="mar-asf" type="button" data-view="${id}" aria-pressed="false">${esc(label)}</button>`,
         )
         .join('')}</div>
-      <div class="mar-rep-views mar-sch-views" role="group" aria-label="${esc(S.viewsLabel)}" hidden>${SESS_VIEWS.map(
-        ([id, label]) =>
-          `<button class="mar-asf" type="button" data-sview="${id}" aria-pressed="false">${esc(label)}</button>`,
-      ).join('')}</div>
       <input class="mar-admin-search" type="search" spellcheck="false" autocomplete="off">
     </div>
-    <div class="mar-admin-body"></div>`;
+    <div class="mar-admin-body"><div class="mar-today"></div></div>`;
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
-  const tabsEl = q<HTMLElement>('.mar-admin-tabs');
-  const tabCount = q<HTMLElement>('.mar-admin-tabn');
   const search = q<HTMLInputElement>('.mar-admin-search');
+  const bar = q<HTMLElement>('.mar-board-bar');
   const body = q<HTMLElement>('.mar-admin-body');
+  const todayEl = q<HTMLElement>('.mar-today');
   const viewsEl = q<HTMLElement>('.mar-rep-views');
-  const sessViewsEl = q<HTMLElement>('.mar-sch-views');
-  const sessTab = q<HTMLElement>('[data-tab="sessionlar"]');
-  const chatTab = q<HTMLElement>('[data-tab="sohbet"]');
-  const schedBtn = q<HTMLElement>('[data-sview="zamanli"]');
+  const subs = {
+    dosyalar: q<HTMLElement>('.mar-sub-files'),
+    ayarlar: q<HTMLElement>('.mar-sub-set'),
+    isler: q<HTMLElement>('.mar-sub-jobs'),
+  };
+  const schedBtn = q<HTMLElement>('[data-sub="zamanli"]');
 
-  let tab: AdminTab = 'projeler';
+  let tab: Tab = 'bugun';
+  /** The last screen of Dosyalar: the menu opens it again. */
+  let filesTab: AdminTab = 'projeler';
+  let setView: SessView = 'zamanli';
+  let waiting = -1;
   let kbQuery = '';
   /** The view of the Raporlar tab. */
   let view: (typeof R.views)[number][0] = 'ozet';
-  /** The view of the İşler tab. */
-  let sessView: (typeof SESS_VIEWS)[number][0] = 'liste';
+  /** The view of the `sessionlar` tab: two of them stand in İşler, two in Ayarlar. */
+  let sessView: SessView = 'liste';
+  /** A job or a form covers the board: Bugün starts at its top. */
+  let covered = false;
+  const section = (): FrameSection =>
+    tab === 'bugun' || tab === 'sohbet'
+      ? tab
+      : tab !== 'sessionlar'
+        ? 'dosyalar'
+        : sessView === 'zamanli' || sessView === 'studyo'
+          ? 'ayarlar'
+          : 'isler';
   const summary = (): boolean => tab === 'raporlar' && view === 'ozet';
   const kbShown = (): boolean => isKb(tab) && !summary();
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -106,72 +171,93 @@ export function createBoard(o: BoardContext): Board {
   const report = createReportView(o, projects.projects);
   kb.el.hidden = true;
   report.el.hidden = true;
-  body.append(chat.el, projects.el, jobs.el, schedule.el, studio.el, kb.el, report.el);
+  body.append(chat.el, projects.el, jobs.el, slots.line, schedule.el, studio.el, kb.el, report.el);
 
-  const sessionViews = { liste: jobs, zamanli: schedule, studyo: studio };
-
-  const renderCount = (): void => {
-    const text = ` · ${jobs.count()}`;
-    if (tabCount.textContent !== text) tabCount.textContent = text;
-  };
   /**
-   * A mark on the tab and on the view: a task was switched off by the bridge, or all have stopped. And
+   * A mark on the menu and on the view: a task was switched off by the bridge, or all have stopped. And
    * on Sohbet: a morning summary nobody has opened (TASK-751).
    */
   const renderAlert = (): void => {
     const on = needsLook(o.store.schedules);
-    for (const b of [sessTab, schedBtn]) {
+    for (const b of [secBtn('ayarlar'), schedBtn]) {
       b.classList.toggle('mar-sch-dot', on);
       if (on) b.title = S.alert;
       else b.removeAttribute('title');
     }
     const news = hasUnread(o.store.chat);
-    chatTab.classList.toggle('mar-sch-dot', news);
-    if (news) chatTab.title = MORNING.unreadTab;
-    else chatTab.removeAttribute('title');
+    const chatBtn = secBtn('sohbet');
+    chatBtn.classList.toggle('mar-sch-dot', news);
+    if (news) chatBtn.title = MORNING.unreadTab;
+    else chatBtn.removeAttribute('title');
   };
   function render(): void {
-    for (const b of tabsEl.querySelectorAll<HTMLButtonElement>('[data-tab]')) {
-      b.setAttribute('aria-selected', String(b.dataset.tab === tab));
-      // one Tab stop for the row; the arrows walk it
-      b.tabIndex = b.dataset.tab === tab ? 0 : -1;
+    const sec = section();
+    if (sec === 'dosyalar') filesTab = tab as AdminTab;
+    if (sec === 'ayarlar') setView = sessView;
+    for (const b of secBtns) {
+      const on = b.dataset.sec === sec;
+      b.setAttribute('aria-selected', String(on));
+      // one Tab stop for the menu; the arrows walk it
+      b.tabIndex = on ? 0 : -1;
     }
+    for (const [id, e] of Object.entries(subs)) e.hidden = id !== sec;
+    const sub = tab === 'sessionlar' ? sessView : tab;
+    for (const b of bar.querySelectorAll<HTMLButtonElement>('[data-sub]'))
+      b.setAttribute('aria-pressed', String(b.dataset.sub === sub));
+
+    const board = tab === 'bugun' || (tab === 'sessionlar' && sessView === 'liste');
+    const host = tab === 'bugun' ? todayEl : body;
+    // the one board and the one inbox: an approval has one guarded place
+    if (board && jobs.el.parentElement !== host) host.append(jobs.el);
+    if (tab === 'bugun') {
+      if (slots.inbox.parentElement !== todayEl) todayEl.prepend(slots.inbox);
+      slots.inbox.hidden = false;
+    }
+    todayEl.hidden = tab !== 'bugun';
     chat.el.hidden = tab !== 'sohbet';
     projects.el.hidden = tab !== 'projeler';
-    jobs.el.hidden = tab !== 'sessionlar' || sessView !== 'liste';
+    jobs.el.hidden = !board;
+    slots.line.hidden = tab !== 'sessionlar' || sessView !== 'cizelge';
     schedule.el.hidden = tab !== 'sessionlar' || sessView !== 'zamanli';
-    // the search is the list's
-    search.hidden = tab === 'sohbet' || (tab === 'sessionlar' && sessView !== 'liste');
     studio.el.hidden = tab !== 'sessionlar' || sessView !== 'studyo';
-    sessViewsEl.hidden = tab !== 'sessionlar';
-    for (const b of sessViewsEl.querySelectorAll<HTMLButtonElement>('[data-sview]'))
-      b.setAttribute('aria-pressed', String(b.dataset.sview === sessView));
+    // the search is the list's
+    search.hidden =
+      tab === 'bugun' || tab === 'sohbet' || (tab === 'sessionlar' && sessView !== 'liste');
+    bar.hidden = tab === 'bugun' || tab === 'sohbet';
     const fresh = kb.el.hidden === true;
     kb.el.hidden = !kbShown();
     report.el.hidden = !summary();
     viewsEl.hidden = tab !== 'raporlar';
     for (const b of viewsEl.querySelectorAll<HTMLButtonElement>('[data-view]'))
       b.setAttribute('aria-pressed', String(b.dataset.view === view));
-    renderCount();
     renderAlert();
     if (tab === 'sohbet') chat.render();
     else if (tab === 'projeler') projects.render();
-    else if (tab === 'sessionlar') sessionViews[sessView].render();
-    else if (summary()) report.render();
+    else if (board) {
+      jobs.render();
+      const was = covered;
+      covered = !!jobs.el.querySelector('.mar-jobs-list[hidden]');
+      if (covered !== was) todayEl.scrollTop = 0;
+    } else if (tab === 'sessionlar') {
+      if (sessView === 'zamanli') schedule.render();
+      else if (sessView === 'studyo') studio.render();
+    } else if (summary()) report.render();
     else kb.render(tab as KbTab, fresh);
   }
   /** The search field shows the active tab's text: the sessions query or the KB search. */
   function syncSearch(): void {
-    const sess = tab === 'sessionlar';
+    const sess = tab === 'sessionlar' || tab === 'bugun';
     const want = sess ? jobs.query : kbQuery;
     if (search.value !== want) search.value = want;
     const ph = sess ? A.sessions.placeholder : A.search.placeholder;
     search.placeholder = ph;
     search.setAttribute('aria-label', ph);
   }
-  const setTab = (t: AdminTab): void => {
+  const setTab = (t: Tab): void => {
     if (t === tab) return;
     tab = t;
+    // no search field there: nothing may be filtered unseen
+    if (t === 'bugun') jobs.query = '';
     if (isKb(t)) kb.retry();
     syncSearch();
     render();
@@ -196,20 +282,40 @@ export function createBoard(o: BoardContext): Board {
     if (!o.capture) chat.el.querySelector<HTMLElement>('.mar-chat-head h3')?.focus();
   }
 
-  const onTabs = (e: MouseEvent): void => {
-    const t = (e.target as Element).closest<HTMLElement>('[data-tab]')?.dataset.tab as
-      AdminTab | undefined;
-    if (t) setTab(t);
+  const setSessView = (v: SessView): void => {
+    // files edited by hand since the snapshot; a bridge without the studio does not know the command
+    if (v === 'studyo' && sessView !== v && o.store.studio)
+      o.store.send({ type: 'studio', op: 'list' });
+    sessView = v;
+    if (tab === 'sessionlar') render();
+    else setTab('sessionlar');
   };
-  const onTabKey = (e: KeyboardEvent): void => {
-    const all = [...tabsEl.querySelectorAll<HTMLButtonElement>('[data-tab]')];
-    const to = tabStep(e.key, all.indexOf(e.target as HTMLButtonElement), all.length);
+  const openSection = (id: FrameSection): void => {
+    if (id === 'bugun' || id === 'sohbet') setTab(id);
+    else if (id === 'dosyalar') setTab(filesTab);
+    else setSessView(id === 'ayarlar' ? setView : 'liste');
+    o.onSection();
+  };
+  const onMenu = (e: MouseEvent): void => {
+    const b = (e.target as Element).closest<HTMLElement>('[data-sec]');
+    if (b) openSection(b.dataset.sec as FrameSection);
+  };
+  const onMenuKey = (e: KeyboardEvent): void => {
+    const key = { ArrowDown: 'ArrowRight', ArrowUp: 'ArrowLeft' }[e.key] ?? e.key;
+    const to = tabStep(key, secBtns.indexOf(e.target as HTMLButtonElement), secBtns.length);
     if (to === null || e.ctrlKey || e.metaKey || e.altKey) return;
     // the camera uses the arrows too
     e.preventDefault();
     e.stopPropagation();
-    all[to].focus();
-    setTab(all[to].dataset.tab as AdminTab);
+    secBtns[to].focus();
+    openSection(secBtns[to].dataset.sec as FrameSection);
+  };
+  const onSub = (e: MouseEvent): void => {
+    const v = (e.target as Element).closest<HTMLElement>('[data-sub]')?.dataset.sub;
+    if (!v) return;
+    if (FILES.some(([id]) => id === v)) setTab(v as AdminTab);
+    else setSessView(v as SessView);
+    o.onSection();
   };
   const onSearch = (): void => {
     if (tab === 'sessionlar') {
@@ -234,37 +340,60 @@ export function createBoard(o: BoardContext): Board {
     if (view === 'dosyalar') kb.retry();
     render();
   };
-  const onSessViews = (e: MouseEvent): void => {
-    const v = (e.target as Element).closest<HTMLElement>('[data-sview]')?.dataset.sview;
-    if (!v || v === sessView) return;
-    sessView = v as typeof sessView;
-    // files edited by hand since the snapshot; a bridge without the studio does not know the command
-    if (v === 'studyo' && o.store.studio) o.store.send({ type: 'studio', op: 'list' });
-    render();
-  };
   viewsEl.addEventListener('click', onViews);
-  sessViewsEl.addEventListener('click', onSessViews);
-  tabsEl.addEventListener('click', onTabs);
-  tabsEl.addEventListener('keydown', onTabKey);
+  menu.addEventListener('click', onMenu);
+  menuList.addEventListener('keydown', onMenuKey);
+  bar.addEventListener('click', onSub);
   search.addEventListener('input', onSearch);
   syncSearch();
 
   return {
     el,
+    menu,
+    title: () => (FRAME.sections.find(([id]) => id === section()) ?? FRAME.sections[0])[1],
+    today: () => tab === 'bugun',
+    chatOpen: () => tab === 'sohbet',
+    line: () => tab === 'sessionlar' && sessView === 'cizelge',
+    setWaiting(n, hint) {
+      if (secBtn('bugun').title !== hint) secBtn('bugun').title = hint;
+      if (n === waiting) return;
+      waiting = n;
+      waitEl.hidden = !n;
+      waitEl.textContent = String(n);
+      const b = secBtn('bugun');
+      if (n) b.setAttribute('aria-label', `${FRAME.sections[0][1]}, ${FRAME.waiting(n)}`);
+      else b.removeAttribute('aria-label');
+    },
+    setMenuRow(on) {
+      menuList.setAttribute('aria-orientation', on ? 'horizontal' : 'vertical');
+    },
+    compose(text) {
+      tab = 'sohbet';
+      render();
+      return chat.compose(text);
+    },
     show(spec) {
       const { tab: t, arg } = adminSpec(spec);
+      if (t === 'bugun') {
+        tab = t;
+        jobs.query = '';
+      }
       if (A.tabs.some(([id]) => id === t)) tab = t as AdminTab;
       if (t === 'sessionlar') {
+        // `sessionlar:@cizelge` (TASK-756, the timeline),
         // `sessionlar:@zamanli[,<ScheduleView.show>]`, `sessionlar:@studyo[,<StudioView.show>]`,
         // `sessionlar:@is,<job id>` (TASK-744); `@menu|@cevap|@tekrar,<job id>` and
         // `@sabit|@arsiv,<id~id>` (TASK-745, `JobsTab.show`)
-        const m = /^@(zamanli|studyo|is|menu|cevap|tekrar|sabit|arsiv)(?:,(.*))?$/.exec(arg);
-        sessView = m?.[1] === 'zamanli' || m?.[1] === 'studyo' ? m[1] : 'liste';
+        const m = /^@(cizelge|zamanli|studyo|is|menu|cevap|tekrar|sabit|arsiv)(?:,(.*))?$/.exec(
+          arg,
+        );
+        sessView =
+          m?.[1] === 'cizelge' || m?.[1] === 'zamanli' || m?.[1] === 'studyo' ? m[1] : 'liste';
         jobs.query = m ? '' : arg;
         if (m?.[1] === 'is') jobs.open(m[2] ?? '');
-        else if (sessView !== 'liste') {
+        else if (sessView === 'zamanli' || sessView === 'studyo') {
           if (m?.[2]) (sessView === 'studyo' ? studio : schedule).show(m[2]);
-        } else if (m) jobs.show(m[1] as JobsShow, m[2] ?? '');
+        } else if (m && sessView === 'liste') jobs.show(m[1] as JobsShow, m[2] ?? '');
       }
       // `sohbet:<conversation id>|@new|@off` (TASK-743)
       if (t === 'sohbet') chat.show(arg);
@@ -288,26 +417,28 @@ export function createBoard(o: BoardContext): Board {
     render,
     // TASK-749: the conversation whose route the map shows; '' on another tab
     mapFocus: () => (tab === 'sohbet' ? chat.current() || null : ''),
-    back: () =>
-      tab === 'sohbet'
-        ? chat.back()
-        : tab === 'projeler'
-          ? projects.back()
-          : tab === 'sessionlar' && sessionViews[sessView].back(),
+    back: () => {
+      if (tab === 'sohbet') return chat.back();
+      if (tab === 'projeler') return projects.back();
+      if (tab === 'bugun') return jobs.back();
+      if (tab !== 'sessionlar') return false;
+      return sessView === 'zamanli'
+        ? schedule.back()
+        : sessView === 'studyo'
+          ? studio.back()
+          : sessView === 'liste' && jobs.back();
+    },
     refresh() {
-      if (tab === 'sohbet' || tab === 'projeler' || tab === 'sessionlar' || summary()) render();
-      else {
-        renderCount();
-        renderAlert();
-      }
+      if (!isKb(tab) || summary()) render();
+      else renderAlert();
     },
     settled: () => kb.settled(),
     dispose() {
       if (searchTimer) clearTimeout(searchTimer);
-      tabsEl.removeEventListener('click', onTabs);
-      tabsEl.removeEventListener('keydown', onTabKey);
+      menu.removeEventListener('click', onMenu);
+      menuList.removeEventListener('keydown', onMenuKey);
       viewsEl.removeEventListener('click', onViews);
-      sessViewsEl.removeEventListener('click', onSessViews);
+      bar.removeEventListener('click', onSub);
       report.dispose();
       schedule.dispose();
       studio.dispose();
@@ -316,6 +447,7 @@ export function createBoard(o: BoardContext): Board {
       projects.dispose();
       jobs.dispose();
       kb.dispose();
+      menu.remove();
       el.remove();
     },
   };

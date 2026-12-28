@@ -644,7 +644,6 @@ export const FLEET_GATE = {
  */
 export type AdminTab = 'sohbet' | 'projeler' | 'sessionlar' | 'hafiza' | 'bilgi' | 'raporlar';
 export const ADMIN = {
-  title: 'Admin',
   /** Tab ids (URL `admin=<tab>:<path>`) and labels, in bar order. */
   tabs: [
     ['sohbet', 'Sohbet'],

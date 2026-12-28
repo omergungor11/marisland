@@ -1,96 +1,125 @@
 import { describe, expect, it } from 'vitest';
 import { DESK, type InspectorMode } from '../content/desk.ts';
 import { FRAMING } from '../content/camera.ts';
-import { barBox, coveredBoxes, deskInsets, deskLayout, type Box } from './desk-layout.ts';
+import { coveredBoxes, deskInsets, deskLayout, type Box } from './desk-layout.ts';
 
-const SIZES: [number, number][] = [
+const PHONES: [number, number][] = [
+  [360, 640],
+  [390, 844],
+  [844, 390],
+];
+const DESKS: [number, number][] = [
   [600, 480],
   [768, 1024],
   [960, 540],
   [1024, 768],
   [1280, 720],
   [1440, 900],
+  [1512, 860],
   [1920, 1080],
   [2560, 1440],
 ];
+/** The sizes the panel is used at. */
+const MAIN: [number, number][] = [
+  [1280, 720],
+  [1512, 860],
+  [1920, 1080],
+];
 const MODES: InspectorMode[] = ['closed', 'narrow', 'wide'];
 const over = (a: Box, b: Box): boolean => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+const w = (b: Box | null): number => (b ? b.r - b.l : 0);
 
-describe('deskLayout (TASK-720)', () => {
-  it('keeps HUD row, dock and inspector apart and inside every viewport', () => {
-    for (const [vw, vh] of SIZES)
-      for (const mode of MODES) {
-        const at = `${vw}×${vh} ${mode}`;
-        const d = deskLayout(vw, vh, mode, true);
-        const boxes = coveredBoxes(d);
-        for (const [i, a] of boxes.entries()) {
-          expect(a.l, at).toBeGreaterThanOrEqual(0);
-          expect(a.t, at).toBeGreaterThanOrEqual(0);
-          expect(a.r, at).toBeLessThanOrEqual(vw);
-          expect(a.b, at).toBeLessThanOrEqual(vh);
-          for (const b of boxes.slice(i + 1)) expect(over(a, b), at).toBe(false);
+describe('deskLayout (TASK-756)', () => {
+  it('keeps every box apart and inside every viewport', () => {
+    for (const [vw, vh] of [...PHONES, ...DESKS])
+      for (const mode of MODES)
+        for (const strip of [false, true]) {
+          const at = `${vw}×${vh} ${mode} ${strip}`;
+          const d = deskLayout(vw, vh, mode, true, strip);
+          const boxes = coveredBoxes(d);
+          for (const [i, a] of boxes.entries()) {
+            expect(a.l, at).toBeGreaterThanOrEqual(0);
+            expect(a.t, at).toBeGreaterThanOrEqual(0);
+            expect(a.r, at).toBeLessThanOrEqual(vw);
+            expect(a.b, at).toBeLessThanOrEqual(vh);
+            for (const b of boxes.slice(i + 1)) expect(over(a, b), at).toBe(false);
+          }
+          expect(d.inspector !== null, at).toBe(mode !== 'closed');
+          expect(d.line !== null, at).toBe(mode === 'wide');
+          expect(d.bar === null, at).toBe(d.barAt === 'off');
         }
-        expect(d.inspector !== null, at).toBe(mode !== 'closed');
-        expect(d.bar, at).not.toBeNull();
+  });
+
+  it('closed: the command card in the middle at the bottom, no strip', () => {
+    for (const [vw, vh] of [...PHONES, ...DESKS]) {
+      const d = deskLayout(vw, vh, 'closed', true);
+      const c = d.command as Box;
+      expect(d.strip).toBeNull();
+      expect(Math.abs((c.l + c.r) / 2 - vw / 2)).toBeLessThanOrEqual(1);
+      // most of the map stays free above it
+      expect(c.t).toBeGreaterThan(vh * 0.6);
+    }
+  });
+
+  it('full panel: the whole height, the map beside it, no command card', () => {
+    for (const [vw, vh] of MAIN) {
+      const d = deskLayout(vw, vh, 'wide', true);
+      const p = d.inspector as Box;
+      expect([p.t, p.b]).toEqual([DESK.layout.margin, vh - DESK.layout.margin]);
+      expect(p.l).toBeGreaterThan(vw * 0.28);
+      expect(d.command).toBeNull();
+      expect(d.barAt).toBe('low');
+      // the screens inside get their wide layouts
+      expect(w(p) - DESK.layout.menu.width).toBeGreaterThanOrEqual(DESK.layout.boardNarrow);
+      expect(d.line?.rows).toBeGreaterThanOrEqual(14); // two rows per island
+    }
+  });
+
+  it('narrow card: the command card stays beside it', () => {
+    for (const [vw, vh] of MAIN) {
+      const d = deskLayout(vw, vh, 'narrow', true);
+      expect(w(d.command)).toBeGreaterThanOrEqual(DESK.layout.command.min);
+      expect((d.command as Box).r).toBeLessThan((d.inspector as Box).l);
+    }
+  });
+
+  it('terminal strip: at the bottom, also under the full panel', () => {
+    for (const [vw, vh] of MAIN)
+      for (const mode of MODES) {
+        const d = deskLayout(vw, vh, mode, true, true);
+        expect(d.strip, mode).not.toBeNull();
+        expect(w(d.strip)).toBeGreaterThanOrEqual(DESK.layout.stripMinWidth);
+        expect(d.command).toBeNull();
       }
+    expect(deskLayout(390, 844, 'closed', true, true).strip).toBeNull();
+    expect(deskLayout(960, 540, 'wide', true, true).strip).toBeNull();
   });
 
-  it('has the dock on screen with the narrow inspector, at the acceptance sizes', () => {
-    for (const [vw, vh] of [
-      [960, 540],
-      [1280, 720],
-      [1920, 1080],
-    ]) {
-      const d = deskLayout(vw, vh, 'narrow', true);
-      expect(d.dock).not.toBeNull();
-      expect((d.dock as Box).r - (d.dock as Box).l).toBeGreaterThanOrEqual(
-        DESK.layout.dockMinWidth,
-      );
-      expect(d.rows).toBeGreaterThanOrEqual(7); // a row per island
-    }
+  it('phone: the panel covers the screen, HUD row and all', () => {
+    const d = deskLayout(390, 844, 'wide', true);
+    expect(d).toMatchObject({ mode: 'sheet', barAt: 'off', bar: null, command: null });
+    expect(d.inspector).toEqual({ l: 8, t: 8, r: 382, b: 836 });
   });
 
-  it('leaves world to pan between the cards', () => {
-    for (const [vw, vh] of [
-      [960, 540],
-      [1280, 720],
-      [1920, 1080],
-    ]) {
-      const d = deskLayout(vw, vh, 'narrow', true);
-      const right = (d.inspector as Box).l;
-      expect(right).toBeGreaterThan(vw * 0.55);
-      expect((d.dock as Box).t - (d.bar as Box).b).toBeGreaterThan(vh * 0.3);
-    }
-  });
-
-  it('small viewport: no dock, the HUD row stays, the inspector is a sheet above it', () => {
-    const d = deskLayout(390, 844, 'narrow', true);
-    expect(d).toMatchObject({ mode: 'sheet', dock: null, bar: null });
-    expect((d.inspector as Box).b).toBe(844 - DESK.layout.sheet.wrapClear);
-    expect(deskLayout(844, 390, 'closed', true)).toMatchObject({ dock: null, inspector: null });
-  });
-
-  it('no fleet: no dock, the HUD row stays at the bottom', () => {
+  it('no fleet: the HUD row stays at the bottom', () => {
     const d = deskLayout(1280, 720, 'closed', false);
     expect(coveredBoxes(d)).toEqual([]);
+    expect(d.barAt).toBe('bottom');
     expect(deskInsets(d, 1280, 720, FRAMING.hudInsets)).toEqual(FRAMING.hudInsets);
     expect((deskLayout(1280, 720, 'wide', false).inspector as Box).b).toBe(
       720 - DESK.layout.barClear,
     );
   });
 
-  it('wraps the HUD row into the width it gets', () => {
-    const one = barBox(1000);
-    const two = barBox(240);
-    expect(one.b - one.t).toBe(DESK.layout.bar.dial);
-    expect(two.b).toBeGreaterThan(one.b);
-    expect(two.r - two.l).toBeLessThanOrEqual(240);
-  });
-
   it('frames the camera in the free part of the screen', () => {
-    const d = deskLayout(1280, 720, 'narrow', true);
-    const i = deskInsets(d, 1280, 720, FRAMING.hudInsets);
-    expect(i.right).toBe(1280 - (d.inspector as Box).l + DESK.layout.gap);
-    expect(i.bottom).toBe(720 - (d.dock as Box).t + DESK.layout.gap);
+    const { gap } = DESK.layout;
+    const open = deskLayout(1280, 720, 'wide', true);
+    expect(deskInsets(open, 1280, 720, FRAMING.hudInsets).right).toBe(
+      1280 - (open.inspector as Box).l + gap,
+    );
+    const shut = deskLayout(1280, 720, 'closed', true);
+    expect(deskInsets(shut, 1280, 720, FRAMING.hudInsets).bottom).toBe(
+      720 - (shut.command as Box).t + gap,
+    );
   });
 });

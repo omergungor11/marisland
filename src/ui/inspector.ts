@@ -1,5 +1,6 @@
 import { DESK, type InspectorMode } from '../content/desk.ts';
-import { ADMIN, FLEET_PANEL as P } from '../content/fleet.ts';
+import { FLEET_PANEL as P } from '../content/fleet.ts';
+import { FRAME } from '../content/frame.ts';
 import { INBOX } from '../content/inbox.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
@@ -15,21 +16,20 @@ import type { DeskLayout } from './desk-layout.ts';
 import { createFleetList } from './fleet-list.ts';
 import { createFleetTerm } from './fleet-term.ts';
 import { createInbox } from './inbox.ts';
-import { escHtml as esc } from './md.ts';
 
 const C = DESK.copy;
 
 /**
- * Inspector (TASK-720): the one card on the right. It replaces the left fleet card and the
- * floating admin window; what they showed are its views:
+ * The panel (TASK-720, its frame TASK-756): the one card on the right. Narrow for one thing the user
+ * clicked, or full with the menu:
  *
  *   list   — sessions of the fleet or of one island (`fleet-list.ts`)
  *   term   — one session, or the prompt box of a new one (`fleet-term.ts`)
  *   inbox  — everything that waits for the user, answered one by one (`inbox.ts`, TASK-722)
- *   board  — wide: Projeler, Session'lar, Hafıza, Bilgi, Raporlar (`board.ts`)
+ *   board  — full: Bugün, İşler, Sohbet, Dosyalar, Ayarlar (`board.ts`)
  *
- * Above every other view: the title row and, while something waits, the amber "N iş seni bekliyor"
- * strip that opens the inbox. Answers are given there only, so an approval has one guarded place.
+ * The inbox is one element: it stands in the narrow card or in Bugün. Answers are given there only, so
+ * an approval has one guarded place. How much waits is said in the menu, and not again.
  *
  * Views opened from outside (dock, bot, ship, HUD) start a new trail; a view opened from inside
  * keeps the one before it. Back and Esc go one step back, then close.
@@ -53,8 +53,14 @@ export interface Inspector {
   readonly sessionId: string;
   /** `byKey`: opened with the keyboard, so the focus moves in (and back out on close). */
   open(view: InspectorView, byKey?: boolean): void;
-  /** `<tab>[:<arg>]` of the wide mode (`admin=`), opened. */
-  showBoard(spec: string): void;
+  /** The same from inside the full panel (its timeline): Back returns there. */
+  push(view: InspectorView): void;
+  /** Full panel, Sohbet: a new conversation with this text in its field; false: no field there. */
+  compose(text: string): boolean;
+  /** The timeline is on screen. */
+  readonly line: boolean;
+  /** `bugun` or `<tab>[:<arg>]` of the full panel (`admin=`), opened. */
+  showBoard(spec: string, byKey?: boolean): void;
   /** TASK-749: `Board.mapFocus` while the wide mode is on screen, else null. */
   mapFocus(): string | null;
   /** The inbox at this hand-off's card. */
@@ -74,8 +80,10 @@ export interface InspectorOptions {
   kb: KbApi | null;
   /** Prompt drafts, shared with the strip's terminal (TASK-746). */
   drafts: Drafts;
-  /** The strip is on screen: a session can be opened in its terminal. */
-  hasDock(): boolean;
+  /** Holds the timeline; the İşler section shows it. */
+  lineEl: HTMLElement;
+  /** The terminal strip fits: a session can be opened in it. */
+  hasStrip(): boolean;
   onTerminal(sessionId: string): void;
   accents: Readonly<Record<ThemeId, string>>;
   iconFor(theme: ThemeId): string;
@@ -99,9 +107,7 @@ const svg = (d: string, w = 2.6): string =>
   `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const BACK = svg('M15 5l-7 7 7 7', 2.8);
 const CLOSE = svg('M7 7l10 10M17 7L7 17', 2.8);
-const NEXT = svg('M9 5l7 7-7 7', 2.8);
 const WIDEN = svg('M14 5H5v9M5 5l7 7M19 10v9h-9');
-const NARROW = svg('M5 12h11M11 7l5 5-5 5M20 5v14');
 
 export function createInspector(root: HTMLElement, o: InspectorOptions): Inspector {
   const { store } = o;
@@ -114,10 +120,10 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       <span class="mar-insp-disc"></span>
       <h2 class="mar-insp-title" tabindex="-1"><b></b><span></span></h2>
       <button class="mar-fleet-new" type="button" title="${P.newSession}" aria-label="${P.newSession}">+</button>
-      <button class="mar-insp-btn mar-insp-mode" type="button"></button>
+      <button class="mar-insp-btn mar-insp-mode" type="button">${WIDEN}<span>${FRAME.openPanel}</span></button>
+      <button class="mar-insp-give" type="button">${FRAME.newJob}</button>
       <button class="mar-insp-btn mar-insp-x" type="button" title="${C.close}" aria-label="${C.close}">${CLOSE}</button>
-    </header>
-    <button class="mar-insp-wait" type="button" hidden><b></b><span>${C.answer}${NEXT}</span></button>`;
+    </header>`;
   root.appendChild(el);
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
   const backBtn = q<HTMLButtonElement>('.mar-insp-back');
@@ -128,13 +134,18 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
   const newBtn = q<HTMLButtonElement>('.mar-fleet-new');
   const modeBtn = q<HTMLButtonElement>('.mar-insp-mode');
   const closeBtn = q<HTMLButtonElement>('.mar-insp-x');
-  const waitBtn = q<HTMLButtonElement>('.mar-insp-wait');
-  const waitText = waitBtn.firstElementChild as HTMLElement;
+  const giveBtn = q<HTMLButtonElement>('.mar-insp-give');
 
   let view: InspectorView | null = null;
   let trail: InspectorView[] = [];
-  /** Where the focus was when the keyboard opened the card. */
+  /** Bugün was on screen at the last render. */
+  let inToday = false;
+  /** Where the focus was when the card opened: closing gives it back. */
   let opener: HTMLElement | null = null;
+  const remember = (byKey: boolean): void => {
+    const a = document.activeElement as HTMLElement | null;
+    if ((!view || byKey) && !el.contains(a)) opener = a;
+  };
 
   const shared = {
     store,
@@ -180,23 +191,30 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       go({ kind: 'inbox' }, 'push');
     },
   });
-  const board = createBoard({
-    store,
-    kb: o.kb,
-    accents: o.accents,
-    islandName: o.islandName,
-    now: o.now,
-    tzMin: o.tzMin,
-    capture: o.capture,
-    openSession: (id) => go({ kind: 'session', id }, 'push'),
-    openGate: (id) => {
-      inbox.openGate(id);
-      go({ kind: 'inbox' }, 'push');
+  const board = createBoard(
+    {
+      store,
+      kb: o.kb,
+      accents: o.accents,
+      islandName: o.islandName,
+      now: o.now,
+      tzMin: o.tzMin,
+      capture: o.capture,
+      openSession: (id) => go({ kind: 'session', id }, 'push'),
+      openGate: (id) => {
+        inbox.openGate(id);
+        board.show('bugun');
+        o.onChange();
+        takeFocus();
+      },
+      onSection: o.onChange,
+      hasTerminal: o.hasStrip,
+      openTerminal: o.onTerminal,
+      active: () => view?.kind === 'board',
     },
-    hasTerminal: o.hasDock,
-    openTerminal: o.onTerminal,
-    active: () => view?.kind === 'board',
-  });
+    { inbox: inbox.el, line: o.lineEl },
+  );
+  el.prepend(board.menu);
   el.append(inbox.el, list.el, term.el, board.el);
 
   const put = (e: HTMLElement, text: string): void => {
@@ -212,7 +230,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
   /** A view in the Back button's words. */
   const nameOf = (v: InspectorView): string =>
     v.kind === 'board'
-      ? ADMIN.title
+      ? board.title()
       : v.kind === 'inbox'
         ? INBOX.title
         : v.kind === 'session'
@@ -236,7 +254,10 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     const jobs = buildJobs(store, now);
     const running = t ? runningOn(jobs, t) : countJobs(jobs, now, 0).running;
     const box = v.kind === 'inbox';
-    put(titleEl, wide ? ADMIN.title : box ? INBOX.title : t ? THEMES[t].displayName : P.fleetTitle);
+    put(
+      titleEl,
+      wide ? board.title() : box ? INBOX.title : t ? THEMES[t].displayName : P.fleetTitle,
+    );
     put(
       subEl,
       wide
@@ -260,12 +281,9 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       }
     }
     newBtn.hidden = v.kind !== 'list' || !v.island;
-    const label = wide ? C.toFleet : ADMIN.title;
-    if (modeBtn.dataset.to !== label) {
-      modeBtn.dataset.to = label;
-      modeBtn.innerHTML = `${wide ? NARROW : WIDEN}<span>${esc(label)}</span>`;
-      modeBtn.title = wide ? C.toFleetHint : C.toBoardHint;
-    }
+    modeBtn.hidden = wide;
+    // Sohbet has its own button for the same thing
+    giveBtn.hidden = !wide || board.chatOpen();
   };
 
   /** Put the view's parts on screen. */
@@ -277,9 +295,14 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     el.classList.toggle('mar-insp-wide', wide);
     list.el.hidden = v.kind !== 'list';
     term.el.hidden = v.kind !== 'session' && v.kind !== 'draft';
-    board.el.hidden = !wide;
+    board.el.hidden = board.menu.hidden = !wide;
+    // Bugün takes it back when it is on screen
     inbox.el.hidden = v.kind !== 'inbox';
-    if (v.kind === 'inbox') inbox.enter();
+    inToday = false;
+    if (v.kind === 'inbox') {
+      if (inbox.el.parentElement !== el) el.append(inbox.el);
+      inbox.enter();
+    }
     if (v.kind === 'list') list.setIsland(v.island);
     if (v.kind === 'session') term.show(v.id);
     else if (v.kind === 'draft') term.draft(v.island);
@@ -319,11 +342,11 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     if (view?.kind === 'list' && view.island) go({ kind: 'draft', island: view.island }, 'push');
   };
   const onMode = (): void => {
-    if (view?.kind === 'board') go({ kind: 'list', island: null }, 'reset');
-    else go({ kind: 'board' }, 'push');
+    board.show('bugun');
+    go({ kind: 'board' }, 'push');
   };
+  const onGive = (): void => void board.compose('');
   const onClose = (): void => api.close();
-  const onWait = (): void => go({ kind: 'inbox' }, 'push');
   const isField = (t: HTMLElement | null): boolean =>
     t?.tagName === 'INPUT' ||
     t?.tagName === 'TEXTAREA' ||
@@ -342,6 +365,8 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       if (!el.contains(t)) return;
       e.preventDefault();
       t?.blur();
+      // the keyboard stays in the card: the next Esc steps back or closes
+      takeFocus();
       return;
     }
     if (view.kind !== 'board' && o.cardOpen()) return;
@@ -355,7 +380,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
   newBtn.addEventListener('click', onNew);
   modeBtn.addEventListener('click', onMode);
   closeBtn.addEventListener('click', onClose);
-  waitBtn.addEventListener('click', onWait);
+  giveBtn.addEventListener('click', onGive);
   window.addEventListener('keydown', onEsc, true);
 
   const api: Inspector = {
@@ -368,13 +393,26 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     },
     open(v, byKey = false) {
       if (v.kind === 'session' && !store.sessions.has(v.id)) return;
-      if (byKey) opener = document.activeElement as HTMLElement | null;
+      remember(byKey);
       go(v, 'reset');
       if (byKey) takeFocus();
     },
-    showBoard(spec) {
+    push: (v) => go(v, 'push'),
+    get line() {
+      return view?.kind === 'board' && board.line();
+    },
+    compose(text) {
+      remember(true);
+      go({ kind: 'board' }, 'reset');
+      const ok = board.compose(text);
+      o.onChange();
+      return ok;
+    },
+    showBoard(spec, byKey = false) {
+      remember(byKey);
       board.show(spec);
       go({ kind: 'board' }, 'reset');
+      if (byKey) takeFocus();
     },
     mapFocus: () => (view?.kind === 'board' ? board.mapFocus() : null),
     openGate(id) {
@@ -388,12 +426,13 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       trail = [];
       term.close();
       el.classList.remove('mar-insp-on', 'mar-insp-wide');
-      if (had) {
-        if (opener?.isConnected) opener.focus({ preventScroll: true });
-        else (document.activeElement as HTMLElement | null)?.blur();
-      }
+      const to = opener;
       opener = null;
+      // first: the command card, where the focus came from, is hidden beside the full panel
       o.onView();
+      if (!had) return;
+      if (to?.isConnected) to.focus({ preventScroll: true });
+      if (el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     },
     setQuery: list.setQuery,
     firstLive(now) {
@@ -408,16 +447,26 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       st.top = `${b.t}px`;
       st.width = `${b.r - b.l}px`;
       st.height = `${b.b - b.t}px`;
-      el.classList.toggle('mar-admin-narrow', b.r - b.l < DESK.layout.boardNarrow);
+      const row = l.mode === 'sheet';
+      const w = b.r - b.l - (row ? 0 : DESK.layout.menu.width);
+      el.classList.toggle('mar-admin-narrow', w < DESK.layout.boardNarrow);
+      el.classList.toggle('mar-insp-row', row);
+      board.setMenuRow(row);
     },
     render(now) {
       if (!view) return;
       const items = inboxItems(store);
-      waitBtn.hidden = items.length === 0 || view.kind === 'inbox';
-      put(waitText, C.waiting(waitingJobs(items)));
-      waitBtn.title = waitingSummary(items);
       renderNav(view, items, now);
-      if (view.kind === 'board') return board.refresh();
+      if (view.kind === 'board') {
+        board.setWaiting(waitingJobs(items), waitingSummary(items));
+        board.refresh();
+        const today = board.today();
+        // back on screen: whatever card is open has to be read again
+        if (today && !inToday) inbox.enter();
+        inToday = today;
+        if (today) inbox.render(now);
+        return;
+      }
       if (view.kind === 'inbox') inbox.render(now);
       else if (view.kind === 'list') list.render(now);
       else term.render(now);
@@ -428,7 +477,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       newBtn.removeEventListener('click', onNew);
       modeBtn.removeEventListener('click', onMode);
       closeBtn.removeEventListener('click', onClose);
-      waitBtn.removeEventListener('click', onWait);
+      giveBtn.removeEventListener('click', onGive);
       window.removeEventListener('keydown', onEsc, true);
       inbox.dispose();
       list.dispose();
