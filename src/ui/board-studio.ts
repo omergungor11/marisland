@@ -19,8 +19,8 @@ import { put, setHtml, typedIn } from './dom.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
- * Session'lar → Agent · Skill (TASK-734): the agents and skills of one island, the form of one, and
- * the bridge's preview of what would be written. The panel sends fields and shows what comes back;
+ * Ayarlar → Agent'lar ve skill'ler (TASK-734): what the two are, one island's as rows that open
+ * (TASK-760), the form of one, and the bridge's preview of what would be written. The panel sends fields and shows what comes back;
  * the bridge renders, checks and writes. One of the three is on screen at a time.
  */
 export interface StudioView {
@@ -51,12 +51,13 @@ export const diffHtml = (d: readonly StudioDiffLine[]): string =>
 export function createStudioView(o: BoardContext): StudioView {
   const { store } = o;
   const el = document.createElement('div');
-  el.className = 'mar-sch mar-stu';
+  el.className = 'mar-sch mar-stu mar-set';
   el.setAttribute('role', 'region');
   el.setAttribute('aria-label', S.title);
   el.innerHTML = `
     <div class="mar-sch-notes" role="status"></div>
     <div class="mar-stu-home">
+ <div class="mar-stu-whats">${KINDS.map((k) => `<p>${esc(S.kinds[k].what)}</p>`).join('')}</div>
       <div class="mar-aisles mar-stu-isles" role="group" aria-label="${esc(S.islands)}"></div>
       <div class="mar-stu-how"></div>
       <div class="mar-stu-lists"></div>
@@ -128,20 +129,23 @@ export function createStudioView(o: BoardContext): StudioView {
 
   const itemHtml = (x: StudioItem, enabled: boolean): string => {
     const key = keyOf(x);
-    const act = (id: string, label: string, more = ''): string =>
-      `<button class="mar-alink" type="button" data-act="${id}" data-k="${id}:${esc(key)}" aria-label="${esc(`${label}: ${x.name}`)}"${more}>${esc(label)}</button>`;
+    const act = (id: string, label: string): string =>
+      `<button class="mar-fl-btn" type="button" data-act="${id}" data-k="${id}:${esc(key)}" aria-label="${esc(`${label}: ${x.name}`)}">${esc(label)}</button>`;
     const own = x.foreign === undefined;
     const why = x.foreign ?? x.problem;
+    const on = open.has(key);
+    const fact = (name: string, text: string): string =>
+      `<div><dt>${esc(name)}</dt><dd>${esc(text)}</dd></div>`;
     const facts = x.tools
-      ? `<p class="mar-sch-meta">${esc(S.fields.tools)}: ${esc(x.tools.join(', ') || S.noTools)} · ${esc(S.fields.model)}: ${esc(x.model ?? '')}</p>`
+      ? `<dl class="mar-facts">${fact(S.fields.tools, x.tools.join(', ') || S.noTools)}${fact(S.fields.model, x.model ?? '')}</dl>`
       : '';
-    return `<li class="mar-sch-item" data-key="${esc(key)}"><div class="mar-sch-main"><b>${esc(x.name)}</b>${x.description ? `<p class="mar-stu-desc">${esc(x.description)}</p>` : ''}${facts}</div>${
+    return `<li class="mar-sch-item" data-key="${esc(key)}"><button class="mar-sch-main" type="button" data-act="view" data-k="view:${esc(key)}" aria-expanded="${on}"><b>${esc(x.name)}</b>${x.description ? `<span class="mar-sch-meta">${esc(x.description)}</span>` : ''}</button>${
       why === undefined
         ? ''
-        : `<p class="mar-sch-warn"><span>${esc(own ? S.notNow : S.readOnly)}: ${esc(why)}</span></p>`
-    }<div class="mar-sch-acts">${x.text ? act('view', open.has(key) ? S.hide : S.show, ` aria-expanded="${open.has(key)}"`) : ''}${own && enabled ? act('edit', S.edit) + act('del', S.remove) : ''}</div>${
-      open.has(key) && x.text
-        ? `<pre class="mar-stu-file" tabindex="0" role="group" aria-label="${esc(S.fileOf(x.name))}">${esc(x.text)}</pre>`
+        : `<p class="mar-sch-warn">${esc(own ? S.notNow : S.readOnly)}: ${esc(why)}</p>`
+    }${
+      on
+        ? `${facts}${x.text ? `<pre class="mar-stu-file" tabindex="0" role="group" aria-label="${esc(S.fileOf(x.name))}">${esc(x.text)}</pre>` : ''}${own && enabled ? `<div class="mar-sch-acts">${act('edit', S.edit)}${act('del', S.remove)}</div>` : ''}`
         : ''
     }</li>`;
   };
@@ -152,12 +156,12 @@ export function createStudioView(o: BoardContext): StudioView {
       const mine = items.filter((x) => x.kind === kind);
       return `<section class="mar-stu-kind"><div class="mar-sch-bar"><h3>${esc(K.title)}</h3>${
         st.enabled
-          ? `<button class="mar-abtn mar-sch-add" type="button" data-act="new" data-kind="${kind}" data-k="new:${kind}">${esc(K.add)}</button>`
+          ? `<button class="mar-fl-btn" type="button" data-act="new" data-kind="${kind}" data-k="new:${kind}">${esc(K.add)}</button>`
           : ''
-      }</div><p class="mar-stu-what">${esc(K.what)}</p>${
+      }</div>${
         mine.length
           ? `<ul class="mar-sch-list">${mine.map((x) => itemHtml(x, st.enabled)).join('')}</ul>`
-          : `<p class="mar-stu-none">${esc(K.empty)}</p>${st.enabled ? templatesHtml(kind) : ''}`
+          : `<p class="mar-stu-none">${esc(K.empty)}</p>`
       }</section>`;
     }).join('');
   };
@@ -233,7 +237,7 @@ export function createStudioView(o: BoardContext): StudioView {
       }
       ${field(K.body, `<textarea class="mar-aprompt mar-stu-body" data-f="body" rows="12" maxlength="${S.bodyMax}" spellcheck="false" placeholder="${esc(K.bodyHint)}">${esc(v.body)}</textarea>`, K.bodyNote)}
       <p class="mar-aerr" role="alert" hidden></p>
-      <div class="mar-aform-acts"><button class="mar-abtn" type="button" data-act="cancel">${esc(S.cancel)}</button><button class="mar-abtn mar-abtn-go" type="button" data-act="preview" data-busy>${esc(S.toPreview)}</button></div>`;
+      <div class="mar-fl-acts"><button class="mar-fl-btn" type="button" data-act="cancel">${esc(S.cancel)}</button><button class="mar-fl-btn mar-fl-go" type="button" data-act="preview" data-busy>${esc(S.toPreview)}</button></div>`;
     el.scrollTop = 0;
     focusAfter = edit ? '[data-f="description"]' : '[data-f="name"]';
   };
@@ -280,7 +284,7 @@ export function createStudioView(o: BoardContext): StudioView {
       `<div><dt>${esc(k)}</dt><dd>${esc(text)}</dd></div>`;
     const file = `<pre class="mar-stu-file" tabindex="0" role="group" aria-label="${esc(P.whole)}">${esc(v.text)}</pre>`;
     prevEl.innerHTML = `<h3>${esc(remove ? P.remove : v.diff ? P.edit : P.create)}</h3>
-      <dl class="mar-sch-facts mar-stu-facts">${row(P.path, v.path)}${
+      <dl class="mar-facts">${row(P.path, v.path)}${
         remove
           ? ''
           : v.tools
@@ -291,7 +295,7 @@ export function createStudioView(o: BoardContext): StudioView {
       <h4>${esc(P.whole)}</h4>${file}
       <p class="mar-stu-what">${esc(remove ? P.removeNote : P.note)}</p>
       <p class="mar-aerr" role="alert" hidden></p>
-      <div class="mar-aform-acts"><button class="mar-abtn" type="button" data-act="back">${esc(form ? S.back : S.cancel)}</button><button class="mar-abtn ${remove ? 'mar-abtn-danger' : 'mar-abtn-go'}" type="button" data-act="apply" data-busy>${esc(remove ? P.removeGo : P.go)}</button></div>`;
+      <div class="mar-fl-acts"><button class="mar-fl-btn" type="button" data-act="back">${esc(form ? S.back : S.cancel)}</button><button class="mar-fl-btn ${remove ? 'mar-fl-danger' : 'mar-fl-go'}" type="button" data-act="apply" data-busy>${esc(remove ? P.removeGo : P.go)}</button></div>`;
     el.scrollTop = 0;
     // not on the button that writes: a second press of the same key gives nothing away
     focusAfter = '[data-act="back"]';

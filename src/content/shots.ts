@@ -2597,8 +2597,19 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
       ['F-open-isler', 'Frame · İşler', 'sessionlar', 1512, 860],
       ['F-open-cizelge', 'Frame · İşler, timeline', 'sessionlar:@cizelge', 1512, 860],
       ['F-open-sohbet', 'Frame · Sohbet', 'sohbet', 1512, 860],
-      ['F-open-dosyalar', 'Frame · Dosyalar', 'projeler', 1512, 860],
-      ['F-open-ayarlar', 'Frame · Ayarlar', 'sessionlar:@zamanli', 1512, 860],
+      ['F-open-dosyalar', 'Dosyalar · the list', 'dosyalar', 1512, 860],
+      ['F-open-ayarlar', 'Ayarlar · Zamanlanmış işler', 'sessionlar:@zamanli', 1512, 860],
+      // TASK-760: a search, nothing found, one frame per opened kind, the two other views of Ayarlar
+      ['F-files-search', 'Dosyalar · a search', 'dosyalar:@ara,gölge', 1512, 860],
+      ['F-files-none', 'Dosyalar · nothing found', 'dosyalar:@ara,zürafa', 1512, 860],
+      ['F-files-note', 'Dosyalar · a note', 'hafiza:island:coding/memory/golge-acne.md', 1512, 860],
+      ['F-files-project', 'Dosyalar · a project', 'dosyalar:@proje,marisland', 1512, 860],
+      ['F-files-brand', 'Dosyalar · a brand', 'projeler:@marka,ornek-kahve', 1512, 860],
+      ['F-files-report', 'Dosyalar · the report', 'raporlar', 1512, 860],
+      ['F-files-add', 'Dosyalar · a new project', 'dosyalar:@ekle', 1512, 860],
+      ['F-files-phone', 'Dosyalar · phone', 'dosyalar', 390, 844],
+      ['F-set-studyo', 'Ayarlar · Agent’lar ve skill’ler', 'sessionlar:@studyo,coding', 1512, 860],
+      ['F-set-goruntu', 'Ayarlar · Görüntü ve ses', 'sessionlar:@goruntu', 1512, 860],
       ['F-open-720', 'Frame · Bugün, 1280×720', 'bugun', 1280, 720],
       ['F-open-540', 'Frame · Bugün, 960×540', 'bugun', 960, 540],
       ['F-open-phone', 'Frame · Bugün, phone', 'bugun', 390, 844],
@@ -3208,7 +3219,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
   // form, nothing known yet, a phone; and the brands above the cards
   ...(
     [
-      ['F-brands', 'Projects · brands above the cards', 'projeler', 1280, 720],
+      ['F-brands', 'Dosyalar · brands only', 'dosyalar:marka', 1280, 720],
       ['F-brand', 'Brand · knowledge', 'projeler:@marka,ornek-kahve', 1280, 720],
       ['F-brand-found', 'Brand · a proposal', 'projeler:@marka,ornek-kahve,learned', 960, 540],
       ['F-brand-prev', 'Brand · preview', 'projeler:@marka,ornek-kahve,preview', 1280, 720],

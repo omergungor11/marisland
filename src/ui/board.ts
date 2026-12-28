@@ -1,10 +1,9 @@
-import { ADMIN as A, type AdminTab } from '../content/fleet.ts';
+import { SETTINGS, type SettingsView } from '../content/files.ts';
+import { ADMIN as A } from '../content/fleet.ts';
 import { FRAME, type FrameSection } from '../content/frame.ts';
 import { TODAY } from '../content/inbox.ts';
 import { MORNING } from '../content/morning.ts';
-import { REPORT as R } from '../content/report.ts';
 import { SCHEDULE as S } from '../content/schedule.ts';
-import { STUDIO } from '../content/studio.ts';
 import { adminSpec } from '../core/params.ts';
 import { hasUnread } from '../fleet/chat-view.ts';
 import { tabStep } from '../fleet/rows.ts';
@@ -13,11 +12,10 @@ import type { ThemeId } from '../world/types.ts';
 import { createChatTab } from './board-chat.ts';
 import type { BoardContext } from './board-context.ts';
 import { createJobsTab, type JobsHome, type JobsShow } from './board-jobs.ts';
-import { createKbView, type KbTab } from './board-kb.ts';
-import { createProjectsTab } from './board-projects.ts';
-import { createReportView } from './board-report.ts';
+import { createLookView } from './board-look.ts';
 import { createScheduleView } from './board-schedule.ts';
 import { createStudioView } from './board-studio.ts';
+import { createFilesPage } from './files.ts';
 import { escHtml as esc } from './md.ts';
 import { createTodayPage } from './today.ts';
 
@@ -29,8 +27,9 @@ import { createTodayPage } from './today.ts';
  *   Bugün     — the inbox, then what runs and what finished today (`today.ts`); a job opens in its place
  *   İşler     — the board (`sessionlar`), or the timeline
  *   Sohbet    — conversations
- *   Dosyalar  — Projeler, Hafıza, Bilgi, Raporlar (its two views: the computed report, the files)
- *   Ayarlar   — Zamanlanmış, Agent · Skill (`sessionlar:@zamanli`, `:@studyo`)
+ *   Dosyalar  — one list of projects, brands, notes, knowledge and reports (`files.ts`, TASK-760)
+ *   Ayarlar   — Zamanlanmış işler, Agent'lar ve skill'ler, Görüntü ve ses (`sessionlar:@zamanli`,
+ *               `:@studyo`, `:@goruntu`)
  */
 export interface Board {
   el: HTMLElement;
@@ -52,27 +51,29 @@ export interface Board {
   setMenuRow(row: boolean): void;
   /** A new general conversation with this text in its field (`ChatTab.compose`). */
   compose(text: string): boolean;
-  /** `bugun` or `<tab>[:<arg>]` (`admin=`): a KB tab opens the `KbFile.path`, `sessionlar` searches the arg. */
+  /**
+   * `bugun` or `<tab>[:<arg>]` (`admin=`): `sessionlar` searches the arg; `dosyalar` and the four old tabs
+   * it took over (`projeler`, `hafiza`, `bilgi`, `raporlar`) are `FilesPage.show`.
+   */
   show(spec: string): void;
   /** Esc inside the card: true when a tab closed a question or stepped back a level itself. */
   back(): boolean;
   /** TASK-749: the open conversation's id, '' when another tab is open, null: no conversation. */
   mapFocus(): string | null;
   render(): void;
-  /** The store changed (the KB tabs only refresh the session count: a redraw would lose the scroll). */
+  /** The store changed. */
   refresh(): void;
   settled(): Promise<void>;
   dispose(): void;
 }
 
-/** What is on screen: a tab of the links, or Bugün. */
-type Tab = AdminTab | 'bugun';
-type SessView = 'liste' | 'cizelge' | 'zamanli' | 'studyo';
+/** What is on screen; İşler and Ayarlar are views of `sessionlar`, as their links are. */
+type Tab = 'bugun' | 'sessionlar' | 'sohbet' | 'dosyalar';
+type SessView = 'liste' | 'cizelge' | SettingsView;
 
-const SETTINGS = [...S.views.filter(([id]) => id === 'zamanli'), STUDIO.view] as const;
-const FILES = A.tabs.filter(([id]) => id !== 'sohbet' && id !== 'sessionlar');
-const isKb = (t: Tab): t is KbTab =>
-  t !== 'bugun' && t !== 'sohbet' && t !== 'projeler' && t !== 'sessionlar';
+/** Tabs whose links Dosyalar answers. */
+const FILE_LINKS: readonly string[] = ['dosyalar', 'projeler', 'hafiza', 'bilgi', 'raporlar'];
+const isSetting = (v: SessView): v is SettingsView => v !== 'liste' && v !== 'cizelge';
 
 /**
  * `slots`: elements of the panel that a screen shows (the inbox, the timeline); `give`: its "Yeni iş
@@ -108,19 +109,12 @@ export function createBoard(
       .join('')}</div>`;
   el.innerHTML = `
     <div class="mar-board-bar">
-      ${row('mar-sub-files', FRAME.filesLabel, FILES)}
-      ${row('mar-sub-set', FRAME.settingsLabel, SETTINGS)}
+      ${row('mar-sub-set', FRAME.settingsLabel, SETTINGS.views)}
       ${row('mar-sub-jobs', FRAME.sections[1][1], [
         ['liste', FRAME.toList],
         ['cizelge', FRAME.toLine],
       ])}
-      <div class="mar-rep-views" role="group" aria-label="${esc(R.viewsLabel)}" hidden>${R.views
-        .map(
-          ([id, label]) =>
-            `<button class="mar-asf" type="button" data-view="${id}" aria-pressed="false">${esc(label)}</button>`,
-        )
-        .join('')}</div>
-      <input class="mar-admin-search" type="search" spellcheck="false" autocomplete="off">
+      <input class="mar-admin-search" type="search" spellcheck="false" autocomplete="off" placeholder="${esc(A.sessions.placeholder)}" aria-label="${esc(A.sessions.placeholder)}">
     </div>
     <div class="mar-admin-body"><div class="mar-today"></div></div>`;
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
@@ -128,55 +122,31 @@ export function createBoard(
   const bar = q<HTMLElement>('.mar-board-bar');
   const body = q<HTMLElement>('.mar-admin-body');
   const todayEl = q<HTMLElement>('.mar-today');
-  const viewsEl = q<HTMLElement>('.mar-rep-views');
   const subs = {
-    dosyalar: q<HTMLElement>('.mar-sub-files'),
     ayarlar: q<HTMLElement>('.mar-sub-set'),
     isler: q<HTMLElement>('.mar-sub-jobs'),
   };
   const schedBtn = q<HTMLElement>('[data-sub="zamanli"]');
 
   let tab: Tab = 'bugun';
-  /** The last screen of Dosyalar: the menu opens it again. */
-  let filesTab: AdminTab = 'projeler';
-  let setView: SessView = 'zamanli';
+  /** The last view of Ayarlar: the menu opens it again. */
+  let setView: SettingsView = 'zamanli';
   let waiting = -1;
-  let kbQuery = '';
-  /** The view of the Raporlar tab. */
-  let view: (typeof R.views)[number][0] = 'ozet';
-  /** The view of the `sessionlar` tab: two of them stand in İşler, two in Ayarlar. */
+  /** The view of the `sessionlar` tab: two of them stand in İşler, the rest in Ayarlar. */
   let sessView: SessView = 'liste';
   /** Back from a job to Bugün: the job whose row takes the keyboard. */
   let standOn: string | null = null;
   const section = (): FrameSection =>
-    tab === 'bugun' || tab === 'sohbet'
-      ? tab
-      : tab !== 'sessionlar'
-        ? 'dosyalar'
-        : sessView === 'zamanli' || sessView === 'studyo'
-          ? 'ayarlar'
-          : 'isler';
-  const summary = (): boolean => tab === 'raporlar' && view === 'ozet';
-  const kbShown = (): boolean => isKb(tab) && !summary();
-  let searchTimer: ReturnType<typeof setTimeout> | null = null;
+    tab !== 'sessionlar' ? tab : isSetting(sessView) ? 'ayarlar' : 'isler';
 
-  const projects = createProjectsTab(o, (id) => openChat(id));
-  const jobs = createJobsTab({ ...o, openChat: (id) => openChat(id) }, projects.projects, () =>
+  const files = createFilesPage(o, (id) => openChat(id));
+  const jobs = createJobsTab({ ...o, openChat: (id) => openChat(id) }, files.projects, () =>
     syncSearch(),
   );
-  const schedule = createScheduleView({ ...o, openChat: (id) => openChat(id) }, projects.projects);
+  const schedule = createScheduleView({ ...o, openChat: (id) => openChat(id) }, files.projects);
   const studio = createStudioView(o);
-  const chat = createChatTab({ ...o, openJob: (id) => openJob(id) }, projects.projects);
-  const kb = createKbView(o, {
-    tab: () => (kbShown() ? (tab as KbTab) : null),
-    setTab: (t) => {
-      // a report file opened (search hit, link): the files view shows it
-      if (t === 'raporlar') view = 'dosyalar';
-      tab = t;
-    },
-    render: () => render(),
-  });
-  const report = createReportView(o, projects.projects);
+  const chat = createChatTab({ ...o, openJob: (id) => openJob(id) }, files.projects);
+  const look = createLookView();
   const today = createTodayPage(
     {
       ...o,
@@ -221,9 +191,7 @@ export function createBoard(
       .find((e) => !e.closest('[hidden]'))
       ?.focus({ preventScroll: true });
   }
-  kb.el.hidden = true;
-  report.el.hidden = true;
-  body.append(chat.el, projects.el, jobs.el, slots.line, schedule.el, studio.el, kb.el, report.el);
+  body.append(chat.el, jobs.el, slots.line, files.el, schedule.el, studio.el, look.el);
 
   const title = (): string =>
     (FRAME.sections.find(([id]) => id === section()) ?? FRAME.sections[0])[1];
@@ -248,8 +216,7 @@ export function createBoard(
   };
   function render(): void {
     const sec = section();
-    if (sec === 'dosyalar') filesTab = tab as AdminTab;
-    if (sec === 'ayarlar') setView = sessView;
+    if (isSetting(sessView) && sec === 'ayarlar') setView = sessView;
     for (const b of secBtns) {
       const on = b.dataset.sec === sec;
       b.setAttribute('aria-selected', String(on));
@@ -257,9 +224,8 @@ export function createBoard(
       b.tabIndex = on ? 0 : -1;
     }
     for (const [id, e] of Object.entries(subs)) e.hidden = id !== sec;
-    const sub = tab === 'sessionlar' ? sessView : tab;
     for (const b of bar.querySelectorAll<HTMLButtonElement>('[data-sub]'))
-      b.setAttribute('aria-pressed', String(b.dataset.sub === sub));
+      b.setAttribute('aria-pressed', String(b.dataset.sub === sessView));
 
     const board = tab === 'sessionlar' && sessView === 'liste';
     const onToday = tab === 'bugun';
@@ -271,24 +237,18 @@ export function createBoard(
     todayEl.hidden = !onToday;
     today.el.hidden = over;
     chat.el.hidden = tab !== 'sohbet';
-    projects.el.hidden = tab !== 'projeler';
+    files.el.hidden = tab !== 'dosyalar';
     jobs.el.hidden = !board && !over;
     slots.line.hidden = tab !== 'sessionlar' || sessView !== 'cizelge';
     schedule.el.hidden = tab !== 'sessionlar' || sessView !== 'zamanli';
     studio.el.hidden = tab !== 'sessionlar' || sessView !== 'studyo';
-    // the search is the list's
-    search.hidden =
-      tab === 'bugun' || tab === 'sohbet' || (tab === 'sessionlar' && sessView !== 'liste');
-    bar.hidden = tab === 'bugun' || tab === 'sohbet';
-    const fresh = kb.el.hidden === true;
-    kb.el.hidden = !kbShown();
-    report.el.hidden = !summary();
-    viewsEl.hidden = tab !== 'raporlar';
-    for (const b of viewsEl.querySelectorAll<HTMLButtonElement>('[data-view]'))
-      b.setAttribute('aria-pressed', String(b.dataset.view === view));
+    look.el.hidden = tab !== 'sessionlar' || sessView !== 'goruntu';
+    // the search is the list's; Dosyalar has its own
+    search.hidden = !board;
+    bar.hidden = tab !== 'sessionlar';
     renderAlert();
     if (tab === 'sohbet') chat.render();
-    else if (tab === 'projeler') projects.render();
+    else if (tab === 'dosyalar') files.render();
     else if (onToday) {
       if (over) {
         const had = jobs.el.contains(document.activeElement);
@@ -307,17 +267,12 @@ export function createBoard(
     else if (tab === 'sessionlar') {
       if (sessView === 'zamanli') schedule.render();
       else if (sessView === 'studyo') studio.render();
-    } else if (summary()) report.render();
-    else kb.render(tab as KbTab, fresh);
+      else if (sessView === 'goruntu') look.render();
+    }
   }
-  /** The search field shows the active tab's text: the sessions query or the KB search. */
+  /** The search field shows the text the board is filtered by. */
   function syncSearch(): void {
-    const sess = tab === 'sessionlar' || tab === 'bugun';
-    const want = sess ? jobs.query : kbQuery;
-    if (search.value !== want) search.value = want;
-    const ph = sess ? A.sessions.placeholder : A.search.placeholder;
-    search.placeholder = ph;
-    search.setAttribute('aria-label', ph);
+    if (search.value !== jobs.query) search.value = jobs.query;
   }
   const setTab = (t: Tab): void => {
     if (t === tab) return;
@@ -326,7 +281,7 @@ export function createBoard(
     tab = t;
     // no search field there: nothing may be filtered unseen
     if (t === 'bugun') jobs.query = '';
-    if (isKb(t)) kb.retry();
+    if (t === 'dosyalar') files.enter();
     syncSearch();
     render();
   };
@@ -361,8 +316,8 @@ export function createBoard(
   const openSection = (id: FrameSection): void => {
     // the menu leads to the page, not to the job over it
     if (id === 'bugun' && !onTodayPage()) jobs.query = '';
-    if (id === 'bugun' || id === 'sohbet') setTab(id);
-    else if (id === 'dosyalar') setTab(filesTab);
+    if (id === 'dosyalar' && tab === id) files.home();
+    if (id === 'bugun' || id === 'sohbet' || id === 'dosyalar') setTab(id);
     else setSessView(id === 'ayarlar' ? setView : 'liste');
     o.onSection();
   };
@@ -383,34 +338,13 @@ export function createBoard(
   const onSub = (e: MouseEvent): void => {
     const v = (e.target as Element).closest<HTMLElement>('[data-sub]')?.dataset.sub;
     if (!v) return;
-    if (FILES.some(([id]) => id === v)) setTab(v as AdminTab);
-    else setSessView(v as SessView);
+    setSessView(v as SessView);
     o.onSection();
   };
   const onSearch = (): void => {
-    if (tab === 'sessionlar') {
-      jobs.query = search.value;
-      return render();
-    }
-    kbQuery = search.value;
-    if (searchTimer) clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-      searchTimer = null;
-      // a KB search from the projects shows its hits
-      const searching = kbQuery.trim().length >= A.search.minChars;
-      if (tab === 'projeler' && searching) tab = 'hafiza';
-      if (summary() && searching) view = 'dosyalar';
-      kb.search(kbQuery);
-    }, A.search.debounceMs);
-  };
-  const onViews = (e: MouseEvent): void => {
-    const v = (e.target as Element).closest<HTMLElement>('[data-view]')?.dataset.view;
-    if (!v || v === view) return;
-    view = v as typeof view;
-    if (view === 'dosyalar') kb.retry();
+    jobs.query = search.value;
     render();
   };
-  viewsEl.addEventListener('click', onViews);
   menu.addEventListener('click', onMenu);
   menuList.addEventListener('keydown', onMenuKey);
   bar.addEventListener('click', onSub);
@@ -452,17 +386,28 @@ export function createBoard(
         const m = /^@is,(.+)$/.exec(arg);
         if (m) jobs.open(m[1]);
       }
-      if (A.tabs.some(([id]) => id === t)) tab = t as AdminTab;
+      if (t === 'sessionlar' || t === 'sohbet') tab = t;
+      if (FILE_LINKS.includes(t)) {
+        tab = 'dosyalar';
+        files.show(t, arg);
+      }
       if (t === 'sessionlar') {
         // `sessionlar:@cizelge` (TASK-756, the timeline),
         // `sessionlar:@zamanli[,<ScheduleView.show>]`, `sessionlar:@studyo[,<StudioView.show>]`,
+        // `sessionlar:@goruntu` (TASK-760),
         // `sessionlar:@is,<job id>` (TASK-744); `@menu|@cevap|@tekrar,<job id>` and
         // `@sabit|@arsiv,<id~id>` (TASK-745, `JobsTab.show`)
-        const m = /^@(cizelge|zamanli|studyo|is|menu|cevap|tekrar|sabit|arsiv)(?:,(.*))?$/.exec(
-          arg,
-        );
+        const m =
+          /^@(cizelge|zamanli|studyo|goruntu|is|menu|cevap|tekrar|sabit|arsiv)(?:,(.*))?$/.exec(
+            arg,
+          );
         sessView =
-          m?.[1] === 'cizelge' || m?.[1] === 'zamanli' || m?.[1] === 'studyo' ? m[1] : 'liste';
+          m?.[1] === 'cizelge' ||
+          m?.[1] === 'zamanli' ||
+          m?.[1] === 'studyo' ||
+          m?.[1] === 'goruntu'
+            ? m[1]
+            : 'liste';
         jobs.query = m ? '' : arg;
         if (m?.[1] === 'is') jobs.open(m[2] ?? '');
         else if (sessView === 'zamanli' || sessView === 'studyo') {
@@ -471,57 +416,35 @@ export function createBoard(
       }
       // `sohbet:<conversation id>|@new|@off` (TASK-743)
       if (t === 'sohbet') chat.show(arg);
-      // `raporlar:<KbFile.path>` opens that file; `raporlar` and `raporlar:@…` the computed report
-      if (t === 'raporlar') {
-        view = arg && !arg.startsWith('@') ? 'dosyalar' : 'ozet';
-        if (view === 'ozet') report.show(arg);
-      }
       syncSearch();
-      if (arg && kbShown()) kb.openPath(arg);
-      else if (o.active()) render();
-      if (arg && tab === 'projeler') {
-        // `projeler:<id>` asks to remove it, `projeler:<id>,<island>` opens its start form,
-        // `projeler:@marka,<BrandView.show>` a brand's knowledge (TASK-738)
-        const [id, isle] = arg.split(',');
-        if (id === '@marka') projects.showBrand(arg.slice(id.length + 1));
-        else if (isle) projects.openStart(id, isle);
-        else projects.confirmRemove(id);
-      }
+      if (o.active()) render();
     },
     render,
     // TASK-749: the conversation whose route the map shows; '' on another tab
     mapFocus: () => (tab === 'sohbet' ? chat.current() || null : ''),
     back: () => {
       if (tab === 'sohbet') return chat.back();
-      if (tab === 'projeler') return projects.back();
+      if (tab === 'dosyalar') return files.back();
       if (tab === 'bugun') return jobs.back();
-      if (tab !== 'sessionlar') return false;
       return sessView === 'zamanli'
         ? schedule.back()
         : sessView === 'studyo'
           ? studio.back()
           : sessView === 'liste' && jobs.back();
     },
-    refresh() {
-      if (!isKb(tab) || summary()) render();
-      else renderAlert();
-    },
-    settled: () => kb.settled(),
+    refresh: render,
+    settled: () => files.settled(),
     dispose() {
-      if (searchTimer) clearTimeout(searchTimer);
       menu.removeEventListener('click', onMenu);
       menuList.removeEventListener('keydown', onMenuKey);
-      viewsEl.removeEventListener('click', onViews);
       bar.removeEventListener('click', onSub);
-      report.dispose();
       schedule.dispose();
       studio.dispose();
       chat.dispose();
       search.removeEventListener('input', onSearch);
       today.dispose();
-      projects.dispose();
+      files.dispose();
       jobs.dispose();
-      kb.dispose();
       menu.remove();
       el.remove();
     },

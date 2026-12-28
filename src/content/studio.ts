@@ -16,15 +16,14 @@ export const STUDIO = {
   /** A preview older than this is not written. */
   previewMs: 10 * 60_000,
 
-  view: ['studyo', 'Agent · Skill'] as const,
-  title: 'Agent ve skill stüdyosu',
-  islands: 'Ada',
+  title: 'Agent’lar ve skill’ler',
+  islands: 'Hangi adanın?',
   kinds: {
     agent: {
       title: 'Agent’lar',
       one: 'agent',
       add: 'Yeni agent',
-      what: 'Adada bir işi baştan sona yürütebilen ya da bir işin yardım isteyebildiği rol: kendi talimatı, araçları ve modeli olur.',
+      what: 'Agent, adada bir işi baştan sona yapan ekip üyesidir: ne yapacağını ve neleri kullanabileceğini kendi talimatı söyler.',
       empty: 'Bu adada henüz agent yok.',
       body: 'Talimat',
       bodyHint: 'Kim olduğu, işi hangi sırayla yaptığı, neyi yapmadığı, raporun biçimi.',
@@ -35,7 +34,7 @@ export const STUDIO = {
       title: 'Skill’ler',
       one: 'skill',
       add: 'Yeni skill',
-      what: 'Adadaki işlerin gerektiğinde açıp uyguladığı yönerge: bir işin adımları, kuralları, kontrol listesi.',
+      what: 'Skill, agent’ların gerektiğinde açıp uyduğu yönergedir: bir işin adımları, kuralları, kontrol listesi.',
       empty: 'Bu adada henüz skill yok.',
       body: 'Yönerge',
       bodyHint: 'Adımlar, kurallar, bitince neyin kontrol edileceği.',
@@ -62,8 +61,6 @@ export const STUDIO = {
   templatesNote: 'Formu doldurur, hiçbir şey yazmaz.',
   create: { agent: 'Yeni agent', skill: 'Yeni skill' } satisfies Record<StudioKind, string>,
   editing: (name: string): string => `Düzenle: ${name}`,
-  show: 'Göster',
-  hide: 'Gizle',
   edit: 'Düzenle',
   remove: 'Kaldır',
   cancel: 'Vazgeç',

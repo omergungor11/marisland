@@ -1,3 +1,4 @@
+import { FILES } from '../content/files.ts';
 import { ADMIN } from '../content/fleet.ts';
 import { REPORT as R } from '../content/report.ts';
 import { SCHEDULE } from '../content/schedule.ts';
@@ -25,15 +26,19 @@ import { glyphSvg, terminalMark } from '../fleet/rows.ts';
 import { stateGlyph } from '../fleet/state.ts';
 import { THEME_IDS } from '../world/types.ts';
 import type { BoardContext } from './board-context.ts';
+import { setHtml } from './dom.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
- * Raporlar → Özet (TASK-732): a day or a week of the fleet or one island, as tiles, a chart per day,
- * a table per island and short lists. The numbers are `fleet/report.ts`; the export is made here,
+ * Dosyalar → the report (TASK-732): a day or a week of the fleet or one island. First the counts every
+ * page shows, then what finished and what broke off (TASK-760); cost, turns, steps, the islands and the
+ * projects are in a fold. The numbers are `fleet/report.ts`; the export is made here,
  * in the browser.
  */
 export interface ReportView {
   el: HTMLElement;
+  /** "Bugünün raporu", as the period on screen is called. */
+  title(): string;
   render(): void;
   /** Deep link (`parseReportSpec`). */
   show(arg: string): void;
@@ -48,6 +53,9 @@ const chartGlyph = (s: ReportItem): string => {
   return `<i class="mar-rep-state" style="color:${g.color}">${g.svg}</i>`;
 };
 const share = (n: number, max: number): string => `${max > 0 ? (n / max) * 100 : 0}%`;
+
+/** The tiles of the fold; the others are the counts of `fleet/counts.ts`. */
+const TECHNICAL: ReadonlySet<string> = new Set(['work', 'cost', 'steps', 'turns']);
 
 export function createReportView(o: BoardContext, projects: () => FleetProject[]): ReportView {
   const el = document.createElement('div');
@@ -66,7 +74,7 @@ export function createReportView(o: BoardContext, projects: () => FleetProject[]
         <b class="mar-rep-period" aria-live="polite"></b>
         <button class="mar-asf" type="button" data-step="-1" aria-label="${esc(R.nextPeriod)}" title="${esc(R.nextPeriod)}">›</button>
       </span>
-      <select class="mar-asess-proj mar-rep-isle" aria-label="${esc(R.scopeLabel)}">${[
+      <select class="mar-rep-isle" aria-label="${esc(R.scopeLabel)}">${[
         ['', R.fleet],
         ...THEME_IDS.map((t) => [t, THEMES[t].displayName]),
       ]
@@ -74,13 +82,16 @@ export function createReportView(o: BoardContext, projects: () => FleetProject[]
         .join('')}</select>
       <span class="mar-rep-grp mar-rep-export">
         <span class="mar-rep-said" role="status"></span>
-        <button class="mar-asf" type="button" data-act="copy">${esc(R.copy)}</button>
-        <button class="mar-asf" type="button" data-act="save">${esc(R.download)}</button>
+        <button class="mar-asf" type="button" data-act="copy" title="${esc(R.copyHint)}">${esc(R.copy)}</button>
+        <button class="mar-asf" type="button" data-act="save" title="${esc(R.downloadHint)}">${esc(R.download)}</button>
       </span>
     </div>
-    <div class="mar-rep-body"></div>`;
+    <div class="mar-rep-body"></div>
+    <details class="mar-fold"><summary>${esc(FILES.details)}</summary><div class="mar-rep-rest"></div></details>`;
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
   const body = q<HTMLElement>('.mar-rep-body');
+  const fold = q<HTMLDetailsElement>('.mar-fold');
+  const rest = q<HTMLElement>('.mar-rep-rest');
   const periodEl = q<HTMLElement>('.mar-rep-period');
   const isle = q<HTMLSelectElement>('.mar-rep-isle');
   const prev = q<HTMLButtonElement>('[data-step="1"]');
@@ -91,7 +102,6 @@ export function createReportView(o: BoardContext, projects: () => FleetProject[]
   /** Lists the user opened past the cap. */
   const all = new Set<ListId>();
   let report: Report | null = null;
-  let html = '';
   let saidTimer: ReturnType<typeof setTimeout> | null = null;
 
   const build = (): Report => {
@@ -112,8 +122,9 @@ export function createReportView(o: BoardContext, projects: () => FleetProject[]
   const disc = (t: FleetIsland): string =>
     `<i class="mar-asrow-disc" style="--acc:${o.accents[t]}"></i>`;
 
-  const tiles = (r: Report): string =>
+  const tiles = (r: Report, technical: boolean): string =>
     `<dl class="mar-rep-tiles">${reportTiles(r)
+      .filter((t) => TECHNICAL.has(t.id) === technical)
       .map((t) => {
         const arrow = t.dir ? (t.dir > 0 ? '▲ ' : '▼ ') : '';
         const note = t.note ? `<dd class="mar-rep-was">${esc(t.note)}</dd>` : '';
@@ -194,19 +205,17 @@ export function createReportView(o: BoardContext, projects: () => FleetProject[]
   };
 
   const view = (r: Report): string => {
+    const days = `<div class="mar-rep-grid">${chart(r)}</div>`;
+    // the chart stays: it is the way to a day that has something
+    if (reportEmpty(r)) return `<p class="mar-rep-empty">${esc(R.empty)}</p>${days}`;
+    return `${tiles(r, false)}<div class="mar-rep-grid">${listCard(r, 'done')}${listCard(r, 'failed')}${listCard(r, 'open')}</div>${days}`;
+  };
+  const technical = (r: Report): string => {
     const notes = reportNotes(r);
     const foot = notes.length ? `<p class="mar-rep-notes">${esc(notes.join(' '))}</p>` : '';
-    if (reportEmpty(r))
-      // the chart stays: it is the way to a day that has something
-      return `<p class="mar-rep-empty">${esc(R.empty)}</p><div class="mar-rep-grid">${chart(r)}</div>${foot}`;
-    const lists = `${listCard(r, 'done')}${listCard(r, 'open')}${listCard(r, 'failed')}`;
-    const rest = `${longest(r)}${projectCard(r)}`;
-    // a day is read for what was done, a week for its shape: the chart leads only there
-    const cards =
-      r.spec.kind === 'day'
-        ? `${lists}${rest}${islandTable(r)}${chart(r)}`
-        : `${chart(r)}${lists}${islandTable(r)}${rest}`;
-    return `${tiles(r)}<div class="mar-rep-grid">${cards}</div>${foot}`;
+    return reportEmpty(r)
+      ? foot
+      : `${tiles(r, true)}<div class="mar-rep-grid">${longest(r)}${projectCard(r)}${islandTable(r)}</div>${foot}`;
   };
 
   const render = (): void => {
@@ -218,16 +227,10 @@ export function createReportView(o: BoardContext, projects: () => FleetProject[]
     // a disabled button drops the focus: aria-disabled keeps the keyboard where it is
     prev.setAttribute('aria-disabled', String(!r.older));
     next.setAttribute('aria-disabled', String(spec.back === 0));
-    const markup = view(r);
-    if (markup === html) return;
-    html = markup;
-    const active = document.activeElement;
-    const key = active && body.contains(active) ? (active as HTMLElement).dataset.k : undefined;
-    body.innerHTML = markup;
-    if (key)
-      body.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"]`)?.focus({
-        preventScroll: true,
-      });
+    setHtml(body, view(r));
+    const more = technical(r);
+    fold.hidden = !more;
+    setHtml(rest, more);
   };
 
   const say = (text: string): void => {
@@ -290,12 +293,24 @@ export function createReportView(o: BoardContext, projects: () => FleetProject[]
   isle.addEventListener('change', onIsle);
   return {
     el,
+    title: () =>
+      R.title[
+        spec.kind === 'week'
+          ? 'week'
+          : spec.back === 0
+            ? 'today'
+            : spec.back === 1
+              ? 'yesterday'
+              : 'day'
+      ],
     render,
     show(arg) {
       const next = parseReportSpec(arg);
       if (!next) return;
       spec = next;
       all.clear();
+      fold.open = false;
+      el.scrollTop = 0;
     },
     dispose() {
       if (saidTimer) clearTimeout(saidTimer);

@@ -1,346 +1,199 @@
-import { ADMIN as A, type AdminTab } from '../content/fleet.ts';
-import {
-  groupHits,
-  isStale,
-  kbTabOf,
-  resolveLink,
-  tabFiles,
-  type KbTreeResponse,
-} from '../fleet/kb.ts';
-import type { KbDoc, KbFile, KbHit } from '../fleet/protocol.ts';
-import { findFolded } from '../fleet/search-fold.ts';
+import { ADMIN } from '../content/fleet.ts';
+import { FILES as T } from '../content/files.ts';
+import { THEMES } from '../content/themes.ts';
+import { fileKindOf, fileTitle } from '../fleet/files.ts';
+import { isStale, resolveLink, type KbTreeResponse } from '../fleet/kb.ts';
+import type { KbDoc, KbFile } from '../fleet/protocol.ts';
+import { relTime } from '../fleet/sessions.ts';
 import type { BoardContext } from './board-context.ts';
 import { escHtml as esc, renderMd } from './md.ts';
 
-export type KbTab = Exclude<AdminTab, 'sohbet' | 'projeler' | 'sessionlar'>;
-
 /**
- * Hafıza / Bilgi / Raporlar (M43 TASK-585): sources → files ("eski" badge past `staleDays`) →
- * document (frontmatter chips + `renderMd`); `[[name]]` opens the file it names. A search groups its
- * hits by file in place of the file list; a hit opens the document at its line.
+ * Dosyalar → one file (M43 TASK-585, a page of its own since TASK-760): what it is, whose and since
+ * when, its text, and the rest (path, size, the head's fields) in a fold. `[[name]]` opens the file it
+ * names. The title and the way back are the page's (`files.ts`).
  */
-export interface KbView {
+export interface DocView {
   el: HTMLElement;
-  /** Draws tab `t` (loads the file tree the first time); `fresh`: another tab was on screen before. */
-  render(t: KbTab, fresh: boolean): void;
-  /** A tab was picked: after a failed load try again, the bridge may be up now. */
+  /** The file to show; `line`: the search hit to scroll to. */
+  show(path: string, line?: number): void;
+  render(): void;
+  /** After a failed load: ask again. */
   retry(): void;
-  search(text: string): void;
-  /** Deep link: open `path` once the tree is there, its source filter set. */
-  openPath(path: string): void;
-  /** Resolves once the pending loads (tree, document) are done. */
-  settled(): Promise<void>;
   dispose(): void;
 }
 
-export interface KbHooks {
-  /** The KB tab on screen, null while another tab is. */
-  tab(): KbTab | null;
-  /** A document of another kind opened: move to its tab (no render). */
-  setTab(t: KbTab): void;
-  render(): void;
+export interface DocHooks {
+  tree(): KbTreeResponse | null;
+  /** A link to another file was pressed. */
+  open(path: string): void;
+  /** Tells the page about a load, so a capture can wait for it. */
+  track(p: Promise<unknown>): void;
 }
 
-/** Search text in a hit line, marked (escaped first). */
-function markHit(text: string, q: string): string {
-  const m = findFolded(text, q);
-  if (!m) return esc(text);
-  const [from, to] = m;
-  return `${esc(text.slice(0, from))}<mark>${esc(text.slice(from, to))}</mark>${esc(text.slice(to))}`;
-}
+const code = (text: string): string => `<code>${esc(text)}</code>`;
 
-export function createKbView(o: BoardContext, hooks: KbHooks): KbView {
-  const el = document.createElement('div');
-  el.className = 'mar-admin-kbwrap';
-  el.innerHTML =
-    '<div class="mar-admin-kb"><div class="mar-admin-src"></div><div class="mar-admin-files"></div><article class="mar-admin-doc"></article></div><div class="mar-admin-state" hidden></div>';
-  const [kbEl, stateEl] = el.children as unknown as HTMLElement[];
-  const [srcEl, filesEl, docEl] = kbEl.children as unknown as HTMLElement[];
-  const render = hooks.render;
-
-  let tree: KbTreeResponse | null = null;
-  let treeState: 'idle' | 'loading' | 'ok' | 'error' = 'idle';
-  let busy: Promise<unknown> = Promise.resolve();
-  const track = (p: Promise<unknown>): void => {
-    busy = Promise.all([busy, p.catch(() => undefined)]);
-  };
-  /** Source filter ('' = all) per tab, the shown file and its document. */
-  const source: Record<KbTab, string> = { hafiza: '', bilgi: '', raporlar: '' };
-  let docPath = '';
+export function createDocView(o: BoardContext, hooks: DocHooks): DocView {
+  const el = document.createElement('article');
+  el.className = 'mar-doc';
+  let path = '';
+  let line = -1;
   let doc: KbDoc | null = null;
-  let docLine = -1;
-  let docSeq = 0;
-  let query = '';
-  let hits: KbHit[] | null = null;
-  let searchSeq = 0;
+  let state: 'loading' | 'ok' | 'missing' | 'failed' = 'loading';
+  let seq = 0;
+  /** What is drawn; the same again keeps the scroll. */
+  let drawn = '';
 
-  const loadTree = (): void => {
-    // once per idle state: a failed load waits for the next tab change (`retry`)
-    if (!o.kb || treeState !== 'idle') return;
-    treeState = 'loading';
-    const p = o.kb.tree().then(
-      (t) => {
-        tree = t;
-        treeState = 'ok';
-        if (o.active()) render();
-      },
-      () => {
-        treeState = 'error';
-        if (o.active()) render();
-      },
-    );
-    track(p);
-  };
-  const fileOf = (path: string): KbFile | undefined => tree?.files.find((f) => f.path === path);
-  const srcDisc = (id: string): string => {
-    const s = tree?.sources.find((x) => x.id === id);
-    return s?.island ? o.accents[s.island] : A.kb.neutralDisc;
-  };
-  const srcOrder = (): string[] => tree?.sources.map((x) => x.id) ?? [];
-  const srcLabel = (id: string): string => tree?.sources.find((x) => x.id === id)?.label ?? id;
-
-  const openDoc = (path: string, line = -1): void => {
-    const f = fileOf(path);
-    if (f) {
-      const t = kbTabOf(f.kind);
-      if (hooks.tab() !== t) hooks.setTab(t);
-      if (source[t] && source[t] !== f.source) source[t] = f.source;
-    }
-    docPath = path;
-    docLine = line;
-    const seq = ++docSeq;
-    if (doc?.file.path === path) {
-      render();
+  const load = (): void => {
+    const n = ++seq;
+    doc = null;
+    state = 'loading';
+    if (!o.kb) {
+      state = 'failed';
       return;
     }
-    doc = null;
-    if (!o.kb) return;
-    const p = o.kb.doc(path).then(
-      (d) => {
-        if (seq !== docSeq) return;
-        doc = d;
-        if (o.active()) render();
-      },
-      () => {
-        if (seq !== docSeq) return;
-        doc = null;
-        if (o.active()) render();
-      },
+    hooks.track(
+      o.kb.doc(path).then(
+        (d) => {
+          if (n !== seq) return;
+          doc = d;
+          state = d ? 'ok' : 'missing';
+          if (o.active()) render();
+        },
+        () => {
+          if (n !== seq) return;
+          state = 'failed';
+          if (o.active()) render();
+        },
+      ),
     );
-    track(p);
+  };
+
+  const headHtml = (f: KbFile): string => {
+    const now = o.now();
+    const src = hooks.tree()?.sources.find((s) => s.id === f.source);
+    const island = f.island ?? src?.island;
+    const owner = island
+      ? THEMES[island].displayName
+      : (T.owner.names[f.source] ?? src?.label ?? f.source);
+    const meta = [
+      T.kind[fileKindOf(f.kind)],
+      owner,
+      T.doc.changed(relTime(f.mtime, now, o.tzMin(now))),
+    ];
+    return `<p class="mar-doc-meta">${esc(meta.join(' · '))}</p>${
+      f.description ? `<p class="mar-doc-about">${esc(f.description)}</p>` : ''
+    }${isStale(f, now) ? `<p class="mar-doc-stale">${esc(T.doc.stale(ADMIN.staleDays))}</p>` : ''}`;
+  };
+  const detailsHtml = (d: KbDoc): string => {
+    const f = d.file;
+    const fact = (k: string, v: string): string => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
+    const head = Object.entries(d.frontmatter).filter(([k]) => k !== 'name' && k !== 'description');
+    return `<details class="mar-fold"><summary>${esc(T.details)}</summary><dl class="mar-facts">${fact(T.doc.path, code(f.path))}${fact(T.doc.fileKind, esc(ADMIN.kb.kind[f.kind]))}${fact(T.doc.size, esc(ADMIN.kb.size(f.size)))}${head.map(([k, v]) => fact(k, esc(v))).join('')}</dl></details>`;
+  };
+  const docHtml = (d: KbDoc): string => {
+    const f = d.file;
+    const body = !d.text.trim()
+      ? `<p class="mar-fl-say">${esc(T.doc.empty)}</p>`
+      : f.path.endsWith('.json')
+        ? `<pre data-line="1"><code>${esc(d.text)}</code></pre>`
+        : renderMd(d.text);
+    return `<header>${headHtml(f)}</header><div class="mar-md">${body}</div>${detailsHtml(d)}`;
+  };
+
+  const settle = (d: KbDoc): void => {
+    const f = d.file;
+    // the text's opening `# Title` repeats the page's title
+    const h1 = el.querySelector<HTMLElement>('.mar-md > h1:first-child');
+    const said = h1?.textContent?.trim();
+    if (h1 && (said === f.title.trim() || said === fileTitle(f))) h1.remove();
+    // links that lead nowhere read muted
+    const tree = hooks.tree();
+    for (const a of el.querySelectorAll<HTMLElement>('.mar-md-wiki, .mar-md-ref')) {
+      const to = tree && resolveLink(tree.files, linkName(a), f.source);
+      if (to) {
+        // a link that says only the file's name says its title instead
+        if (a.textContent === a.dataset.link) a.textContent = fileTitle(to);
+        a.tabIndex = 0;
+        a.setAttribute('role', 'link');
+        continue;
+      }
+      a.classList.add('mar-md-dead');
+      a.title = T.doc.deadLink;
+    }
+    el.scrollTop = 0;
+    if (line <= 0) return;
+    let best: HTMLElement | null = null;
+    let bestLine = -1;
+    for (const b of el.querySelectorAll<HTMLElement>('.mar-md [data-line]')) {
+      const l = Number(b.dataset.line);
+      if (l <= line && l >= bestLine) {
+        best = b;
+        bestLine = l;
+      }
+    }
+    if (!best) return;
+    best.classList.add('mar-md-hit');
+    el.scrollTop = Math.max(0, best.offsetTop - 36);
+  };
+  const linkName = (a: HTMLElement): string =>
+    a.dataset.link ?? (a.dataset.ref ?? '').replace(/^.*\//, '');
+
+  function render(): void {
+    if (!path) return;
+    const key = `${path}|${state}|${line}|${hooks.tree() ? 1 : 0}`;
+    if (key === drawn) return;
+    drawn = key;
+    if (doc) {
+      el.innerHTML = docHtml(doc);
+      settle(doc);
+      return;
+    }
+    const failed = state === 'failed';
+    const text = failed ? T.doc.failed : state === 'missing' ? T.doc.missing : T.doc.loading;
+    el.innerHTML = `<p class="mar-fl-say" role="status">${esc(text)}</p>${failed ? `<button class="mar-fl-btn" type="button" data-act="retry">${esc(T.off.retry)}</button>` : ''}`;
+  }
+
+  const retry = (): void => {
+    if (!path || state !== 'failed') return;
+    load();
     render();
   };
-
-  const renderSources = (t: KbTab): void => {
-    if (!tree) return;
-    const files = tabFiles(tree.files, t, '', srcOrder());
-    const count = (id: string): number => files.filter((f) => !id || f.source === id).length;
-    const rows = [
-      { id: '', label: A.kb.allSources, disc: '' },
-      ...tree.sources
-        .filter((s) => count(s.id) > 0)
-        .map((s) => ({ id: s.id, label: s.label, disc: srcDisc(s.id) })),
-    ];
-    srcEl.innerHTML = rows
-      .map(
-        (r) =>
-          `<button class="mar-asrc" type="button" data-src="${esc(r.id)}" aria-pressed="${source[t] === r.id}">${r.disc ? `<i class="mar-asrc-disc" style="background:${r.disc}"></i>` : '<i class="mar-asrc-disc mar-asrc-all"></i>'}<span>${esc(r.label)}</span><em>${count(r.id)}</em></button>`,
-      )
-      .join('');
-  };
-  const fileRow = (f: KbFile, now: number): string => {
-    const chips = [
-      f.type ? `<span class="mar-atag mar-atag-type">${esc(f.type)}</span>` : '',
-      `<span class="mar-atag">${esc(A.kb.kind[f.kind])}</span>`,
-      isStale(f, now) ? `<span class="mar-atag mar-atag-stale">${esc(A.stale)}</span>` : '',
-      `<span class="mar-afile-size">${esc(A.kb.size(f.size))}</span>`,
-    ].join('');
-    const name = f.path.slice(f.path.indexOf('/') + 1);
-    return `<button class="mar-afile" type="button" data-path="${esc(f.path)}" aria-pressed="${f.path === docPath}" style="--acc:${srcDisc(f.source)}"><b>${esc(f.title)}</b><span class="mar-afile-path">${esc(name)}</span><span class="mar-afile-tags">${chips}</span></button>`;
-  };
-  const renderFiles = (t: KbTab): void => {
-    if (!tree) return;
-    const now = o.now();
-    if (hits) {
-      const groups = groupHits(
-        hits.filter((h) => !source[t] || h.path.startsWith(`${source[t]}/`)),
-      );
-      const total = groups.reduce((n, g) => n + g.total, 0);
-      filesEl.innerHTML = groups.length
-        ? `<div class="mar-ahits-head">${esc(A.search.count(total, groups.length))}</div>${groups
-            .map((g) => {
-              const f = fileOf(g.path);
-              return `<div class="mar-ahit" style="--acc:${srcDisc(f?.source ?? '')}"><button class="mar-ahit-file" type="button" data-path="${esc(g.path)}"><b>${esc(f?.title ?? g.path)}</b><span>${esc(srcLabel(f?.source ?? ''))}</span></button>${g.hits
-                .map(
-                  (h) =>
-                    `<button class="mar-ahit-line" type="button" data-path="${esc(h.path)}" data-hline="${h.line}"><em>${h.line || esc(A.search.header)}</em><span>${markHit(h.text, query.trim())}</span></button>`,
-                )
-                .join('')}</div>`;
-            })
-            .join('')}`
-        : `<p class="mar-aempty">${esc(A.search.empty)}</p>`;
-      return;
-    }
-    const files = tabFiles(tree.files, t, source[t], srcOrder());
-    filesEl.innerHTML = files.length
-      ? files.map((f) => fileRow(f, now)).join('')
-      : `<p class="mar-aempty">${esc(A.kb.noFiles)}</p>`;
-  };
-  /** What the document pane shows; a re-render with the same key keeps its scroll. */
-  let docKey = '';
-  const renderDoc = (): void => {
-    const key = `${docPath}|${doc ? 1 : 0}|${docLine}|${tree ? 1 : 0}`;
-    if (key === docKey) return;
-    docKey = key;
-    docEl.scrollTop = 0;
-    if (!docPath) {
-      docEl.innerHTML = `<p class="mar-aempty">${esc(A.kb.pick)}</p>`;
-      return;
-    }
-    if (!doc) {
-      docEl.innerHTML = `<p class="mar-aempty">${esc(A.kb.loading)}</p>`;
-      return;
-    }
-    const f = doc.file;
-    const fmChips = Object.entries(doc.frontmatter)
-      .filter(([k]) => k !== 'name' && k !== 'description')
-      .map(([k, v]) => `<span class="mar-atag"><i>${esc(k)}</i> ${esc(v)}</span>`)
-      .join('');
-    const stale = isStale(f, o.now())
-      ? `<span class="mar-atag mar-atag-stale">${esc(A.stale)}</span>`
-      : '';
-    const body = f.path.endsWith('.json')
-      ? `<pre data-line="1"><code>${esc(doc.text)}</code></pre>`
-      : renderMd(doc.text);
-    docEl.innerHTML = `<header class="mar-adoc-head" style="--acc:${srcDisc(f.source)}"><h2>${esc(f.title)}</h2>${f.description ? `<p>${esc(f.description)}</p>` : ''}<div class="mar-adoc-tags"><span class="mar-atag mar-atag-src"><i class="mar-asrc-disc" style="background:${srcDisc(f.source)}"></i>${esc(srcLabel(f.source))}</span>${fmChips}${stale}<code>${esc(f.path.slice(f.path.indexOf('/') + 1))}</code></div></header><div class="mar-md">${body}</div>`;
-    // the body's opening `# Title` repeats the header: drop it
-    const h1 = docEl.querySelector<HTMLElement>('.mar-md > h1:first-child');
-    if (h1 && h1.textContent?.trim() === f.title.trim()) h1.remove();
-    // unresolved [[links]] read muted
-    for (const a of docEl.querySelectorAll<HTMLElement>('.mar-md-wiki, .mar-md-ref')) {
-      const name = a.dataset.link ?? (a.dataset.ref ?? '').replace(/^.*\//, '');
-      if (!tree || !resolveLink(tree.files, name, f.source)) {
-        a.classList.add('mar-md-dead');
-        a.title = A.kb.unresolved;
-      }
-    }
-    // the body line of the hit (0: a frontmatter hit, the header at the top shows it)
-    if (docLine > 0) {
-      let best: HTMLElement | null = null;
-      let bestLine = -1;
-      for (const b of docEl.querySelectorAll<HTMLElement>('.mar-md [data-line]')) {
-        const l = Number(b.dataset.line);
-        if (l <= docLine && l >= bestLine) {
-          best = b;
-          bestLine = l;
-        }
-      }
-      if (best) {
-        best.classList.add('mar-md-hit');
-        docEl.scrollTop = Math.max(0, best.offsetTop - 36);
-      }
-    }
-  };
-  const renderKb = (t: KbTab): void => {
-    if (!o.kb || treeState === 'error') {
-      kbEl.hidden = true;
-      stateEl.hidden = false;
-      stateEl.innerHTML = `<div class="mar-astate"><b>${esc(A.kb.offline)}</b><p>${renderInline(A.kb.offlineHint)}</p></div>`;
-      return;
-    }
-    if (!tree) {
-      kbEl.hidden = true;
-      stateEl.hidden = false;
-      stateEl.innerHTML = `<div class="mar-astate"><p>${esc(A.kb.loading)}</p></div>`;
-      return;
-    }
-    stateEl.hidden = true;
-    kbEl.hidden = false;
-    renderSources(t);
-    renderFiles(t);
-    renderDoc();
-  };
-  const renderInline = (s: string): string =>
-    esc(s).replace(/`([^`]+)`/g, (_, c: string) => `<code>${c}</code>`);
-
-  const runSearch = (raw: string): void => {
-    query = raw;
-    const text = query.trim();
-    const seq = ++searchSeq;
-    if (text.length < A.search.minChars || !o.kb) {
-      hits = null;
-      render();
-      return;
-    }
-    const p = o.kb.search(text).then(
-      (h) => {
-        if (seq !== searchSeq) return;
-        hits = h;
-        if (o.active()) render();
-      },
-      () => {
-        if (seq !== searchSeq) return;
-        hits = [];
-        if (o.active()) render();
-      },
-    );
-    track(p);
-  };
-
-  const onKbClick = (e: MouseEvent): void => {
+  const onClick = (e: MouseEvent): void => {
     const t = e.target as Element;
-    const src = t.closest<HTMLElement>('[data-src]');
-    const tab = hooks.tab();
-    if (src && tab) {
-      source[tab] = src.dataset.src ?? '';
-      render();
-      return;
-    }
-    const line = t.closest<HTMLElement>('[data-hline]');
-    if (line?.dataset.path) {
-      return openDoc(line.dataset.path, Number(line.dataset.hline));
-    }
-    const file = t.closest<HTMLElement>('[data-path]');
-    if (file?.dataset.path) return openDoc(file.dataset.path);
-    const link = t.closest<HTMLElement>('.mar-md-wiki, .mar-md-ref');
-    if (link && tree && doc && !link.classList.contains('mar-md-dead')) {
-      const name = link.dataset.link ?? (link.dataset.ref ?? '').replace(/^.*\//, '');
-      const f = resolveLink(tree.files, name, doc.file.source);
-      if (f) openDoc(f.path);
-    }
+    if (t.closest('[data-act="retry"]')) return retry();
+    const a = t.closest<HTMLElement>('.mar-md-wiki, .mar-md-ref');
+    const tree = hooks.tree();
+    if (!a || !tree || !doc) return;
+    e.preventDefault();
+    const f = resolveLink(tree.files, linkName(a), doc.file.source);
+    if (f) hooks.open(f.path);
   };
+  /** Links between files have no address: Enter presses them. */
+  const onKey = (e: KeyboardEvent): void => {
+    const t = e.target as HTMLElement;
+    if (e.key !== 'Enter' || e.repeat || t.getAttribute('role') !== 'link') return;
+    e.preventDefault();
+    t.click();
+  };
+  el.addEventListener('click', onClick);
+  el.addEventListener('keydown', onKey);
 
-  kbEl.addEventListener('click', onKbClick);
   return {
     el,
-    render(t, fresh) {
-      if (fresh) docKey = ''; // the pane was hidden: its scroll is gone, go to the hit again
-      loadTree();
-      renderKb(t);
+    show(to, at = -1) {
+      // the same file again: its text may have changed meanwhile
+      const same = to === path && state === 'ok';
+      path = to;
+      line = at;
+      if (!same) drawn = '';
+      load();
     },
-    retry() {
-      if (treeState === 'error') treeState = 'idle';
-    },
-    search: runSearch,
-    openPath(path) {
-      loadTree();
-      // the source filter follows the file (so its list shows the neighbours)
-      const p = busy.then(() => {
-        const f = fileOf(path);
-        if (f) source[kbTabOf(f.kind)] = f.source;
-        openDoc(path);
-      });
-      track(p);
-    },
-    async settled() {
-      // a load may start another (tree → doc): wait until nothing new was queued
-      for (let b = busy; ; b = busy) {
-        await b;
-        if (b === busy) return;
-      }
-    },
+    render,
+    retry,
     dispose() {
-      kbEl.removeEventListener('click', onKbClick);
+      el.removeEventListener('click', onClick);
+      el.removeEventListener('keydown', onKey);
       el.remove();
     },
   };
