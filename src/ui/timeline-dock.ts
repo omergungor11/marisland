@@ -5,7 +5,6 @@ import { TERMINAL_VIEW, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import type { FleetSession } from '../fleet/protocol.ts';
-import { inboxItems, waitingJobs, waitingSummary } from '../fleet/inbox.ts';
 import {
   pendingGates,
   resultBar,
@@ -15,7 +14,6 @@ import {
 } from '../fleet/rows.ts';
 import { relTime } from '../fleet/sessions.ts';
 import { isTerminal, stateGlyph, whoOf, workState } from '../fleet/state.ts';
-import type { DockFace } from '../fleet/term.ts';
 import {
   autoSpan,
   barNeighbour,
@@ -27,7 +25,7 @@ import {
   type Lane,
 } from '../fleet/timeline.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
-import type { DeskLayout } from './desk-layout.ts';
+import type { LineSize } from './desk-layout.ts';
 import { mixHex } from './hud-math.ts';
 import { escHtml as esc } from './md.ts';
 
@@ -36,26 +34,24 @@ const C = DESK.copy;
 const COL = DESK.colors;
 
 /**
- * Timeline dock (TASK-720): the bottom card of panel v2, one lane per island, a bar per session,
- * its length the time it ran. `fleet/timeline.ts` decides every box; this file only writes the
+ * Timeline (TASK-720; since TASK-756 inside the panel, under İşler): one lane per island, a bar per
+ * session, its length the time it ran. `fleet/timeline.ts` decides every box; this file only writes the
  * ones that changed (keyed nodes), so hover and keyboard focus survive the feed.
  *
- *   head   — "Filo · 15 canlı" (opens the list), the amber "N iş seni bekliyor", "N eski", ranges
+ *   head   — "Filo · 15 canlı" (opens the list), "N eski", ranges
  *   lane   — island name (opens its list), "+N" sessions without a row, "+" new session, bars
  *   bar    — a click opens the session. Tab reaches one bar, the arrow keys go through the others;
  *            hover and focus show the tip (whole title, island, agent, state, how long)
  */
 export interface TimelineDock {
   el: HTMLElement;
-  /** Box and rows from `deskLayout`; the next `render` draws at that size. */
-  place(layout: DeskLayout): void;
+  /** Size and rows from `deskLayout`; the next `render` draws at that size. */
+  place(size: LineSize | null): void;
   render(now: number): void;
   /** Island the camera looks at (its lane name is lit); null over open sea. */
   setFocusIsland(t: ThemeId | null): void;
   /** The session open in the inspector ('' none). */
   setSelected(id: string): void;
-  /** TASK-746: which of the two the strip shows. */
-  setFace(face: DockFace): void;
   dispose(): void;
 }
 
@@ -69,14 +65,10 @@ export interface TimelineDockOptions {
   onSession(id: string, byKey: boolean): void;
   onIsland(t: ThemeId, byKey: boolean): void;
   onFleet(byKey: boolean): void;
-  onWaiting(byKey: boolean): void;
   onOlder(byKey: boolean): void;
   onNew(t: ThemeId): void;
   /** The range changed: render now. */
   onRange(): void;
-  /** TASK-746: the terminal's parts of the strip, and the switch. */
-  term: { head: HTMLElement; menu: HTMLElement; el: HTMLElement };
-  onFace(face: DockFace): void;
 }
 
 interface BarNode {
@@ -139,9 +131,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
   el.setAttribute('aria-label', C.dock);
   el.innerHTML = `
     <header class="mar-tl-head">
-      <div class="mar-tl-face" role="group" aria-label="${DOCK_TERM.switchLabel}"><button type="button" data-face="timeline" aria-pressed="true">${DOCK_TERM.timeline}</button><button type="button" data-face="terminal" aria-pressed="false">${DOCK_TERM.terminal}</button></div>
       <button class="mar-tl-fleet" type="button" title="${C.openFleet}"><b>${C.fleet}</b><span></span></button>
-      <button class="mar-tl-wait" type="button" hidden></button>
       <span class="mar-tl-off" hidden>${C.offline}</span>
       <span class="mar-tl-sp"></span>
       <button class="mar-tl-older" type="button" title="${C.olderHint}" hidden></button>
@@ -156,7 +146,6 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
   const fleetBtn = q<HTMLButtonElement>('.mar-tl-fleet');
   const liveEl = q<HTMLElement>('.mar-tl-fleet span');
-  const waitBtn = q<HTMLButtonElement>('.mar-tl-wait');
   const offEl = q<HTMLElement>('.mar-tl-off');
   const olderBtn = q<HTMLButtonElement>('.mar-tl-older');
   const spansEl = q<HTMLElement>('.mar-tl-spans');
@@ -164,10 +153,6 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
   const grid = q<HTMLElement>('.mar-tl-grid');
   const emptyEl = q<HTMLElement>('.mar-tl-empty');
   const tip = q<HTMLElement>('.mar-tl-tip');
-  const faceEl = q<HTMLElement>('.mar-tl-face');
-  q<HTMLElement>('.mar-tl-head').append(o.term.head);
-  el.append(o.term.el, o.term.menu);
-  o.term.head.hidden = o.term.el.hidden = true;
 
   const laneNodes = THEME_IDS.map((t): LaneNode => {
     const l = document.createElement('div');
@@ -190,7 +175,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
     };
   });
 
-  let layout: DeskLayout | null = null;
+  let layout: LineSize | null = null;
   let width = 0;
   /** 0 = auto. */
   let pinned = 0;
@@ -290,8 +275,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
     const s = store.sessions.get(id);
     const li = lanes.findIndex((l) => l.bars.some((b) => b.id === id));
     const b = lanes[li]?.bars.find((x) => x.id === id);
-    const box = layout?.dock;
-    if (!s || !b || !box) return hideTip();
+    if (!s || !b || !layout) return hideTip();
     tipId = id;
     const parts = tipParts(b, s);
     const last = isTerminal(s)
@@ -302,9 +286,9 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
     const w = tip.offsetWidth;
     const { padX, laneHead, headH, axisH } = DESK.layout;
     const mid = padX + laneHead + Math.max(b.x, b.hitX) + Math.min(b.w, b.hitW) / 2;
-    const max = box.r - box.l - w;
+    const max = layout.w - w;
     const left = Math.max(0, Math.min(max, mid - w / 2));
-    const top = headH + axisH + lanes[li].y + b.row * (layout?.row ?? 0) - 6;
+    const top = headH + axisH + lanes[li].y + b.row * layout.row - 6;
     tip.style.transform = `translate(${px(left)},calc(${px(top)} - 100%))`;
     tip.classList.add('mar-tl-tipon');
   };
@@ -328,8 +312,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
   const onClick = (e: MouseEvent): void => {
     const t = (e.target as Element).closest<HTMLElement>('button');
     if (!t) return;
-    const { sid, isle, span: sp, face } = t.dataset;
-    if (face) return o.onFace(face as DockFace);
+    const { sid, isle, span: sp } = t.dataset;
     if (sid) {
       setRove(sid);
       hideTip();
@@ -342,7 +325,6 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
       return o.onRange();
     }
     if (t === fleetBtn) o.onFleet(byKey(e));
-    else if (t === waitBtn) o.onWaiting(byKey(e));
     else if (t === olderBtn) o.onOlder(byKey(e));
   };
   const barId = (e: Event): string =>
@@ -386,21 +368,17 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
 
   return {
     el,
-    place(l) {
-      layout = l;
-      const b = l.dock;
-      el.hidden = !b;
+    place(size) {
+      layout = size;
       hideTip();
-      if (!b) return;
-      el.style.left = px(b.l);
-      el.style.top = px(b.t);
-      el.style.width = px(b.r - b.l);
-      el.style.height = px(b.b - b.t);
-      el.classList.toggle('mar-tl-tight', b.r - b.l < DOCK_TERM.tightW);
-      width = b.r - b.l - 2 * DESK.layout.padX - DESK.layout.laneHead;
+      if (!size) return;
+      el.style.width = px(size.w);
+      el.style.height = px(size.h);
+      el.classList.toggle('mar-tl-tight', size.w < DOCK_TERM.tightW);
+      width = size.w - 2 * DESK.layout.padX - DESK.layout.laneHead;
     },
     render(at) {
-      if (!layout?.dock) return;
+      if (!layout) return;
       now = at;
       const tz = o.tzMin(now);
       const all = [...store.sessions.values()];
@@ -426,10 +404,6 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
         older += l.older;
       }
       put(liveEl, P.liveCount(live));
-      const items = inboxItems(store);
-      waitBtn.hidden = items.length === 0;
-      put(waitBtn, C.waiting(waitingJobs(items)));
-      waitBtn.title = waitingSummary(items);
       offEl.hidden = store.connected;
       olderBtn.hidden = older === 0;
       put(olderBtn, C.older(older));
@@ -501,16 +475,6 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
       if (t === here) return;
       here = t;
       laneNodes.forEach((n, i) => n.el.classList.toggle('mar-tl-here', THEME_IDS[i] === t));
-    },
-    setFace(face) {
-      const term = face === 'terminal';
-      el.classList.toggle('mar-tl-term', term);
-      el.setAttribute('aria-label', term ? DOCK_TERM.terminal : C.dock);
-      o.term.head.hidden = o.term.el.hidden = !term;
-      if (term) hideTip();
-      else o.term.menu.hidden = true;
-      for (const b of faceEl.children as unknown as HTMLElement[])
-        b.setAttribute('aria-pressed', String(b.dataset.face === face));
     },
     setSelected(id) {
       if (id === selected) return;

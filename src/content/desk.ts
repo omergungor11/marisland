@@ -1,6 +1,6 @@
 /**
- * Panel v2, "Harita Masası" (Phase 6 TASK-720, D-203): numbers and Turkish copy of the bottom
- * timeline dock and the right-hand inspector. Geometry in CSS px, times in ms. Pure data.
+ * The fleet panel: sizes of its frame (TASK-756, D-243) and copy of its first cards (TASK-720): the
+ * timeline and the right-hand inspector. The frame's own words: `content/frame.ts`. Geometry in CSS px, times in ms. Pure data.
  */
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -9,53 +9,73 @@ const DAY = 24 * HOUR;
 export const DESK = {
   layout: {
     /**
-     * Smaller viewports (phones) get no dock: the HUD row stays at the bottom and the inspector is
-     * a sheet over the scene, opened from the HUD's Admin button (which carries the waiting count).
+     * Smaller viewports (phones): the panel is a sheet over the whole screen, its menu a row at the
+     * bottom, and there is no terminal strip.
      */
     minWidth: 600,
     minHeight: 480,
     /** Viewport margin and the gap between the cards. */
     margin: 12,
     gap: 10,
-    /** HUD row while the dock is on screen: top left under the wordmark, wraps when squeezed. */
-    bar: { left: 12, top: 54, dial: 48, btn: 40, gap: 6, buttons: 8 },
-    /** HUD row at its usual place (no dock): the inspector ends above it. */
+    /**
+     * Time dial and "Harita araçları" with a fleet: beside the compass while the panel is closed, at
+     * the bottom left beside the full panel. `under`: its top where the wordmark leaves no room.
+     */
+    bar: { dial: 48, gap: 8, tools: 168, h: 48, top: 24, under: 60, wordmark: 190 },
+    /** The HUD row at the bottom centre (no fleet yet): the panel ends above it. */
     barClear: 92,
-    inspector: {
-      narrow: 344,
-      /** Wide mode: share of the viewport width, clamped. */
-      wideShare: 0.62,
-      wideMin: 520,
-      wideMax: 880,
-      /** Less world than this beside the card (px): it takes the full width under the HUD row. */
-      minFree: 236,
-      /**
-       * The inspector stands on the dock while that leaves it this height; on shorter viewports it
-       * takes the full height: the dock narrows beside it (narrow mode) or makes room (wide mode).
-       * Narrow needs more: a gate card, the session head and its lines stand on top of each other.
-       */
-      stackMin: { narrow: 560, wide: 440 },
+    /** Card with the three counts and the text box, by height; `phone`: full width, one-word counts. */
+    command: {
+      width: 800,
+      min: 440,
+      tall: 194,
+      short: 124,
+      /** Viewport height from which the tall one fits. */
+      tallFrom: 700,
+      bottom: 28,
+      phoneMargin: 8,
     },
-    /** Compass box (`styles.ts`); the HUD row wraps before it. */
+    /** Menu of the full panel: column width, row height on a phone. */
+    menu: { width: 172, row: 64 },
+    inspector: {
+      /** Narrow card: share of the viewport width, clamped. */
+      narrowShare: 0.28,
+      narrowMin: 344,
+      narrowMax: 440,
+      /** Full panel: the same; it takes `wideRoom` first where that leaves `minFree`. */
+      wideShare: 0.615,
+      wideMin: 680,
+      wideRoom: 856,
+      wideMax: 1080,
+      /** Less map than this beside the card (px): it takes the whole width. */
+      minFree: { narrow: 320, wide: 236 },
+      /** Height the card needs to stand on the terminal strip; else the strip narrows or goes. */
+      stackMin: { narrow: 560, wide: 440 },
+      /** Header and tool rows of the full panel over the timeline, and its padding (px). */
+      chrome: { top: 128, x: 40, bottom: 20 },
+    },
+    /** Compass box (`styles.ts`). */
     compass: { right: 16, top: 16, size: 64 },
-    /** The dock is not squeezed below this width. */
-    dockMinWidth: 420,
-    /** Sheet (phones): margin, widest box per mode, room for the HUD row under it (two rows on narrow phones). */
-    sheet: { margin: 8, narrow: 400, wide: 640, barClear: 84, wrapBelow: 610, wrapClear: 152 },
-    /** Dock rows by viewport height (last match): row height, rows shared by the seven lanes. */
+    /** The terminal strip is not squeezed below this width. */
+    stripMinWidth: 420,
+    /** Sheet (phones): margin and widest box per mode. */
+    sheet: { margin: 8, narrow: 440, wide: 760 },
+    /** Strip height by viewport height (last match), in rows. */
     rows: [
       { minH: 0, row: 16, rows: 8 },
       { minH: 640, row: 19, rows: 10 },
       { minH: 880, row: 22, rows: 12 },
     ],
-    headH: 30,
-    axisH: 14,
+    /** Timeline inside the panel: row height, most rows. */
+    line: { row: 24, max: 22, min: 8 },
+    headH: 38,
+    axisH: 16,
     padY: 6,
     padX: 10,
     /** Lane head column: disc, name, "+N", "+". */
     laneHead: 146,
-    /** Inspector width under which the wide tabs use their two-column layout. */
-    boardNarrow: 640,
+    /** Content width under which the screens use their two-column layout. */
+    boardNarrow: 620,
   },
   timeline: {
     /** Range chips. */

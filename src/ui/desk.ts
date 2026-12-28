@@ -1,28 +1,33 @@
 import { DESK } from '../content/desk.ts';
 import { ADMIN, FLEET_CARD, FLEET_KEY_CARD } from '../content/fleet.ts';
+import { FRAME } from '../content/frame.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import type { KbApi } from '../fleet/kb.ts';
 import { createDrafts } from '../fleet/composer.ts';
 import { inboxItems, waitingJobs } from '../fleet/inbox.ts';
-import { gatedSessions, parseDockMark, termSession, type DockFace } from '../fleet/term.ts';
+import { buildJobs } from '../fleet/jobs.ts';
+import { dayStart } from '../fleet/stats.ts';
+import { gatedSessions, parseDockMark, termSession } from '../fleet/term.ts';
 import type { ThemeId } from '../world/types.ts';
 import { DOCK_TERM } from '../content/dock-term.ts';
+import { createCommand, type FrameCounts } from './command.ts';
 import { coveredBoxes, deskLayout, type Box, type DeskLayout } from './desk-layout.ts';
 import { createDockTerm } from './dock-term.ts';
 import { createInspector, type Inspector } from './inspector.ts';
 import { createTimelineDock } from './timeline-dock.ts';
 
 /**
- * Panel v2 (TASK-720, D-203 "Harita Masası"): the timeline dock at the bottom and the inspector on
- * the right, laid out together by `deskLayout`. This file owns what both share:
+ * The fleet's frame (TASK-756, D-243), laid out by `deskLayout`: the command card on the map while
+ * the panel is closed, the panel on the right (`inspector.ts`, the timeline inside it), the terminal
+ * strip at the bottom once a session was opened in it. This file owns what they share:
  *
- *   layout  — on resize, when the inspector changes its mode, when the first snapshot arrives; the
- *             boxes go to both cards, to the HUD row and compass (CSS variables) and to `onLayout`
+ *   layout  — on resize, when the panel changes its mode, when the first snapshot arrives; the
+ *             boxes go to the cards, to the HUD row and compass (CSS variables) and to `onLayout`
  *   renders — a store event marks the cards dirty; they render at most every `DESK.renderMs`, on
  *             the slow timer `DESK.growMs` (durations, growing bars), and at once after a click.
  *             `update` only compares two numbers on every other frame
  *
- * Without a fleet snapshot (no bridge) there is no dock and the HUD stays as it was; the public
+ * Without a fleet snapshot (no bridge) there is no command card and the HUD stays as it was; the public
  * page (fleet off) never creates the desk. A bridge that refuses this page (TASK-752): the cards make
  * room for one that says what to do, and are as they were once it lets the page in.
  */
@@ -33,15 +38,17 @@ export interface Desk {
   readonly covered: readonly Box[];
   /** Px at the viewport's bottom the courier card keeps free. */
   readonly bottomClear: number;
-  /** HUD Admin button. */
+  /** The full panel, on Bugün (`panel=admin`). */
   setBoardOpen(open: boolean): void;
+  /** The list card of this island (its label was clicked). */
+  openIsland(t: ThemeId): void;
   /** Island under the camera (null: open sea or the overview): its lane is lit. */
   setFocusIsland(t: ThemeId | null): void;
   /** Every frame; `visible`: the HUD is on screen (not photo / edit mode, not hidden). */
   update(now: number, visible: boolean): void;
-  /** Render both cards now. */
+  /** Render the cards now. */
   flush(): void;
-  /** TASK-746: this session in the strip's terminal; false when there is no strip. */
+  /** TASK-746: this session in the terminal strip; false when it does not fit. */
   openTerminal(sessionId: string): boolean;
   dispose(): void;
 }
@@ -65,6 +72,21 @@ export interface DeskOptions {
   cardOpen(): boolean;
 }
 
+/**
+ * The numbers of the command card, in jobs. TASK-755 counts them in one place (`fleet/counts.ts`);
+ * its function takes this one's place.
+ */
+export function frameCounts(store: FleetStore, now: number, tz: number): FrameCounts {
+  const from = dayStart(now, tz);
+  let running = 0;
+  let finished = 0;
+  for (const j of buildJobs(store, now)) {
+    if (j.column === 'running' && !j.idle) running++;
+    else if (j.column === 'done' && (j.endedAt ?? j.updatedAt) >= from) finished++;
+  }
+  return { waiting: waitingJobs(inboxItems(store)), running, finished };
+}
+
 export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
   const { store } = o;
   const tzMin = (now: number): number =>
@@ -86,7 +108,11 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     islandName: o.islandName,
     tzMin,
   };
-  // TASK-746: the strip's face and the last session opened, remembered in this browser
+  /** The terminal strip is open; where the focus was then; whether it fits beside the panel. */
+  let stripOpen = false;
+  let stripFrom: HTMLElement | null = null;
+  let stripFits = false;
+  // TASK-746: the last session opened, remembered in this browser
   const markKey = `${DOCK_TERM.key}${store.mode}`;
   const box = ((): Storage | null => {
     try {
@@ -138,11 +164,15 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     onRoute: (chat) => inspector.showBoard(`sohbet:${chat}`),
     onChange: () => flush(),
   });
+  const lineEl = document.createElement('div');
+  lineEl.className = 'mar-line';
+  lineEl.hidden = true;
   const inspector = createInspector(root, {
     ...shared,
     kb: o.kb,
     drafts,
-    hasDock: () => layout.dock !== null,
+    lineEl,
+    hasStrip: () => stripFits,
     onTerminal: (id) => void openTerminal(id),
     now: o.now,
     capture: o.capture,
@@ -155,55 +185,76 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     covered: o.covered,
     cardOpen: o.cardOpen,
   });
-  const dock = createTimelineDock(root, {
+  const dock = createTimelineDock(lineEl, {
     ...shared,
-    onSession(id, byKey) {
+    onSession(id) {
       const s = store.sessions.get(id);
-      inspector.open({ kind: 'session', id }, byKey);
+      inspector.push({ kind: 'session', id });
       if (s) o.onFly(s.island);
     },
-    onIsland(t, byKey) {
-      inspector.open({ kind: 'list', island: t }, byKey);
+    onIsland(t) {
+      inspector.push({ kind: 'list', island: t });
       o.onFly(t);
     },
-    onFleet: (byKey) => inspector.open({ kind: 'list', island: null }, byKey),
-    onWaiting: (byKey) => inspector.open({ kind: 'inbox' }, byKey),
+    onFleet: () => inspector.push({ kind: 'list', island: null }),
     onOlder: () => inspector.showBoard('sessionlar'),
     onNew(t) {
-      inspector.open({ kind: 'draft', island: t });
+      inspector.push({ kind: 'draft', island: t });
       o.onFly(t);
     },
     onRange: () => flush(),
-    term,
-    onFace(face) {
-      setFace(face);
-      flush();
-    },
   });
-  function setFace(face: DockFace): void {
-    if (mark.face !== face) {
-      mark.face = face;
-      saveMark();
-    }
-    dock.setFace(face);
-  }
+  const command = createCommand(root, {
+    counts: () => {
+      const now = o.now();
+      return frameCounts(store, now, tzMin(now));
+    },
+    onWaiting: (byKey) => inspector.open({ kind: 'inbox' }, byKey),
+    onJobs: (byKey) => inspector.showBoard('sessionlar', byKey),
+    onPanel: (byKey) => inspector.showBoard('bugun', byKey),
+    onGive: (text) => inspector.compose(text),
+  });
+  // Tab order: the command card comes first, then the card it opens
+  root.insertBefore(command.el, inspector.el);
+
+  // ---- terminal strip (TASK-746; a card of its own since TASK-756)
+  const strip = document.createElement('section');
+  strip.className = 'mar-tl mar-strip';
+  strip.hidden = true;
+  strip.setAttribute('aria-label', FRAME.terminal);
+  strip.innerHTML = `<header class="mar-tl-head"><b>${FRAME.terminal}</b></header>`;
+  const stripX = document.createElement('button');
+  stripX.type = 'button';
+  stripX.className = 'mar-strip-x';
+  stripX.textContent = '×';
+  stripX.title = FRAME.closeTerminal;
+  stripX.setAttribute('aria-label', FRAME.closeTerminal);
+  (strip.firstElementChild as HTMLElement).append(term.head, stripX);
+  strip.append(term.el, term.menu);
+  root.appendChild(strip);
+  const closeStrip = (): void => {
+    const had = strip.contains(document.activeElement);
+    stripOpen = false;
+    relayout();
+    flush();
+    if (had && stripFrom?.isConnected) stripFrom.focus({ preventScroll: true });
+    stripFrom = null;
+  };
+  stripX.addEventListener('click', closeStrip);
   function openTerminal(id: string): boolean {
     if (!store.sessions.has(id)) return false;
     mark.session = id;
     follow = '';
     saveMark();
     term.show(id);
-    setFace('terminal');
-    // a wide board may have taken the strip's place
+    if (!stripOpen) stripFrom = document.activeElement as HTMLElement | null;
+    stripOpen = true;
     relayout();
     flush();
-    if (!layout.dock) return false;
+    if (!layout.strip) return false;
     if (!o.capture) term.focus();
     return true;
   }
-  dock.setFace(mark.face);
-  // Tab order: the dock comes first, then the card it opens
-  root.insertBefore(dock.el, inspector.el);
   const keyCard = document.createElement('div');
   keyCard.className = 'mar-key';
   keyCard.tabIndex = -1;
@@ -222,15 +273,37 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
   function relayout(): void {
     const shut = store.refused;
     const mode = shut ? 'closed' : inspector.mode;
-    layout = deskLayout(window.innerWidth, window.innerHeight, mode, store.ready && !shut);
+    const [vw, vh] = [window.innerWidth, window.innerHeight];
+    const fleet = store.ready && !shut;
+    layout = deskLayout(vw, vh, mode, fleet, stripOpen);
+    stripFits = !!layout.strip || deskLayout(vw, vh, mode, fleet, true).strip !== null;
     covered = coveredBoxes(layout);
-    const b = layout.bar;
-    root.classList.toggle('mar-desk', b !== null);
-    root.classList.toggle('mar-insp-sheet', layout.mode === 'sheet' && layout.inspector !== null);
-    root.style.setProperty('--mar-bar-w', b ? `${b.r - b.l}px` : 'none');
-    root.style.setProperty('--mar-bar-b', b ? `${b.b}px` : '0px');
+    const { bar, barAt } = layout;
+    const cls = root.classList;
+    cls.toggle('mar-desk', barAt !== 'bottom');
+    cls.toggle('mar-bar-low', barAt === 'low');
+    cls.toggle('mar-bar-top', barAt === 'top');
+    cls.toggle('mar-bar-off', barAt === 'off');
+    if (bar) {
+      root.style.setProperty('--mar-bar-l', `${bar.l}px`);
+      root.style.setProperty('--mar-bar-t', `${bar.t}px`);
+      root.style.setProperty('--mar-bar-r', `${vw - bar.r}px`);
+      root.style.setProperty('--mar-bar-b', `${vh - bar.t}px`);
+    }
     root.style.setProperty('--mar-cshift', `${layout.compassShift}px`);
-    dock.place(layout);
+    command.place(layout.command, layout.commandShort, layout.mode === 'desk');
+    // the narrow card has its own way to the panel
+    command.el.classList.toggle('mar-cmd-aside', mode === 'narrow');
+    dock.place(layout.line);
+    const s = layout.strip;
+    strip.hidden = !s;
+    if (s) {
+      strip.style.left = `${s.l}px`;
+      strip.style.top = `${s.t}px`;
+      strip.style.width = `${s.r - s.l}px`;
+      strip.style.height = `${s.b - s.t}px`;
+      strip.classList.toggle('mar-tl-tight', s.r - s.l < DOCK_TERM.tightW);
+    }
     inspector.place(layout);
     o.onLayout(layout);
   }
@@ -255,10 +328,12 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
       if (store.refused !== refused) showKeyCard((refused = store.refused));
       relayout();
     }
-    dock.setSelected(inspector.sessionId);
-    dock.render(last);
+    // the bar of the last session opened stays marked: Back leads to it
+    if (inspector.sessionId) dock.setSelected(inspector.sessionId);
+    command.render();
     syncTerm();
     inspector.render(last);
+    if (inspector.line) dock.render(last);
     state();
     rendering = false;
   }
@@ -273,7 +348,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
         saveMark();
       }
     }
-    if (mark.face !== 'terminal' || !layout.dock || !store.ready) return term.hide();
+    if (!layout.strip || !store.ready) return term.hide();
     if (follow && !term.busy()) {
       term.show(follow);
       follow = '';
@@ -301,7 +376,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
       return covered;
     },
     get bottomClear() {
-      return layout.dock ? DESK.layout.margin : FLEET_CARD.bottomClear;
+      return layout.barAt === 'bottom' ? FLEET_CARD.bottomClear : DESK.layout.margin;
     },
     setBoardOpen(open) {
       if (store.refused) {
@@ -310,8 +385,11 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
       }
       if (open) {
         const byKey = !!document.activeElement?.matches(':focus-visible');
-        if (inspector.mode !== 'wide') inspector.open({ kind: 'board' }, byKey);
+        if (inspector.mode !== 'wide') inspector.showBoard('bugun', byKey);
       } else if (inspector.mode === 'wide') inspector.close();
+    },
+    openIsland(t) {
+      if (store.ready && !store.refused) inspector.open({ kind: 'list', island: t });
     },
     setFocusIsland: dock.setFocusIsland,
     update(now, visible) {
@@ -326,7 +404,10 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
       window.removeEventListener('resize', onResize);
       keyCard.remove();
       root.classList.remove('mar-nokey');
+      stripX.removeEventListener('click', closeStrip);
       term.dispose();
+      strip.remove();
+      command.dispose();
       dock.dispose();
       inspector.dispose();
     },

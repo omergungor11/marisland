@@ -116,6 +116,24 @@ export const HUD_CSS = `
   font:700 13px/1 'Nunito',sans-serif;padding:8px 12px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .15s;}
 @media (hover:hover){.mar-btn:hover .mar-tip,.mar-dial:hover:not(.mar-dial-drag) .mar-tip{opacity:1;transition-delay:.4s;}}
 
+/* "Harita araçları" and "Paneli aç": buttons with their name; the list of tools */
+.mar-hud .mar-pill{flex:none;height:48px;border:0;border-radius:16px;padding:0 16px;display:flex;align-items:center;gap:9px;background:${UI.surface};color:${UI.ink};box-shadow:${lip};font:800 15px/1 'Nunito',sans-serif;white-space:nowrap;cursor:pointer;pointer-events:auto;}
+.mar-hud .mar-pill[hidden]{display:none;}
+.mar-hud .mar-pill.mar-on{background:${UI.secondary};}
+.mar-pill svg{display:block;}
+.mar-pill{position:relative;}
+@media (hover:hover){.mar-hud .mar-pill:hover{filter:brightness(.97);}}
+.mar-tools{position:absolute;left:50%;bottom:${16 + 64 + 14}px;transform:translateX(-50%);z-index:6;width:264px;max-width:calc(100vw - 24px);padding:6px;border-radius:18px;background:${UI.surface};box-shadow:${lip},${soft};pointer-events:auto;}
+.mar-tools[hidden]{display:none;}
+.mar-hud .mar-tool-row{display:flex;align-items:center;gap:12px;width:100%;height:44px;border:0;border-radius:12px;padding:0 12px;background:none;font:800 15px/1 'Nunito',sans-serif;color:${UI.ink};text-align:left;cursor:pointer;}
+.mar-tool-row i{flex:none;display:flex;}
+.mar-tool-row span{flex:1;}
+.mar-tool-row em{font:700 14px/1 'Nunito',sans-serif;font-style:normal;color:${mixHex(UI.ink, UI.muted, 0.3)};}
+.mar-tool-row[aria-disabled="true"]{color:${mixHex(UI.ink, UI.muted, 0.45)};cursor:default;}
+.mar-tool-row.mar-on{background:${UI.secondary}40;}
+@media (hover:hover){.mar-hud .mar-tool-row:not([aria-disabled="true"]):hover{background:#3B3A5A12;}}
+.mar-panel-photo .mar-tools,.mar-panel-edit .mar-tools{display:none;}
+
 /* time dial: sky ring, sun/moon riding it, time in the face */
 .mar-dial{--d:64px;position:relative;flex:none;width:var(--d);height:var(--d);border-radius:50%;cursor:grab;touch-action:none;filter:drop-shadow(${lip});user-select:none;}
 .mar-dial-drag{cursor:grabbing;}
@@ -415,7 +433,6 @@ const line = '1.5px solid #3B3A5A12';
 const allDisc = `conic-gradient(${THEME_IDS.map((t) => THEMES[t].accent).join(',')})`;
 export const ADMIN_CSS = `
 .mar-hud .mar-settings{z-index:5;}
-.mar-dock .mar-btn[hidden]{display:none;}
 .mar-board{flex:1;min-height:0;display:flex;flex-direction:column;font:${ADMIN.fonts.body};color:${UI.ink};}
 .mar-board[hidden],.mar-board [hidden]{display:none!important;}
 .mar-board-bar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 2px 8px;}

@@ -82,14 +82,14 @@ export function createFleetUi(d: FleetUiDeps): FleetUi {
     },
     onLayout: (l) => {
       cam.setSafeInsets(deskInsets(l, window.innerWidth, window.innerHeight, FRAMING.hudInsets));
-      h.setTopBar(l.bar !== null);
+      h.setTopBar(l.barAt !== 'bottom');
       h.relayout();
     },
     onState: ({ board, waiting }) => {
       h.setState({ admin: board ? 'open' : 'closed', waiting });
       events.emit('panelOpen', { open: board });
     },
-    covered: () => h.el.classList.contains('mar-panel-settings'),
+    covered: () => h.sheetOpen,
     cardOpen: () => cc.onScreen,
   });
   scope.defer(() => dk.dispose());

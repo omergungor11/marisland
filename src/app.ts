@@ -48,6 +48,7 @@ import { createGpuTimer, type GpuTimer } from './render/gpu-timer.ts';
 import { measureGpuMemory, type GpuMemory } from './render/gpu-memory.ts';
 import { orbitPoseOf } from './camera/perf-path.ts';
 import { createCameraSystem, lookFromOrbit, type CameraSystem } from './camera/controls.ts';
+import { themeOf } from './camera/poses.ts';
 import { buildGallery } from './render/gallery-scene.ts';
 import { worldViewSteps } from './render/world-view.ts';
 import { warmGroundDetail } from './render/terrain/ground-detail.ts';
@@ -824,7 +825,8 @@ export async function boot(): Promise<void> {
             ? 'narrow'
             : 'closed';
       const [vw, vh] = [window.innerWidth, window.innerHeight];
-      cam.setSafeInsets(deskInsets(deskLayout(vw, vh, mode, true), vw, vh, FRAMING.hudInsets));
+      const l = deskLayout(vw, vh, mode, true, !!shot?.fleetTerm);
+      cam.setSafeInsets(deskInsets(l, vw, vh, FRAMING.hudInsets));
     }
     cam.applyPreset(params.cam || 'overview', false);
 
@@ -1050,7 +1052,13 @@ export async function boot(): Promise<void> {
             hud?.setState({ tour: tour.active }); // a refused start (intro) stays unlit
           },
           onCompass: () => cam.resetNorth(),
-          onLabel: (name) => void cam.flyToIsland(name),
+          onLabel: (name) => {
+            void cam.flyToIsland(name);
+            // with a fleet the island's list card opens beside it (TASK-756)
+            const isl = testScene.cameraWorld.islands.find((i) => i.name === name);
+            const theme = isl && themeOf(isl);
+            if (theme && !hud?.editing) desk?.openIsland(theme);
+          },
           onQuality: (q) => {
             // Quality picks the renderer path (composer, MSAA, shadows): apply on reload.
             storeQuality(q);
@@ -1198,7 +1206,9 @@ export async function boot(): Promise<void> {
       clock: loop.clock,
       events,
       listen: !params.freeze,
-      ignoreInput: (t) => t instanceof Element && t.closest('[data-action="tour"]') !== null,
+      // its button stands in "Harita araçları": opening the list must not stop the tour first
+      ignoreInput: (t) =>
+        t instanceof Element && t.closest('[data-action="tour"],[data-action="tools"]') !== null,
       onActive: (on) => hud?.setState({ tour: on }),
     });
     loop.add(tour);

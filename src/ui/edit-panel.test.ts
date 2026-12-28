@@ -9,13 +9,11 @@ import { propLabel, staticEditBinding } from './edit-panel.ts';
 
 describe('edit panel (TASK-221)', () => {
   it('labels every placeable def and every tool', () => {
-    expect(propLabel('roundTree')).toBe('Round tree');
-    expect(propLabel('messageBottle')).toBe('Message bottle');
-    expect(propLabel('pine')).toBe('Pine');
-    for (const id of EDIT_PROPS.placeable) expect(propLabel(id).length).toBeGreaterThan(2);
+    expect(propLabel('roundTree')).toBe('Yuvarlak ağaç');
+    // a new def needs its Turkish name
+    for (const id of EDIT_PROPS.placeable) expect(propLabel(id), id).not.toBe(id);
     for (const t of EDIT_TOOLS) expect(EDIT_PANEL.tools[t].label.length).toBeGreaterThan(0);
-    expect(EDIT_PANEL.badge(1)).toBe('edited · 1 change');
-    expect(EDIT_PANEL.badge(12)).toBe('edited · 12 changes');
+    expect(EDIT_PANEL.badge(12)).toBe('12 değişiklik');
   });
 
   it('static binding is inert and reports the fixed count', () => {

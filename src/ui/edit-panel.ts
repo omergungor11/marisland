@@ -12,7 +12,7 @@ import { renderPropThumbs, propThumb } from './edit-thumbs.ts';
  *   context    — tool hint; size + strength sliders (brushes), zone swatches (paint), prop picker
  *                grid with rendered thumbnails (place)
  *   footer     — undo, redo, share, reset (2-tap), Done
- *   tab        — "Sandbox" / "edited · N changes" badge on the panel's top edge
+ *   tab        — "Düzenleme" / "N değişiklik" badge on the panel's top edge
  *
  * The panel drives an `EditPanelBinding` (the live `EditMode` satisfies it; capture uses a static
  * one) and mirrors its state: session events refresh the badge / undo / redo at once, `update()`
@@ -105,11 +105,7 @@ const ICONS: Record<string, string> = {
 const svg = (name: string, size = 24): string =>
   `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
-/** `roundTree` → `Round tree`. */
-export function propLabel(id: string): string {
-  const s = id.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
+export const propLabel = (id: string): string => EDIT_PANEL.props[id] ?? id;
 
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 
@@ -126,10 +122,10 @@ export function createEditPanel(root: HTMLElement, opts: EditPanelOptions): Edit
   const el = document.createElement('div');
   el.className = 'mar-edit';
   el.setAttribute('role', 'dialog');
-  el.setAttribute('aria-label', 'Sandbox editor');
+  el.setAttribute('aria-label', P.label);
   el.setAttribute('aria-hidden', 'true');
   el.innerHTML = `
-    <div class="mar-edit-tools" role="toolbar" aria-label="Edit tools">
+    <div class="mar-edit-tools" role="toolbar" aria-label="${P.toolsLabel}">
       ${EDIT_TOOLS.map(
         (t) =>
           `<button class="mar-tool" data-tool="${t}" aria-pressed="false" aria-label="${P.tools[t].label}">${svg(t)}<span>${P.tools[t].label}</span></button>`,
@@ -141,7 +137,7 @@ export function createEditPanel(root: HTMLElement, opts: EditPanelOptions): Edit
         <label class="mar-slider mar-edit-radius"><span>${P.radiusLabel}</span><input type="range" data-e="radius" min="${EDIT_UI.radius.min}" max="${EDIT_UI.radius.max}" step="1"><output data-o="radius"></output></label>
         <label class="mar-slider mar-edit-strength"><span>${P.strengthLabel}</span><input type="range" data-e="strength" min="${EDIT_UI.strength.min}" max="${EDIT_UI.strength.max}" step="0.05"><output data-o="strength"></output></label>
       </div>
-      <div class="mar-edit-zones" role="radiogroup" aria-label="Ground">
+      <div class="mar-edit-zones" role="radiogroup" aria-label="${P.zonesLabel}">
         ${P.zones
           .map(
             (z) =>
@@ -149,7 +145,7 @@ export function createEditPanel(root: HTMLElement, opts: EditPanelOptions): Edit
           )
           .join('')}
       </div>
-      <div class="mar-edit-props" role="listbox" aria-label="Props"></div>
+      <div class="mar-edit-props" role="listbox" aria-label="${P.propsLabel}"></div>
     </div>
     <span class="mar-edit-badge"></span>
     <div class="mar-edit-foot">

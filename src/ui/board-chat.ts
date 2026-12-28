@@ -51,6 +51,8 @@ export interface ChatTab {
   render(): void;
   /** Deep link (`admin=sohbet:…`): a conversation id, `@new`, `@off` (captures), '' the newest. */
   show(arg: string): void;
+  /** A new general conversation with this text in its field, not sent; false: no field to put it in. */
+  compose(text: string): boolean;
   /** TASK-749: the conversation shown, '' on the start page. */
   current(): string;
   /** Esc: true when a step back was taken (a question closed, or the list on a narrow card). */
@@ -872,6 +874,17 @@ export function createChatTab(
         left.set(arg, 'end');
         place = true;
       } else pane = 'list';
+    },
+    compose(text) {
+      forceOff = false;
+      brandPick = '';
+      select(NEW);
+      pane = 'talk';
+      render();
+      if (main.hidden) return false;
+      if (text) field.value = field.value ? `${field.value.trimEnd()}\n${text}` : text;
+      focus(field);
+      return true;
     },
     current: () => (cur === NEW ? '' : cur),
     back() {

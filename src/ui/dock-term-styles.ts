@@ -1,7 +1,6 @@
 /**
- * Look of the terminal in the dock strip (TASK-746): `dock-term.ts`, `term-log.ts`, and the strip's
- * switch. A dark field from the ink token, cream text; a row's kind shows in its mark and weight,
- * colour only repeats it. Two or more classes on every button: ".mar-hud button" beats one.
+ * Look of the terminal in the bottom strip (TASK-746): `dock-term.ts`, `term-log.ts`. A dark field
+ * from the ink token, cream text; a row's kind shows in its mark and weight, colour only repeats it. Two or more classes on every button: ".mar-hud button" beats one.
  */
 import { DOCK_TERM as D } from '../content/dock-term.ts';
 import { DESK } from '../content/desk.ts';
@@ -21,16 +20,9 @@ const amber = '#FFD277';
 const soft = mixHex(UI.ink, UI.muted, 0.3);
 
 export const DOCK_TERM_CSS = `
-.mar-tl .mar-tl-head .mar-tl-face{flex:none;display:flex;gap:1px;padding:2px;border-radius:999px;background:#3B3A5A14;}
-.mar-tl .mar-tl-head .mar-tl-face button{height:19px;padding:0 8px;background:none;}
-.mar-tl .mar-tl-head .mar-tl-face button[aria-pressed="true"]{background:${UI.ink};color:#FFFFFF;}
 .mar-tl.mar-tl-tight .mar-tl-head{gap:4px;}
-.mar-tl.mar-tl-tight .mar-tl-head .mar-tl-face button{padding:0 6px;}
 .mar-tl.mar-tl-tight .mar-tl-head .mar-tl-spans button{padding:0 5px;}
 .mar-tl.mar-tl-tight .mar-tl-fleet b,.mar-tl.mar-tl-tight .mar-tl-older{display:none;}
-.mar-tl.mar-tl-term{display:flex;flex-direction:column;}
-.mar-tl.mar-tl-term .mar-tl-head{flex:none;}
-.mar-tl.mar-tl-term .mar-tl-head>.mar-tl-fleet,.mar-tl.mar-tl-term .mar-tl-head>.mar-tl-sp,.mar-tl.mar-tl-term .mar-tl-head>.mar-tl-older,.mar-tl.mar-tl-term .mar-tl-head>.mar-tl-spans,.mar-tl.mar-tl-term>.mar-tl-body,.mar-tl.mar-tl-term>.mar-tl-empty,.mar-tl.mar-tl-term>.mar-tl-tip{display:none;}
 .mar-term-head{flex:1;min-width:0;display:flex;align-items:center;gap:6px;}
 .mar-tl .mar-tl-head .mar-term-head .mar-term-pick{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:6px;height:24px;padding:0 9px;}
 .mar-term-pick b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:800;}

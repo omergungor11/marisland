@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { ENV_KEYS, UI } from '../content/palette.ts';
 import { HUD, INTRO } from '../content/ui.ts';
-import { EDIT_PANEL } from '../content/edit-ui.ts';
-import { ADMIN } from '../content/fleet.ts';
-import { DESK } from '../content/desk.ts';
+import { FRAME, HUD_COPY as T } from '../content/frame.ts';
+import { tabStep } from '../fleet/rows.ts';
 import { createEditPanel, type EditPanelBinding } from './edit-panel.ts';
 import { CAMERA } from '../content/tiers.ts';
 import type { CameraWorld } from '../camera/controls.ts';
@@ -28,10 +27,10 @@ import {
 } from './hud-math.ts';
 
 /**
- * HUD (ART_BIBLE §9): wordmark, compass, dock (time dial, weather, new seed, edit, photo, sound,
- * admin (M43, only with a fleet), settings; at the bottom centre, or at the top left over the panel
- * v2 timeline, TASK-720), settings sheet, photo bar, sandbox edit panel
- * (TASK-221: the dock collapses into it), island labels at T0, hidden-HUD ghost button.
+ * HUD (ART_BIBLE §9): wordmark, compass, dock (time dial and "Harita araçları", the named list of
+ * weather, new world, tour, edit, photo, sound, settings, TASK-756; at the bottom centre, or where
+ * `deskLayout` puts it with a fleet), settings sheet, photo bar, sandbox edit panel (TASK-221: the
+ * dock collapses into it), island labels at T0, hidden-HUD ghost button.
  * Plain DOM + CSS (styles.ts) + inline SVG. `?hud=0` skips it entirely. The HUD owns its
  * display state; the app reacts through `HudActions`.
  */
@@ -69,9 +68,12 @@ export interface HudState {
   frozen: boolean;
   /** The tour is running (button lit; any input or the button stops it). */
   tour: boolean;
-  /** Wide mode of the inspector (M43): `off` hides the button (no fleet), else whether it is open. */
+  /**
+   * The fleet's full panel: `off` = no fleet, else whether it is open. Its button "Paneli aç" is on
+   * screen only while the command card is not (no snapshot yet, the panel failed to load).
+   */
   admin?: 'off' | 'closed' | 'open';
-  /** Work waiting for the user: a count on the Admin button while no timeline dock shows it (TASK-720). */
+  /** Work waiting for the user: a count on that button. */
   waiting?: number;
 }
 
@@ -96,7 +98,7 @@ export interface Hud {
   setLabelsHidden(hidden: boolean): void;
   /** Screen boxes (HUD px) the T0 island labels keep out of (the panel v2 cards); null = none. */
   setLabelAvoid(boxes: (() => readonly Box[]) | null): void;
-  /** The button row stands at the top left (panel v2, `deskLayout().bar`) instead of the bottom. */
+  /** The row stands where `deskLayout().bar` says (it is an avoid box then) instead of the bottom. */
   setTopBar(on: boolean): void;
   /** Lay the labels out again with the last `update` arguments (an avoid box appeared / moved). */
   relayout(): void;
@@ -104,6 +106,8 @@ export interface Hud {
   setVisible(visible: boolean): void;
   readonly visible: boolean;
   openPanel(panel: HudPanel): void;
+  /** "Harita araçları" or the settings sheet is open: Esc belongs to it. */
+  readonly sheetOpen: boolean;
   readonly photoMode: boolean;
   /** The edit panel is open. */
   readonly editing: boolean;
@@ -132,8 +136,6 @@ const ICONS: Record<string, string> = {
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   edit: '<path d="M18.5 3.5l2 2-8.5 8.5-2-2z"/><path d="M9.5 12.5c-2.6 0-4 1.7-4 4 0 1.5-.9 2.7-2.5 3h5.5a4 4 0 0 0 4-4"/>',
   hide: '<path d="M2.5 12S6 5.5 12 5.5c2 0 3.7.7 5 1.6M21.5 12S18 18.5 12 18.5c-2 0-3.7-.7-5-1.6"/><path d="M4 20L20 4"/>',
-  // admin window (M43): a small window with a title bar and a side column
-  admin: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M9.5 9v11"/>',
   tour: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.2 16.6C13 15 11 9 15.8 7.4"/><path d="M10 5.5l3.5 2-3.5 2z" fill="currentColor"/>',
 };
 
@@ -143,12 +145,10 @@ const icon = (name: string, size = 24): string =>
 const SUN_SVG = `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="#FFD25C" stroke="${UI.surface}" stroke-width="2.5"/></svg>`;
 const MOON_SVG = `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="#F1EEFF" stroke="${UI.surface}" stroke-width="2.5"/><circle cx="13" cy="8" r="5" fill="#3E4C9A" opacity=".55"/></svg>`;
 
-const WEATHER_TIP: Record<WeatherName, string> = {
-  clear: 'Weather · Clear',
-  cloudy: 'Weather · Cloudy',
-  rain: 'Weather · Rain',
-  fog: 'Weather · Fog',
-};
+type Tool = keyof typeof T.items;
+const TOOLS = Object.keys(T.items) as Tool[];
+/** Rows that leave the list open: pressed again and again, or read. */
+const STAY: readonly Tool[] = ['weather'];
 
 /** Sky ring of the dial from the time-of-day keys (zenith/horizon mix). */
 function dialGradient(): string {
@@ -169,20 +169,12 @@ export function createHud(
   const state: HudState = { ...initial };
   const el = document.createElement('div');
   el.className = instant ? 'mar-hud mar-hud-instant' : 'mar-hud';
-  const dockButtons = ['weather', 'seed', 'tour', 'edit', 'photo', 'sound', 'admin', 'settings'];
-  const tips: Record<string, string> = {
-    seed: 'New seed',
-    tour: 'Tour',
-    edit: EDIT_PANEL.tips.edit,
-    photo: 'Photo mode',
-    sound: 'Sound',
-    admin: ADMIN.title,
-    settings: 'Settings',
-  };
+  const toolRow = (k: Tool): string =>
+    `<button class="mar-tool-row" type="button" role="menuitem" tabindex="-1" data-action="${k}"${k === 'sound' ? ' aria-disabled="true"' : ''}><i>${icon(k === 'weather' ? state.weather : k, 22)}</i><span>${T.items[k]}</span><em>${k === 'sound' ? T.soundOff : k === 'edit' ? 'B' : ''}</em></button>`;
   // the compass N is a path: a rotated glyph came out one colour step off in some captures
   el.innerHTML = `
     <div class="mar-wordmark"><span class="mar-wm-in">Marisland</span></div>
-    <button class="mar-compass mar-pop" aria-label="Compass: reset north">
+    <button class="mar-compass mar-pop" aria-label="${T.compass}" title="${T.compass}">
       <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="${UI.surface}" stroke="${UI.ink}22" stroke-width="2"/>
       <g class="mar-compass-rose">
         <circle cx="32" cy="56" r="1.8" fill="${UI.muted}"/><circle cx="8" cy="32" r="1.8" fill="${UI.muted}"/><circle cx="56" cy="32" r="1.8" fill="${UI.muted}"/>
@@ -192,44 +184,38 @@ export function createHud(
         <circle cx="32" cy="32" r="3" fill="${UI.surface}" stroke="${UI.ink}" stroke-width="1.5"/></g></svg>
     </button>
     <div class="mar-labels"></div>
-    <div class="mar-dock" role="toolbar" aria-label="Marisland">
-      <div class="mar-dial mar-pop" role="slider" tabindex="0" aria-label="Time of day" aria-valuemin="0" aria-valuemax="24" style="animation-delay:0ms">
+    <div class="mar-dock" role="toolbar" aria-label="${T.toolbar}">
+      <div class="mar-dial mar-pop" role="slider" tabindex="0" aria-label="${T.time}" aria-valuemin="0" aria-valuemax="24" style="animation-delay:0ms">
         <div class="mar-dial-ring" style="background:${dialGradient()}"></div>
         <div class="mar-dial-face"><span class="mar-dial-time">15:00</span></div>
         <div class="mar-dial-arm"><span class="mar-dial-icon">${SUN_SVG}</span></div>
-        <span class="mar-tip">Time · drag, scroll or tap</span>
+        <span class="mar-tip">${T.timeTip}</span>
       </div>
-      ${dockButtons
-        .map(
-          (k, i) =>
-            `<button class="mar-btn mar-pop" data-action="${k}" aria-label="${k === 'weather' ? WEATHER_TIP[state.weather] : tips[k]}" style="animation-delay:${(i + 1) * HUD.dockStaggerMs}ms">${icon(k === 'weather' ? state.weather : k)}<span class="mar-tip">${k === 'weather' ? WEATHER_TIP[state.weather] : tips[k]}</span>${k === 'admin' ? '<b class="mar-badge" hidden></b>' : ''}</button>`,
-        )
-        .join('')}
+      <button class="mar-pill mar-tools-btn mar-pop" type="button" data-action="tools" aria-haspopup="menu" aria-expanded="false" style="animation-delay:${HUD.dockStaggerMs}ms">${icon('settings', 22)}<span>${T.tools}</span></button>
+      <button class="mar-pill mar-panel-btn mar-pop" type="button" data-action="admin" style="animation-delay:${2 * HUD.dockStaggerMs}ms"><span>${FRAME.openPanel}</span><b class="mar-badge" hidden></b></button>
     </div>
-    <div class="mar-sheet mar-settings" role="dialog" aria-label="Settings">
-      <div class="mar-sheet-title">Settings</div>
-      <div class="mar-row"><span>Quality</span><div class="mar-seg">${(
+    <div class="mar-tools" role="menu" aria-label="${T.tools}" hidden>${TOOLS.map(toolRow).join('')}</div>
+    <div class="mar-sheet mar-settings" role="dialog" aria-label="${T.settings.title}">
+      <div class="mar-sheet-title">${T.settings.title}</div>
+      <div class="mar-row"><span>${T.settings.quality}</span><div class="mar-seg">${(
         ['low', 'medium', 'high'] as const
       )
-        .map(
-          (q) =>
-            `<button data-q="${q}">${q === 'medium' ? 'Med' : q[0].toUpperCase() + q.slice(1)}</button>`,
-        )
+        .map((q) => `<button data-q="${q}">${T.settings.levels[q]}</button>`)
         .join('')}</div></div>
-      <div class="mar-row"><span>Reduce motion</span><button class="mar-switch" data-set="rm" role="switch" aria-label="Reduce motion"><i></i></button></div>
-      <div class="mar-row"><span>Compass</span><button class="mar-switch" data-set="compass" role="switch" aria-label="Compass"><i></i></button></div>
-      <button class="mar-wide" data-set="hide">${icon('hide', 20)}<span>Hide HUD</span><kbd>H</kbd></button>
+      <div class="mar-row"><span>${T.settings.motion}</span><button class="mar-switch" data-set="rm" role="switch" aria-label="${T.settings.motion}"><i></i></button></div>
+      <div class="mar-row"><span>${T.settings.compass}</span><button class="mar-switch" data-set="compass" role="switch" aria-label="${T.settings.compass}"><i></i></button></div>
+      <button class="mar-wide" data-set="hide">${icon('hide', 20)}<span>${T.settings.hide}</span><kbd>H</kbd></button>
     </div>
-    <div class="mar-photo" role="toolbar" aria-label="Photo mode">
+    <div class="mar-photo" role="toolbar" aria-label="${T.photo.label}">
       <div class="mar-photo-panel">
-        <label class="mar-slider"><span>Time</span><input type="range" data-p="time" min="0" max="24" step="0.05"><output data-o="time">15:00</output></label>
-        <label class="mar-slider"><span>FOV</span><input type="range" data-p="fov" min="${CAMERA.photoFov[0]}" max="${CAMERA.photoFov[1]}" step="1"><output data-o="fov">35°</output></label>
+        <label class="mar-slider"><span>${T.photo.time}</span><input type="range" data-p="time" min="0" max="24" step="0.05"><output data-o="time">15:00</output></label>
+        <label class="mar-slider"><span>${T.photo.fov}</span><input type="range" data-p="fov" min="${CAMERA.photoFov[0]}" max="${CAMERA.photoFov[1]}" step="1"><output data-o="fov">35°</output></label>
       </div>
-      <button class="mar-btn mar-photo-exit" data-photo="exit" aria-label="Leave photo mode">${icon('close')}<span class="mar-tip">Exit · Esc</span></button>
-      <button class="mar-shutter" data-photo="shutter" aria-label="Take photo"><i></i></button>
-      <button class="mar-btn mar-photo-freeze" data-photo="freeze" aria-label="Freeze" aria-pressed="false">${icon('freeze')}<span class="mar-tip">Freeze time &amp; camera</span></button>
+      <button class="mar-btn mar-photo-exit" data-photo="exit" aria-label="${T.photo.exit}">${icon('close')}<span class="mar-tip">${T.photo.exitTip}</span></button>
+      <button class="mar-shutter" data-photo="shutter" aria-label="${T.photo.shoot}"><i></i></button>
+      <button class="mar-btn mar-photo-freeze" data-photo="freeze" aria-label="${T.photo.freeze}" aria-pressed="false">${icon('freeze')}<span class="mar-tip">${T.photo.freezeTip}</span></button>
     </div>
-    <button class="mar-ghost" aria-label="Show HUD (H)">${icon('eye', 20)}</button>
+    <button class="mar-ghost" aria-label="${T.show}">${icon('eye', 20)}</button>
     <div class="mar-flash"></div>`;
   root.appendChild(el);
 
@@ -243,6 +229,9 @@ export function createHud(
   const dialArm = q<HTMLElement>('.mar-dial-arm');
   const dialIcon = q<HTMLElement>('.mar-dial-icon');
   const settings = q<HTMLElement>('.mar-settings');
+  const toolsBtn = q<HTMLButtonElement>('[data-action="tools"]');
+  const toolsEl = q<HTMLElement>('.mar-tools');
+  const toolRows = [...toolsEl.querySelectorAll<HTMLButtonElement>('.mar-tool-row')];
   const weatherBtn = q<HTMLButtonElement>('[data-action="weather"]');
   const timeInput = q<HTMLInputElement>('[data-p="time"]');
   const fovInput = q<HTMLInputElement>('[data-p="fov"]');
@@ -251,7 +240,6 @@ export function createHud(
   const freezeBtn = q<HTMLButtonElement>('[data-photo="freeze"]');
   const ghost = q<HTMLButtonElement>('.mar-ghost');
   const flash = q<HTMLElement>('.mar-flash');
-  const editBtn = q<HTMLButtonElement>('[data-action="edit"]');
   const tourBtn = q<HTMLButtonElement>('[data-action="tour"]');
   const adminBtn = q<HTMLButtonElement>('[data-action="admin"]');
   const badge = q<HTMLElement>('.mar-badge');
@@ -308,14 +296,55 @@ export function createHud(
     photo: () => hud.openPanel('photo'),
     sound: actions.onSound,
     admin: () => hud.openPanel('admin'),
-    settings: () => hud.openPanel(el.classList.contains('mar-panel-settings') ? '' : 'settings'),
+    settings: () => hud.openPanel('settings'),
+    tools: () => {
+      if (settingsOpen()) return hud.openPanel('');
+      setTools(!!toolsEl.hidden);
+    },
   };
-  el.querySelectorAll<HTMLButtonElement>('.mar-dock .mar-btn').forEach((b) => {
+  const settingsOpen = (): boolean => el.classList.contains('mar-panel-settings');
+  /** The list of map tools: focus goes in, and back to its button when it had it. */
+  function setTools(open: boolean): void {
+    if (toolsEl.hidden === !open) return;
+    const had = toolsEl.contains(document.activeElement);
+    toolsEl.hidden = !open;
+    toolsBtn.setAttribute('aria-expanded', String(open));
+    if (instant) return;
+    if (open) toolRows[0].focus({ preventScroll: true });
+    else if (had) toolsBtn.focus({ preventScroll: true });
+  }
+  el.querySelectorAll<HTMLButtonElement>('.mar-dock button').forEach((b) => {
     on(b, 'click', () => {
       press(b);
       handlers[b.dataset.action ?? '']?.();
     });
   });
+  on(toolsEl, 'click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('.mar-tool-row');
+    if (!b || b.getAttribute('aria-disabled') === 'true') return;
+    const k = b.dataset.action as Tool;
+    if (!STAY.includes(k)) setTools(false);
+    handlers[k]();
+  });
+  on(toolsEl, 'keydown', (e) => {
+    const key = { ArrowDown: 'ArrowRight', ArrowUp: 'ArrowLeft' }[e.key] ?? e.key;
+    const to = tabStep(key, toolRows.indexOf(e.target as HTMLButtonElement), toolRows.length);
+    if (e.key === 'Tab') setTools(false);
+    if (to === null || e.ctrlKey || e.metaKey || e.altKey) return;
+    // the camera uses the arrows too
+    e.preventDefault();
+    e.stopPropagation();
+    toolRows[to].focus();
+  });
+  on(
+    window,
+    'pointerdown',
+    (e) => {
+      const t = e.target as Element | null;
+      if (!toolsEl.hidden && !t?.closest?.('.mar-tools,.mar-tools-btn')) setTools(false);
+    },
+    { capture: true },
+  );
   on(compassBtn, 'click', () => {
     press(compassBtn);
     actions.onCompass();
@@ -434,7 +463,7 @@ export function createHud(
   const polaroid = (url: string): void => {
     const p = document.createElement('div');
     p.className = 'mar-polaroid';
-    p.innerHTML = `<img alt="Photo" src="${url}">`;
+    p.innerHTML = `<img alt="${T.photo.alt}" src="${url}">`;
     el.appendChild(p);
     later(() => {
       p.remove();
@@ -463,7 +492,8 @@ export function createHud(
       hud.setVisible(!visible);
     } else if (e.key === 'Escape') {
       if (e.defaultPrevented) return; // TASK-580: the inspector (on top) took this Esc
-      if (photo || editing || el.classList.contains('mar-panel-settings')) hud.openPanel('');
+      if (!toolsEl.hidden) setTools(false);
+      else if (photo || editing || settingsOpen()) hud.openPanel('');
       else if (!visible) hud.setVisible(true);
     }
   });
@@ -519,6 +549,9 @@ export function createHud(
     get visible() {
       return visible;
     },
+    get sheetOpen() {
+      return !toolsEl.hidden || settingsOpen();
+    },
     get photoMode() {
       return photo;
     },
@@ -541,7 +574,7 @@ export function createHud(
         const accent =
           accents[i.archetypeName ?? i.name] ?? accents[i.name] ?? theme?.accent ?? UI.secondary;
         const text = theme ? `${theme.displayName} · ${i.name}` : i.name;
-        l.setAttribute('aria-label', `Fly to ${text}`);
+        l.setAttribute('aria-label', T.flyTo(text));
         l.title = text;
         // [accent disc + white glyph] Theme name, then the muted island name (hidden < 600 px)
         l.innerHTML = theme
@@ -564,9 +597,9 @@ export function createHud(
     setState(s) {
       Object.assign(state, s);
       if (s.weather !== undefined) {
-        const tip = WEATHER_TIP[state.weather];
-        weatherBtn.innerHTML = `${icon(state.weather)}<span class="mar-tip">${tip}</span>`;
-        weatherBtn.setAttribute('aria-label', tip);
+        const [i, , word] = weatherBtn.children;
+        i.innerHTML = icon(state.weather, 22);
+        word.textContent = T.weather[state.weather];
       }
       if (s.quality !== undefined)
         el.querySelectorAll<HTMLButtonElement>('.mar-seg button').forEach((b) =>
@@ -587,20 +620,19 @@ export function createHud(
         freezeBtn.classList.toggle('mar-on', state.frozen);
       }
       if (s.tour !== undefined) {
-        tourBtn.setAttribute('aria-pressed', String(state.tour));
+        (tourBtn.lastElementChild as HTMLElement).textContent = state.tour ? T.tourOn : '';
         tourBtn.classList.toggle('mar-on', state.tour);
+        toolsBtn.classList.toggle('mar-on', state.tour);
       }
       if (s.admin !== undefined) {
         adminBtn.hidden = (state.admin ?? 'off') === 'off';
-        adminBtn.setAttribute('aria-pressed', String(state.admin === 'open'));
-        adminBtn.classList.toggle('mar-on', state.admin === 'open');
       }
       if (s.waiting !== undefined) {
         badge.hidden = !s.waiting;
         badge.textContent = String(s.waiting);
         adminBtn.setAttribute(
           'aria-label',
-          s.waiting ? `${ADMIN.title}, ${DESK.copy.waiting(s.waiting)}` : ADMIN.title,
+          s.waiting ? `${FRAME.openPanel}, ${FRAME.waiting(s.waiting)}` : FRAME.openPanel,
         );
       }
     },
@@ -737,6 +769,7 @@ export function createHud(
       }
       if ((panel === 'photo' || panel === 'edit') && state.admin === 'open')
         actions.onAdmin?.(false);
+      setTools(false);
       const wasPhoto = photo;
       const wasEditing = editing;
       el.classList.toggle('mar-panel-settings', panel === 'settings');
@@ -745,7 +778,6 @@ export function createHud(
       settings.setAttribute('aria-hidden', String(panel !== 'settings'));
       editing = panel === 'edit';
       el.classList.toggle('mar-panel-edit', editing);
-      editBtn.setAttribute('aria-pressed', String(editing));
       editPanel.setOpen(editing);
       if (photo !== wasPhoto) {
         if (!photo && state.frozen) {
