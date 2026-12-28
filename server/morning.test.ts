@@ -135,14 +135,14 @@ ${P.data}
 Dönem: 25.12.2026 08:30 – 26.12.2026 08:30
 
 Kullanıcıyı bekleyenler (2):
-- Devir onayı · markasız · Marketing → Design · "Metinler"
-- Rota · Örnek Kahve · "rota q" · duraklatıldı · Devir istedi.
+- Onay sorusu · markasız · Marketing → Design · "Metinler"
+- Plan · Örnek Kahve · "rota q" · duraklatıldı · Devir istedi.
 
-Hata verenler (1):
+Yarıda kalanlar (1):
 - İş · markasız · "Titreme" · Coding
 
 Bitenler (2):
-- Rota · Örnek Kahve · "rota r" · Research → Design · $1.25
+- Plan · Örnek Kahve · "rota r" · Research → Design · $1.25
   Özet: Kampanya hazır.
 - İş · Örnek Kahve · "Menü" · Coding
   Özet: Menü eklendi.
@@ -196,7 +196,7 @@ ${P.task}`,
       chats: Array.from({ length: 80 }, (_, i) => ({ brand: `b${i}`, at: NOW - 1, costUsd: 1 })),
     });
     expect(text.length).toBeLessThanOrEqual(MORNING.limits.input);
-    expect(text).toMatch(/Hata verenler \(100\)[\s\S]*ve \d+ satır daha/);
+    expect(text).toMatch(/Yarıda kalanlar \(100\)[\s\S]*ve \d+ satır daha/);
     expect(text).toContain(`${P.total}:`);
   });
 

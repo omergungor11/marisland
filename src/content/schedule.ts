@@ -36,7 +36,7 @@ export const SCHEDULE = {
   title: 'Zamanlanmış görevler',
   /** Tag of a session a schedule started. */
   tag: 'zamanlı',
-  tagHint: 'Bu session’ı zamanlanmış bir görev başlattı',
+  tagHint: 'Bu işi zamanlanmış bir görev başlattı',
   origin: 'zamanlanmış görev başlattı',
   alert: 'Zamanlanmış görevlerde bakman gereken bir şey var',
 
@@ -77,7 +77,7 @@ export const SCHEDULE = {
   askOn: {
     title: 'Bu görev sen başında yokken çalışsın mı?',
     alone: (when: string): string =>
-      `${when} kendiliğinden başlar; o sırada kimse izlemez. Başka adaya devir isterse her zamanki gibi onayını bekler.`,
+      `${when} kendiliğinden başlar; o sırada kimse izlemez. Başka adaya iş vermek isterse her zamanki gibi onayını bekler.`,
     quota: 'Her çalışma Claude kotandan harcar.',
     cap: (max: number, others: number): string =>
       `Bütün görevler birlikte günde en çok ${max} kez kendiliğinden başlayabilir${others ? `; şu an ${others} görev daha açık` : ''}. Bu sınır panelden yükseltilemez.`,
@@ -90,15 +90,15 @@ export const SCHEDULE = {
   },
   askDel: {
     title: 'Bu görev silinsin mi?',
-    text: 'Yazdığın iş de silinir. Başlattığı session’lar ve kayıttaki satırları kalır.',
+    text: 'Yazdığın iş de silinir. Başlattığı işler ve kayıttaki satırları kalır.',
     go: 'Görevi sil',
   },
   cost: {
     known: (island: string, days: number, n: number, total: string, avg: string, max: string) =>
-      `${island} adasında son ${days} günde biten ve maliyeti bilinen ${n} panel session’ı toplam ${total} tuttu: ortalama ${avg}, en pahalısı ${max}.`,
-    unknown: (n: number): string => `${n} session’ın maliyeti bilinmiyor, bu hesapta yok.`,
+      `${island} adasında son ${days} günde biten ve maliyeti bilinen ${n} panel işi toplam ${total} tuttu: ortalama ${avg}, en pahalısı ${max}.`,
+    unknown: (n: number): string => `${n} işin maliyeti bilinmiyor, bu hesapta yok.`,
     none: (island: string, days: number): string =>
-      `${island} adasının geçmiş maliyeti bilinmiyor: son ${days} günde maliyeti kayıtlı session yok.`,
+      `${island} adasının geçmiş maliyeti bilinmiyor: son ${days} günde maliyeti kayıtlı iş yok.`,
   },
 
   form: {
@@ -123,14 +123,14 @@ export const SCHEDULE = {
   },
 
   ok: 'Tamam',
-  offNotice: (n: number): string => `${n} çalışma üst üste hata verdi, bridge bu görevi kapattı.`,
+  offNotice: (n: number): string => `${n} çalışma üst üste yarıda kaldı, bridge bu görevi kapattı.`,
   problem: {
     log: 'Zamanlayıcı durdu: kayıt dosyası (schedule-log.jsonl) okunamıyor, bugün kaç kez başlatıldığı bilinmiyor. Dosyayı düzeltip bridge’i yeniden başlat.',
     schedules:
       'Zamanlayıcı durdu: görev dosyası (schedules.json) okunamıyor. Dosyayı düzeltip bridge’i yeniden başlat.',
     write:
       'Zamanlayıcı durdu: diske yazılamıyor. Yer ve izinleri kontrol edip bridge’i yeniden başlat.',
-    internal: 'Zamanlayıcı beklenmeyen bir hatayla durdu. Bridge’in çıktısına bak, yeniden başlat.',
+    internal: 'Zamanlayıcı beklenmedik bir sorunla durdu. Bridge’in çıktısına bak, yeniden başlat.',
   },
 
   log: {
@@ -142,7 +142,7 @@ export const SCHEDULE = {
     manual: 'elle başlatıldı',
     failed: (why: string): string => `başlatılamadı: ${why}`,
     skipped: (why: string): string => `atlandı: ${why}`,
-    noSession: 'session kaydı yok',
+    noSession: 'iş kaydı yok',
   },
   skip: {
     missed: 'vaktinde bridge kapalıydı ya da makine uykudaydı',
@@ -163,7 +163,7 @@ export const SCHEDULE = {
   /** The feature is off: how to switch it on. */
   how: {
     title: 'Zamanlanmış görevler kapalı',
-    text: 'Bu özellik sen yokken Claude session’ı başlatır ve kotandan harcar, bu yüzden varsayılan olarak kapalıdır. Açmak için bridge’i şöyle başlat:',
+    text: 'Bu özellik sen yokken Claude’a iş başlatır ve kotandan harcar, bu yüzden varsayılan olarak kapalıdır. Açmak için bridge’i şöyle başlat:',
     command: 'FLEET_SCHEDULE=1 pnpm bridge',
     or: 'Kalıcı olsun istersen:',
     config: 'fleet/fleet.config.json → "schedule": { "enabled": true }',

@@ -29,25 +29,25 @@ export const WORK_STATE = {
   /** Head of the "now" card. */
   head: {
     queued: 'Sırada',
-    running: 'Çalışıyor',
+    running: 'Sürüyor',
     approval: 'Onayını bekliyor',
-    handoff: 'Devrettiği işi bekliyor',
+    handoff: 'Verdiği işi bekliyor',
     question: 'Terminalde cevabını bekliyor',
     turn: 'Tur bitti, sıra sende',
     done: 'Bitti',
-    error: 'Hata ile durdu',
+    error: 'Yarıda kaldı',
     stopped: 'Durduruldu',
   } satisfies Record<WorkState, string>,
   /** In running text: tips, chips, aria labels. */
   label: {
     queued: 'sırada',
-    running: 'çalışıyor',
+    running: 'sürüyor',
     approval: 'onayını bekliyor',
-    handoff: 'devrettiği işi bekliyor',
+    handoff: 'verdiği işi bekliyor',
     question: 'terminalde cevap bekliyor',
     turn: 'sıra sende',
     done: 'bitti',
-    error: 'hata',
+    error: 'yarıda kaldı',
     stopped: 'durduruldu',
   } satisfies Record<WorkState, string>,
   /** Second line of the "now" card: does it wait for me? */
@@ -56,11 +56,11 @@ export const WORK_STATE = {
     running: 'Senden bir şey beklemiyor.',
     approval: 'İzin verince ya da reddedince devam eder.',
     handoff: 'Senden bir şey beklemiyor.',
-    question: 'Buradan cevaplanamaz: session’ın açık olduğu terminalde cevapla.',
-    turn: 'Acil değil: terminalde yeni prompt yazınca devam eder.',
+    question: 'Buradan cevaplanamaz: işin açık olduğu terminalde cevapla.',
+    turn: 'Acil değil: terminalde yeni bir istek yazınca devam eder.',
     done: '',
-    error: 'Aşağıdan prompt yazarak devam ettirebilirsin.',
-    stopped: 'Aşağıdan prompt yazarak devam ettirebilirsin.',
+    error: 'Aşağıdan yazarak devam ettirebilirsin.',
+    stopped: 'Aşağıdan yazarak devam ettirebilirsin.',
   } satisfies Record<WorkState, string>,
   glyph: {
     queued: 'dashed',
@@ -87,6 +87,21 @@ export const WORK_STATE = {
   } satisfies Record<WorkState, string>,
 } as const;
 
+/** `FleetSession.reason` in words (`fleet/reason.ts`); the first match wins. */
+export const REASON = {
+  known: [
+    [/^exit /, 'Claude beklenmedik biçimde kapandı'],
+    [/^(stopped by user|durduruldu)$/, 'sen durdurdun'],
+    [/^out-of-bounds write/, 'izin verilen klasörün dışına yazdı'],
+    [/^bridge restarted$/, 'bridge yeniden başladı'],
+    [/max_turns/, 'tur sınırına ulaşıldı'],
+    [/max_budget/, 'harcama sınırına ulaşıldı'],
+    [/^error_during_execution/, 'çalışırken bir sorun çıktı'],
+    [/ENOENT|^spawn /, 'Claude başlatılamadı'],
+  ] as readonly (readonly [RegExp, string])[],
+  unknown: 'nedeni bilinmiyor',
+} as const;
+
 /** Terminal sessions (D-207) in the lists, the dock and the session view. */
 export const TERMINAL_VIEW = {
   /** Tools that stop a session until the user answers → what it wants. */
@@ -96,7 +111,7 @@ export const TERMINAL_VIEW = {
   name: 'terminal',
   badge: 'Terminal · salt okunur',
   /** Main thread label where the agent name would stand. */
-  main: 'ana session',
+  main: 'ana iş',
   noProject: 'proje adı yok',
   lastTool: (tool: string): string => `Son araç: ${tool}`,
   facts: {
@@ -105,29 +120,31 @@ export const TERMINAL_VIEW = {
     started: 'Başladı',
   },
   subs: (n: number): string => `Subagent’lar · ${n}`,
-  noSubs: 'Bu session subagent çalıştırmadı.',
-  note: 'Bu session’ı terminalde sen çalıştırıyorsun; panel yalnız izler. Konuşma metni buraya gelmez, prompt ve onay da buradan verilemez.',
+  noSubs: 'Bu iş subagent çalıştırmadı.',
+  note: 'Bu işi terminalde sen yürütüyorsun; panel yalnız izler. Konuşma metni buraya gelmez, istek ve onay da buradan verilemez.',
 } as const;
 
 /** TASK-744: the İşler tab (`fleet/jobs.ts`, `ui/board-jobs.ts`): words and numbers. */
 export const JOBS = {
-  columns: { waiting: 'Seni bekliyor', running: 'Çalışıyor', done: 'Bitti' },
+  columns: { waiting: 'Seni bekliyor', running: 'Sürüyor', done: 'Bugün bitti' },
   /** Head of the "Bitti" column when some of them failed. */
-  failedCount: (n: number): string => `hata ${n}`,
+  failedCount: (n: number): string => `${n} yarıda ya da durdu`,
   none: {
     waiting: 'Seni bekleyen iş yok.',
     running: 'Çalışan iş yok.',
     done: 'Biten iş yok.',
   },
   empty: 'Henüz iş yok',
-  emptyHint: 'Bir adaya prompt yazınca ya da terminalde bir session açınca burada görünür.',
+  emptyHint: 'Bir adaya iş yazınca ya da terminalde bir iş başlatınca burada görünür.',
+  /** Finished before today: in the column, not in its number. */
+  olderHead: (n: number): string => `Daha eski · ${n}`,
   /** Open terminal sessions whose turn ended: under the working jobs, not counted with them. */
   idleHead: (n: number): string => `Açık terminal, sıra sende · ${n}`,
   decide: 'Karar ver',
   seeAsk: 'Soruyu gör',
   /** TASK-745: the actions of a job (`fleet/job-actions.ts`). */
   act: {
-    route: 'Rotaya git',
+    route: 'Plana git',
     term: 'Terminalde aç',
     reply: 'Yanıtla',
     stop: 'Durdur',
@@ -147,12 +164,12 @@ export const JOBS = {
   pinnedTag: 'Sabit',
   archivedFilter: 'Arşiv',
   archiveEmpty: 'Arşivde iş yok.',
-  routePaused: (why: string): string => (why ? `Rota duraklatıldı: ${why}` : 'Rota duraklatıldı.'),
-  routeCut: 'Rota yarıda kaldı; sen devam ettirene kadar bekler.',
+  routePaused: (why: string): string => (why ? `Plan duraklatıldı: ${why}` : 'Plan duraklatıldı.'),
+  routeCut: 'Plan yarıda kaldı; sen devam ettirene kadar bekler.',
   notSent: 'Gönderilemedi: bridge bağlantısı yok.',
   reply: {
     label: (title: string): string => `Yanıt: ${title}`,
-    placeholder: 'Bu session’a yaz…',
+    placeholder: 'Bu işe yaz…',
     send: 'Gönder',
     cancel: 'Vazgeç',
     sending: 'Gönderiliyor…',
@@ -171,21 +188,20 @@ export const JOBS = {
     sending: 'Başlatılıyor…',
     cancel: 'Vazgeç',
   },
-  gate: (island: string, prompt: string): string =>
-    `${island} adasına devir için onayını istiyor: ${prompt}`,
+  gate: (island: string, prompt: string): string => `${island} yapsın mı? ${prompt}`,
   ask: (what: string): string => `${what}. Cevabı terminalde ver.`,
   alsoWaits: (n: number): string => `+${n} bekleyen daha`,
   doing: (island: string, what: string): string => `${island}: ${what}`,
-  working: 'çalışıyor',
+  working: 'sürüyor',
   queued: 'sırada',
-  handoff: 'devrettiği işi bekliyor',
+  handoff: 'verdiği işi bekliyor',
   turn: 'Tur bitti, sıra sende.',
-  error: (why: string): string => (why ? `Hata: ${why}` : 'Hata ile durdu.'),
+  error: (why: string): string => (why ? `Yarıda kaldı: ${why}` : 'Yarıda kaldı.'),
   stopped: 'Durduruldu.',
   noSummary: 'Özet kaydı yok.',
-  terminalNoSummary: 'Terminal session’ı: özet ve maliyet gelmez.',
+  terminalNoSummary: 'Terminal işi: özet ve maliyet gelmez.',
   terminal: 'terminal · salt okunur',
-  failedTag: 'Hata',
+  failedTag: 'Yarıda kaldı',
   stoppedTag: 'Durduruldu',
   steps: (done: number, all: number): string => `${done}/${all} adım`,
   files: (n: number): string => `${n} dosya değişti`,
@@ -207,7 +223,7 @@ export const JOBS = {
   stepNext: 'Sonraki adım önerisi',
   stepOpened: 'Açılan adresler',
   moreFiles: (n: number): string => `${n} dosya daha`,
-  openSession: 'Session’ı aç',
+  openSession: 'Adımı aç',
   lastTool: (tool: string): string => `Son araç: ${tool}`,
 } as const;
 
@@ -281,18 +297,18 @@ export const SESSION_VIEW = {
   facts: { time: 'Süre', turns: 'Tur', cost: 'Maliyet' },
   /** Time since the last line of a session at work. */
   lastMove: (ago: string): string => `son hareket ${ago}`,
-  gone: 'Bu session artık listede yok; yukarıdaki son bilinen durum.',
+  gone: 'Bu adım artık listede yok; yukarıdaki son bilinen durum.',
   /** Where it came from. */
   origin: { you: 'sen başlattın', terminal: 'terminalde başlattın' },
-  parent: (island: string): string => `${island} devretti`,
-  parentHint: (title: string): string => `Ana session’ı aç: ${title}`,
-  subParent: 'ana session’ı aç',
-  children: 'Devir',
+  parent: (island: string): string => `${island} verdi`,
+  parentHint: (title: string): string => `Ana adımı aç: ${title}`,
+  subParent: 'ana adımı aç',
+  children: 'Verdiği iş',
   /** Button of the amber card: this session's hand-off in the inbox. */
   decide: 'Karar ver',
-  request: (title: string, n: number): string => `İstek: ${title} · ${n} session`,
-  gates: (names: string): string => `Devir onayı: ${names}`,
-  waitsFor: (names: string): string => `${names} çalışıyor`,
+  request: (title: string, n: number): string => `İstek: ${title} · ${n} adım`,
+  gates: (names: string): string => `Onayını bekliyor: ${names}`,
+  waitsFor: (names: string): string => `İşi süren: ${names}`,
   /** What it produced. */
   output: {
     files: (n: number): string => `${n} dosya yazdı`,
@@ -310,12 +326,12 @@ export const SESSION_VIEW = {
   /** Characters of the "now" text. */
   nowMax: 220,
   log: {
-    label: 'Session kaydı',
+    label: 'Adım kaydı',
     prompt: 'İstek',
     init: 'başlangıç',
     toolCount: (n: string): string => `${n} araç`,
     tools: (n: number): string => `${n} araç çağrısı`,
-    failed: (n: number): string => `${n} hata`,
+    failed: (n: number): string => `${n} başarısız`,
     earlier: (n: number): string => `önceki ${n} araç çağrısı`,
     unfold: 'Göster',
     fold: 'Gizle',
@@ -346,15 +362,15 @@ export const SESSION_VIEW = {
     label: 'Yazılacak iş',
     sending: 'Gönderiliyor…',
     held: {
-      queued: 'Session sırada. Taslağın burada durur, iş bitince gönderebilirsin.',
-      running: 'Session çalışıyor. Taslağın burada durur, iş bitince gönderebilirsin.',
-      handoff: 'Devrettiği iş sürüyor. Taslağın burada durur, bitince gönderebilirsin.',
+      queued: 'Adım sırada. Taslağın burada durur, iş bitince gönderebilirsin.',
+      running: 'Adım sürüyor. Taslağın burada durur, iş bitince gönderebilirsin.',
+      handoff: 'Verdiği iş sürüyor. Taslağın burada durur, bitince gönderebilirsin.',
       approval: 'Önce onayını bekliyor. Taslağın burada durur.',
     },
     lost: 'Bridge bağlantısı koptu. Taslağın burada durur, bağlanınca gönderebilirsin.',
     refused: (why: string): string => `Bridge kabul etmedi: ${why}`,
     stopRefused: (why: string): string => `Durdurulamadı: ${why}`,
-    unanswered: 'Bridge henüz cevap vermedi. Session başlamadıysa yeniden gönderebilirsin.',
+    unanswered: 'Bridge henüz cevap vermedi. İş başlamadıysa yeniden gönderebilirsin.',
   },
   /** A sent prompt without an answer this long may be sent again (ms). */
   ackMs: 15_000,

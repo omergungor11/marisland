@@ -17,6 +17,7 @@ import {
   type FleetSession,
   type RouteRun,
 } from './protocol.ts';
+import { reasonText } from './reason.ts';
 import { clipWords, tidyPaths } from './report-text.ts';
 import { fold, requestTree, resultBar } from './rows.ts';
 import { byItself, isTerminal, workState } from './state.ts';
@@ -199,6 +200,21 @@ function doing(step: JobStep): string {
   return isTerminal(s) ? TERMINAL_VIEW.lastTool(s.lastLine) : resultBar(s.lastLine);
 }
 
+/** What a job came to: the report that closes it, else the latest one that has any; else ''. */
+export function resultText(job: Job): string {
+  const real = job.steps.filter((x): x is JobStep & { session: FleetSession } => !!x.session);
+  // the root's report closes a chain, that of its last step a route
+  const top = real.filter((x) => x.depth === 0).at(-1);
+  return (
+    (top && summaryText(top.session)) ||
+    ([...real]
+      .reverse()
+      .map((x) => summaryText(x.session))
+      .find(Boolean) ??
+      '')
+  );
+}
+
 /** The card's sentence: the question while it waits, what runs while it does, then the result. */
 export function jobLine(job: Job): string {
   if (job.column === 'waiting') return waitText(job.waits[0]);
@@ -211,17 +227,10 @@ export function jobLine(job: Job): string {
   }
   if (job.failed) {
     const bad = real.find((x) => x.session.status === 'error') as (typeof real)[number];
-    const why = bad.session.reason ?? '';
+    const why = reasonText(bad.session.reason);
     return one(J.error(real.length > 1 ? J.doing(island(bad.island), why) : why));
   }
-  // the root's report closes a chain, that of its last step a route; else the latest one that has any
-  const top = real.filter((x) => x.depth === 0).at(-1);
-  const text =
-    (top && summaryText(top.session)) ||
-    [...real]
-      .reverse()
-      .map((x) => summaryText(x.session))
-      .find(Boolean);
+  const text = resultText(job);
   if (job.stopped) return text ? one(`${J.stopped} ${text}`) : J.stopped;
   if (text) return one(text);
   return job.terminal ? J.terminalNoSummary : J.noSummary;

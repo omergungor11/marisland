@@ -47,7 +47,7 @@ export const CHAT = {
 
   /** Shown with a turn whose `plain` is set. */
   plain:
-    'Cevap beklenen biçimde gelmedi: düz metin olarak gösteriliyor, içindeki soru ya da rota okunmadı.',
+    'Cevap beklenen biçimde gelmedi: düz metin olarak gösteriliyor, içindeki soru ya da plan okunmadı.',
   /** `ChatTurn.reason`. */
   reasons: {
     time: 'Süre doldu, cevap yarıda kesildi.',
@@ -55,7 +55,7 @@ export const CHAT = {
     steps: 'Adım sınırına ulaşıldı.',
     lost: 'Claude bu sohbetin kaydını bulamadı. Yeniden yazarsan sohbet, buradaki geçmişin özetiyle sürer.',
     spawn: 'Claude başlatılamadı.',
-    failed: 'Claude hata verdi.',
+    failed: 'Claude cevap veremedi.',
   },
   stopped: 'Durduruldu.',
   interrupted: 'Bridge kapandığı için yarıda kaldı. Kendiliğinden yeniden başlamaz.',
@@ -114,27 +114,27 @@ export const CHAT = {
 export const RECIPE = { max: 50, name: 60 } as const;
 
 export const RECIPE_WHY = {
-  unknown: 'Tarif bulunamadı.',
-  run: 'Rota bulunamadı.',
-  notDone: 'Yalnız bitmiş bir rota tarif olarak kaydedilebilir.',
+  unknown: 'Hazır iş bulunamadı.',
+  run: 'Plan bulunamadı.',
+  notDone: 'Yalnız bitmiş bir plan hazır iş olarak kaydedilebilir.',
   name: (n: number): string => `Ad boş olamaz, tek satır ve en çok ${n} karakter olmalı.`,
-  kept: 'Bu rota zaten tarif olarak kayıtlı.',
-  taken: 'Bu adla bir tarif zaten var.',
-  full: (n: number): string => `En çok ${n} tarif saklanır. Önce birini sil.`,
-  file: 'Tarif dosyası okunamıyor, dokunulmadı.',
-  disk: 'Tarif diske yazılamadı.',
+  kept: 'Bu plan zaten hazır iş olarak kayıtlı.',
+  taken: 'Bu adla bir hazır iş zaten var.',
+  full: (n: number): string => `En çok ${n} hazır iş saklanır. Önce birini sil.`,
+  file: 'Hazır iş dosyası okunamıyor, dokunulmadı.',
+  disk: 'Hazır iş diske yazılamadı.',
   /* why a kept one cannot run */
   badName: 'Koşulamaz: adında görünmeyen ya da yanıltıcı karakter var ya da çok uzun.',
   brand: 'Koşulamaz: markası artık kayıtlı değil.',
   project: 'Koşulamaz: projesi artık kayıtlı değil ya da başka bir markaya geçti.',
-  island: (n: number): string => `Koşulamaz: ${n}. adımındaki ada artık bir rotada çalışamıyor.`,
+  island: (n: number): string => `Koşulamaz: ${n}. adımındaki ada artık bir planda çalışamıyor.`,
 } as const;
 
 /** The one turn of a conversation a recipe opens: written by code, no agent ran. */
 export const RECIPE_TURN = {
-  prompt: (name: string): string => `Tarifi koş: ${name}`,
+  prompt: (name: string): string => `Hazır işi çalıştır: ${name}`,
   reply:
-    'Kayıtlı tariften bir rota hazırladım; bunun için agent çalışmadı ve harcama olmadı. Kart bugünkü adalara, markaya ve projeye göre yeniden denetlendi. Onaylamadan hiçbir şey başlamaz.',
+    'Kayıtlı hazır işten bir plan hazırladım; bunun için agent çalışmadı ve harcama olmadı. Kart bugünkü adalara, markaya ve projeye göre yeniden denetlendi. Onaylamadan hiçbir şey başlamaz.',
 } as const;
 
 /** The chat tab and the route card (TASK-743): what the panel says. Pure data. */
@@ -193,19 +193,19 @@ export const CHAT_VIEW = {
     'Bir marka ya da “Genel” seç, aşağıya yaz. Agent yalnız okur, hiçbir şeyi değiştirmez.',
   notSent: 'Gönderilemedi: bridge bağlı değil. Yazdığın duruyor.',
   recipes: {
-    head: 'Tarifler',
-    none: 'Bu marka için kayıtlı tarif yok.',
-    hint: 'Biten bir rotanın kartından “Tarif olarak kaydet” ile eklenir.',
-    run: 'Koş',
+    head: 'Hazır işler',
+    none: 'Bu marka için kayıtlı hazır iş yok.',
+    hint: 'Biten bir planın kartından “Hazır iş olarak kaydet” ile eklenir.',
+    run: 'Çalıştır',
     remove: 'Sil',
-    removeAsk: 'Bu tarif silinsin mi?',
+    removeAsk: 'Bu hazır iş silinsin mi?',
     removeGo: 'Evet, sil',
     noBrand: 'marka yok',
-    save: 'Tarif olarak kaydet',
-    name: 'Tarifin adı',
+    save: 'Hazır iş olarak kaydet',
+    name: 'Hazır işin adı',
     saveGo: 'Kaydet',
-    saved: (name: string): string => `“${name}” adıyla tarif olarak kayıtlı.`,
-    removed: 'Tarif silindi.',
+    saved: (name: string): string => `“${name}” adıyla hazır iş olarak kayıtlı.`,
+    removed: 'Hazır iş silindi.',
     /** Screen readers: which recipe a button is for. */
     about: (act: string, name: string): string => `${act}: ${name}`,
   },
@@ -220,15 +220,15 @@ export const CHAT_VIEW = {
     about: (act: string, text: string): string => `${act}: ${text}`,
   },
   route: {
-    head: 'Rota önerisi',
-    runHead: 'Rota',
+    head: 'Plan önerisi',
+    runHead: 'Plan',
     brand: 'Marka',
     noBrand: 'marka yok',
     project: 'Proje',
     noProject: 'proje yok',
     estimate: 'Tahmin',
     unknown: 'bilinmiyor',
-    samples: (n: number): string => `${n} eski session’a göre`,
+    samples: (n: number): string => `${n} eski adıma göre`,
     cap: 'Sınır',
     capText: (usd: number): string => `en çok $${usd}`,
     spent: 'Harcanan',
@@ -237,38 +237,38 @@ export const CHAT_VIEW = {
     gives: 'Teslim',
     added: 'kod ekledi',
     research: {
-      planned: 'Araştırma: rotanın ilk adımı.',
-      added: 'Araştırma: başa kod ekledi, çünkü her rota araştırmayla başlar.',
+      planned: 'Araştırma: planın ilk adımı.',
+      added: 'Araştırma: başa kod ekledi, çünkü her plan araştırmayla başlar.',
       refused: (why: string): string => `Atlama nedeni tutmadı: “${why}”`,
       skipped: (why: string): string => `Araştırma atlandı. ${why}`,
       note: (title: string, day: string): string => `Not: “${title}” (${day})`,
     },
     state: {
       planned: 'sırada',
-      running: 'çalışıyor',
+      running: 'sürüyor',
       done: 'bitti',
-      error: 'hata',
+      error: 'yarıda kaldı',
       stopped: 'durduruldu',
     },
     run: {
-      running: 'Çalışıyor',
+      running: 'Sürüyor',
       paused: 'Duraklatıldı',
       interrupted: 'Yarıda kaldı',
       done: 'Bitti',
       stopped: 'Durduruldu',
-      error: 'Hata ile durdu',
+      error: 'Yarıda kaldı',
     },
     approve: (n: number, usd: number): string =>
       n === 1
         ? `Onayla: 1 adımı başlat (en çok $${usd})`
         : `Onayla: ${n} adımı sırayla başlat (en çok $${usd})`,
     approveNote:
-      'Onay yalnız bu kartta yazan rota için. Adımlar sorulmadan arka arkaya başlar ve kotandan harcar.',
+      'Onay yalnız bu kartta yazan plan için. Adımlar sorulmadan arka arkaya başlar ve kotandan harcar.',
     go: 'Devam et',
-    stop: 'Rotayı durdur',
+    stop: 'Planı durdur',
     job: 'İşler’de aç',
     sending: 'Gönderiliyor…',
-    superseded: 'Bunun yerine aşağıda yeni bir rota var.',
+    superseded: 'Bunun yerine aşağıda yeni bir plan var.',
     off: 'Sohbet kapalıyken onay verilemez.',
     offline: 'Bridge bağlı değil: şimdi onay verilemez.',
     changed: 'Kart değişti, basışın sayılmadı. Yeniden oku.',
@@ -283,58 +283,58 @@ export const CHAT_VIEW = {
 
 /** `ChatTurn.routeRefused` (TASK-740). Quotes nothing of the proposal: that text was refused. */
 export const ROUTE_WHY = {
-  shape: 'Rota kartı çıkmadı: öneri beklenen biçimde değil.',
+  shape: 'Plan kartı çıkmadı: öneri beklenen biçimde değil.',
   title: (max: number): string =>
-    `Rota kartı çıkmadı: başlık boş, birden çok satır ya da ${max} karakterden uzun.`,
-  none: 'Rota kartı çıkmadı: rotada adım yok.',
+    `Plan kartı çıkmadı: başlık boş, birden çok satır ya da ${max} karakterden uzun.`,
+  none: 'Plan kartı çıkmadı: planda adım yok.',
   many: (max: number): string =>
-    `Rota kartı çıkmadı: araştırmayla birlikte en çok ${max} adım olabilir.`,
-  island: (n: number): string => `Rota kartı çıkmadı: ${n}. adımdaki ada bir rotada çalışamaz.`,
+    `Plan kartı çıkmadı: araştırmayla birlikte en çok ${max} adım olabilir.`,
+  island: (n: number): string => `Plan kartı çıkmadı: ${n}. adımdaki ada bir planda çalışamaz.`,
   task: (n: number, max: number): string =>
-    `Rota kartı çıkmadı: ${n}. adımın görevi boş ya da ${max} karakterden uzun.`,
+    `Plan kartı çıkmadı: ${n}. adımın görevi boş ya da ${max} karakterden uzun.`,
   gives: (n: number, max: number): string =>
-    `Rota kartı çıkmadı: ${n}. adım ne teslim edeceğini söylemiyor ya da bunu tek satırda, en çok ${max} karakterle yazmıyor.`,
+    `Plan kartı çıkmadı: ${n}. adım ne teslim edeceğini söylemiyor ya da bunu tek satırda, en çok ${max} karakterle yazmıyor.`,
   /** `n` = 0: the title. */
   hidden: (n: number): string =>
-    `Rota kartı çıkmadı: ${n ? `${n}. adımda` : 'başlıkta'} görünmeyen ya da yanıltıcı karakter var.`,
-  brand: 'Rota kartı çıkmadı: öneri bu sohbetin markası için değil ya da marka kayıtlı değil.',
-  project: 'Rota kartı çıkmadı: öneri bu markada kayıtlı olmayan bir projeyi gösteriyor.',
-  research: 'Rota kartı çıkmadı: önce araştırma gerekiyor ama Araştırma adası kullanılamıyor.',
-  failed: 'Rota kartı çıkmadı: öneri denetlenemedi. Yeniden iste.',
-  old: 'Bu rota eski biçimde kaydedilmiş, onaylanamaz. Yeniden iste.',
+    `Plan kartı çıkmadı: ${n ? `${n}. adımda` : 'başlıkta'} görünmeyen ya da yanıltıcı karakter var.`,
+  brand: 'Plan kartı çıkmadı: öneri bu sohbetin markası için değil ya da marka kayıtlı değil.',
+  project: 'Plan kartı çıkmadı: öneri bu markada kayıtlı olmayan bir projeyi gösteriyor.',
+  research: 'Plan kartı çıkmadı: önce araştırma gerekiyor ama Araştırma adası kullanılamıyor.',
+  failed: 'Plan kartı çıkmadı: öneri denetlenemedi. Yeniden iste.',
+  old: 'Bu plan eski biçimde kaydedilmiş, onaylanamaz. Yeniden iste.',
 } as const;
 
 /** Running an approved route (TASK-741): why it does not start, does not go on, or ended. */
 export const ROUTE_RUN_WHY = {
   /* refusals */
-  unknown: 'Rota bulunamadı.',
-  key: 'Rota karttakiyle aynı değil, başlatılmadı. Sohbeti yeniden aç.',
-  older: 'Bu sohbette daha yeni bir rota var, yalnız o onaylanabilir.',
-  twice: 'Bu rota zaten onaylandı, ikinci kez başlamaz.',
-  busy: 'Bu projede bitmemiş bir rota var. Önce onu bitir ya da durdur.',
+  unknown: 'Plan bulunamadı.',
+  key: 'Plan karttakiyle aynı değil, başlatılmadı. Sohbeti yeniden aç.',
+  older: 'Bu sohbette daha yeni bir plan var, yalnız o onaylanabilir.',
+  twice: 'Bu plan zaten onaylandı, ikinci kez başlamaz.',
+  busy: 'Bu projede bitmemiş bir plan var. Önce onu bitir ya da durdur.',
   many: (n: number): string =>
-    `Aynı anda en çok ${n} rota olabilir. Önce birini bitir ya da durdur.`,
-  over: 'Bu rota bitti.',
-  goes: 'Rota zaten sürüyor.',
-  gateOpen: 'Önce bekleyen devir isteğini cevapla.',
-  chat: 'Bu sohbetin rotası bitmedi. Silmek için önce rotayı durdur.',
-  send: 'Bu session bir rotanın adımı. Mesaj yazmak için rotanın bitmesini bekle ya da rotayı durdur.',
-  join: 'start: bir rotaya dışarıdan session eklenemez',
-  page: 'Rotanın devir isteği yalnız panelden cevaplanabilir.',
+    `Aynı anda en çok ${n} plan olabilir. Önce birini bitir ya da durdur.`,
+  over: 'Bu plan bitti.',
+  goes: 'Plan zaten sürüyor.',
+  gateOpen: 'Önce bekleyen onay sorusunu cevapla.',
+  chat: 'Bu sohbetin planı bitmedi. Silmek için önce planı durdur.',
+  send: 'Bu iş bir planın adımı. Mesaj yazmak için planın bitmesini bekle ya da planı durdur.',
+  join: 'start: bir plana dışarıdan adım eklenemez',
+  page: 'Planın onay sorusu yalnız panelden cevaplanabilir.',
   /* `RouteRun.why` */
-  brand: 'Rotanın markası artık kayıtlı değil.',
+  brand: 'Planın markası artık kayıtlı değil.',
   project:
-    'Rotanın projesi artık kayıtlı değil, başka bir markaya geçti ya da dizinine yazılamıyor.',
+    'Planın projesi artık kayıtlı değil, başka bir markaya geçti ya da dizinine yazılamıyor.',
   projectChanged: 'Projenin dizini onaydan sonra değişti. Sürdürürsen yeni dizinde çalışır.',
-  island: (n: number): string => `${n}. adımın adası şu an bir rotada çalışamaz.`,
+  island: (n: number): string => `${n}. adımın adası şu an bir planda çalışamaz.`,
   islandChanged: (n: number): string =>
     `${n}. adımın adasının tanımı ya da izinleri onaydan sonra değişti. Sürdürürsen yeni hâliyle çalışır.`,
-  gate: 'Bir adım rotada olmayan bir devir istiyor. İsteği cevapla, sonra rotayı sürdür.',
-  goOn: 'Devir sonuçlandı ve adım bitti. Rota sen sürdürünce devam eder.',
+  gate: 'Bir adım planda olmayan bir iş istiyor. Soruyu cevapla, sonra planı sürdür.',
+  goOn: 'Soru sonuçlandı ve adım bitti. Plan sen sürdürünce devam eder.',
   start: (n: number): string => `${n}. adım başlatılamadı.`,
-  disk: 'Rota kaydı diske yazılamadı, adım başlatılmadı.',
-  step: (n: number): string => `${n}. adım hata ile bitti.`,
-  resume: (n: number): string => `${n}. adım devirden sonra sürdürülemedi.`,
+  disk: 'Plan kaydı diske yazılamadı, adım başlatılmadı.',
+  step: (n: number): string => `${n}. adım yarıda kaldı.`,
+  resume: (n: number): string => `${n}. adım onaydan sonra sürdürülemedi.`,
   cap: (usd: number): string => `Maliyet tavanına (${money(usd)}) ulaşıldı.`,
   stopped: 'Sen durdurdun.',
 } as const;

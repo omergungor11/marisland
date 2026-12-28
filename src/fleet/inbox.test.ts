@@ -217,8 +217,8 @@ describe('inbox (TASK-722)', () => {
   it('gates and terminal questions, oldest first; ended turns and hand-offs are not work for the user', () => {
     const items = waitingItems(st);
     expect(items.map((i) => i.id)).toEqual(['g:g1', 't:q', 'g:g2']);
-    expect(waitingSummary(items)).toBe('2 devir onayı · 1 terminal sorusu');
-    expect(waitingSummary(items.slice(0, 1))).toBe('1 devir onayı');
+    expect(waitingSummary(items)).toBe('2 onay sorusu · 1 terminal sorusu');
+    expect(waitingSummary(items.slice(0, 1))).toBe('1 onay sorusu');
     expect(waitingSummary([])).toBe('');
     expect(idleTerminals(st).map((s) => s.id)).toEqual(['idle2', 'idle1']);
     // many idle terminals change nothing about the count
@@ -261,7 +261,7 @@ describe('inbox (TASK-722)', () => {
   it('the mock: two gates and one terminal question', () => {
     const c = createFleetClient({ mode: 'mock', seed: 1001, now: NOW, frozen: true });
     const items = waitingItems(c);
-    expect(waitingSummary(items)).toBe('2 devir onayı · 1 terminal sorusu');
+    expect(waitingSummary(items)).toBe('2 onay sorusu · 1 terminal sorusu');
     expect(idleTerminals(c)).toHaveLength(2);
     // an answer takes its item away
     const g = items.find((i) => i.kind === 'gate');

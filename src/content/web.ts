@@ -42,7 +42,7 @@ export const WEB = {
   /** In the log, in place of a search or an address that was refused for what it says. */
   hidden: '(dışarı çıkmadı)',
   /** In the log, when the report of such a run asks for a hand-off. */
-  noHandoff: 'web’e açık koşu devir açamaz: istek yalnız raporda kaldı',
+  noHandoff: 'web’e açık iş başka adadan iş isteyemez: istek yalnız raporda kaldı',
 } as const;
 
 /** Only for the bridge. */
