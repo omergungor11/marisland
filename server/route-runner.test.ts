@@ -503,6 +503,22 @@ describe('the cost cap', () => {
     set(starts[0].id, { status: 'error', reason: 'error_max_budget_usd', costUsd: 4 });
     expect(run()).toMatchObject({ status: 'stopped', why: W.cap(4) });
   });
+  it('a step that ran out of turns waits for the user, who goes on in the same session', () => {
+    start();
+    set(starts[0].id, { status: 'error', reason: 'error_max_turns', costUsd: 1.2 });
+    // the bill that comes after the end changes nothing
+    set(starts[0].id, { costUsd: 1.25 });
+    expect(run()).toMatchObject({ status: 'paused', why: W.turns(1), costUsd: 1.25 });
+    expect(starts).toHaveLength(1);
+    r.go(run().id);
+    expect(starts[1]).toMatchObject({ id: starts[0].id, again: true });
+    starts[1].enter();
+    expect(starts[1].budget).toBeCloseTo(2.75);
+    expect(run().status).toBe('running');
+    finish(1);
+    expect(run().steps[0].state).toBe('done');
+    expect(starts).toHaveLength(3);
+  });
   it('two hand-offs at once cannot have it twice', () => {
     start();
     set(starts[0].id, { costUsd: 1, status: 'waiting' });

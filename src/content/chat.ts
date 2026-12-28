@@ -330,6 +330,9 @@ export const ROUTE_RUN_WHY = {
   start: (n: number): string => `${n}. adım başlatılamadı.`,
   disk: 'Plan kaydı diske yazılamadı, adım başlatılmadı.',
   step: (n: number): string => `${n}. adım yarıda kaldı.`,
+  /** Nothing is lost: "go" continues the step in its own session. */
+  turns: (n: number): string =>
+    `${n}. adım uzun sürdü ve tek seferde yapabileceğinin sınırına geldi. Yaptıkları duruyor: sürdürürsen kaldığı yerden devam eder.`,
   resume: (n: number): string => `${n}. adım onaydan sonra sürdürülemedi.`,
   cap: (usd: number): string => `Maliyet tavanına (${money(usd)}) ulaşıldı.`,
   stopped: 'Sen durdurdun.',
@@ -339,6 +342,11 @@ export const ROUTE_RUN = {
   routes: 2,
   /** With less than this left of the cap no run starts (dollars). */
   minUsd: 0.05,
+  /**
+   * Model steps of one run of a step (`--max-turns`), if its island has fewer: the user approved a cap in
+   * dollars, and that is what ends it. The island's own number is for a job started by hand.
+   */
+  turns: 60,
   /** Characters of a step's summary the next one gets. */
   report: 4000,
 } as const;

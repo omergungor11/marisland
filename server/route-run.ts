@@ -184,11 +184,13 @@ export function advance(run: StoredRun, ev: RunEvent): StoredRun {
   }
 }
 
-/** How a step whose session failed ends its route. */
+/** How a step whose session failed ends its route. Out of turns is no failure: the user can go on. */
 export const failedStep = (run: StoredRun, reason: string | undefined): RunEvent =>
   reason === 'error_max_budget_usd'
     ? { type: 'end', status: 'stopped', step: 'error', why: W.cap(run.route.capUsd) }
-    : { type: 'end', status: 'error', step: 'error', why: W.step(nextStep(run) + 1) };
+    : reason === 'error_max_turns'
+      ? { type: 'pause', why: W.turns(nextStep(run) + 1) }
+      : { type: 'end', status: 'error', step: 'error', why: W.step(nextStep(run) + 1) };
 
 /**
  * The record after the bridge was away. The sessions know better than the record: it may have died

@@ -124,6 +124,8 @@ export interface CopyDeps {
 
 export interface TerminalCopies {
   command(v: Record<string, unknown>, c: { page: boolean; reply(ev: FleetEvent): void }): void;
+  /** A reply to a session that is a copy: throws when it must not run now. Any other session passes. */
+  again(s: FleetSession): void;
 }
 
 export function createTerminalCopies(d: CopyDeps): TerminalCopies {
@@ -172,6 +174,13 @@ export function createTerminalCopies(d: CopyDeps): TerminalCopies {
   }
 
   return {
+    again(s) {
+      if (!s.from) return;
+      const running = live().filter((x) => x.id !== s.id);
+      if (d.terminal.open(s.from.id)?.busy) throw new Error(C.why.working);
+      if (running.some((x) => x.from!.id === s.from!.id)) throw new Error(C.why.copied);
+      if (running.length >= TERMINAL.copies) throw new Error(C.why.limit);
+    },
     command(v, c) {
       const id = typeof v.sessionId === 'string' ? v.sessionId : '';
       const no = (message: string): void =>
