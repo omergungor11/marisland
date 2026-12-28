@@ -215,14 +215,20 @@ export function resultText(job: Job): string {
   );
 }
 
+/** The step a running job is at: the one that works, else the next one to. */
+export function currentStep(job: Job): JobStep | undefined {
+  const real = job.steps.filter((x) => x.session);
+  const by = (w: WorkState): JobStep | undefined => real.filter((x) => x.state === w).at(-1);
+  return by('running') ?? by('queued') ?? by('handoff') ?? real.at(-1);
+}
+
 /** The card's sentence: the question while it waits, what runs while it does, then the result. */
 export function jobLine(job: Job): string {
   if (job.column === 'waiting') return waitText(job.waits[0]);
   const real = job.steps.filter((x): x is JobStep & { session: FleetSession } => !!x.session);
   if (job.column === 'running') {
     if (job.idle) return J.turn;
-    const by = (w: WorkState) => real.filter((x) => x.state === w).at(-1);
-    const step = by('running') ?? by('queued') ?? by('handoff') ?? real.at(-1);
+    const step = currentStep(job);
     return step ? one(J.doing(island(step.island), doing(step))) : J.working;
   }
   if (job.failed) {

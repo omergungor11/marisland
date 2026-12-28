@@ -1,6 +1,6 @@
 import { FLEET_GATE as G, FLEET_TERM as T } from '../content/fleet.ts';
 import { INBOX as I } from '../content/inbox.ts';
-import { JOBS, TERMINAL_VIEW, WORK_STATE } from '../content/session-view.ts';
+import { JOBS, TERMINAL_VIEW } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import { createApproveGuard } from '../fleet/approve.ts';
 import type { FleetStore } from '../fleet/client.ts';
@@ -9,11 +9,10 @@ import {
   groupByJob,
   idleTerminals,
   inboxItems,
-  nextItem,
   openItem,
+  questionText,
   sinceText,
   type InboxItem,
-  type RouteWait,
 } from '../fleet/inbox.ts';
 import {
   formatDuration,
@@ -23,19 +22,22 @@ import {
   terminalMark,
   trackAnswers,
 } from '../fleet/rows.ts';
+import { clipWords, tidyPaths } from '../fleet/report-text.ts';
 import { stateGlyph, whoOf } from '../fleet/state.ts';
 import type { ThemeId } from '../world/types.ts';
 import { put, setHtml, watchCard } from './dom.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
- * "Seni bekliyor" (TASK-722): one entry per job (TASK-755), oldest first, its questions under it
- * as rows of their own, one of them open with what it takes to decide. An answer sends the question
- * off and opens the next one.
+ * "Seni bekliyor" (TASK-722, its cards TASK-757): one card per job, oldest first. One of them is
+ * open: island, how long it waits, the job's title once, the question in words, the answers. The
+ * others are one row. A second question of the open job is a row inside its card. An answer sends the
+ * question off and opens the next one. Agent, time, turns and cost are behind "Ayrıntı", under the
+ * buttons, so the fold never moves them.
  *
  * Safety: an approval starts a paid session, so only an open card has answer buttons, every item
  * keeps its own nodes (an update can never put another gate under a button), the focus goes to a
- * card's title and never to "İzin ver", and `fleet/approve.ts` drops key repeats, double clicks and
+ * job's title and never to "İzin ver", and `fleet/approve.ts` drops key repeats, double clicks and
  * presses on a card that has just opened, changed or moved.
  */
 export interface Inbox {
@@ -61,18 +63,18 @@ export interface InboxOptions {
   onChange(): void;
 }
 
-/** A job's entry: its title (with two or more questions) over its question rows. */
+/** A job's card: its head (the whole of it while closed) over its questions. */
 interface Entry {
   li: HTMLLIElement;
-  title: HTMLElement;
+  head: HTMLButtonElement;
   list: HTMLOListElement;
   order: string[];
 }
 
+/** One question: a row while another one of its job is open. */
 interface Node {
   li: HTMLLIElement;
-  head: HTMLButtonElement;
-  since: HTMLElement;
+  row: HTMLButtonElement;
   body: HTMLElement;
 }
 
@@ -104,6 +106,8 @@ export function createInbox(o: InboxOptions): Inbox {
   let focus = false;
   let idleOpen = false;
   const full = new Set<string>();
+  /** Items whose "Ayrıntı" is open. */
+  const unfolded = new Set<string>();
   /** Gate id → line under its buttons (held press, refusal). */
   const notes = new Map<string, string>();
   /** Answers sent and not yet echoed → the rejected-command count at send time. */
@@ -115,87 +119,97 @@ export function createInbox(o: InboxOptions): Inbox {
     `<span class="mar-fgate-disc" style="background:${o.accents[t]}">${o.iconFor(t)}</span>`;
   const name = (t: ThemeId): string => esc(THEMES[t].displayName);
 
-  /** The island a held route would go on with. */
-  const nextIsland = ({ run }: RouteWait): ThemeId | undefined => {
-    const at = run.steps.findIndex((x) => x.state !== 'done');
-    return (run.route.steps[at] ?? run.route.steps.at(-1))?.island;
+  /** The island that asks; of a held route the one that worked last. */
+  const islandOf = (it: InboxItem): ThemeId | undefined => {
+    if (it.kind === 'gate') return it.gate.fromIsland;
+    if (it.kind === 'ask') return it.session.island;
+    const mine = [...store.sessions.values()].filter((s) => s.requestId === it.run.id);
+    return mine.sort((x, y) => y.startedAt - x.startedAt)[0]?.island;
   };
-  const why = ({ run }: RouteWait): string =>
-    run.status === 'paused' ? JOBS.routePaused(run.why ?? '') : JOBS.routeCut;
-  const routeHead = (it: RouteWait): string => {
-    const t = nextIsland(it);
-    return `${t ? `${disc(t)}<b>${name(t)}</b>` : ''}<span class="mar-inb-kind">${I.route.kind}</span>`;
-  };
-  const headHtml = (it: InboxItem): string =>
-    it.kind === 'route'
-      ? routeHead(it)
-      : it.kind === 'gate'
-        ? `${disc(it.gate.fromIsland)}<b>${name(it.gate.fromIsland)}</b><i class="mar-fgate-arrow">${G.arrow}</i>${disc(it.gate.toIsland)}<b>${name(it.gate.toIsland)}</b>`
-        : `${terminalMark(20)}<b>${esc(whoOf(it.session))}</b><span class="mar-inb-kind">${TERMINAL_VIEW.name}</span>`;
-  const workHtml = (it: InboxItem, now: number): string => {
+  /** The job's title, as İşler has it. */
+  const titleOf = (it: InboxItem, job: string): string =>
+    clipWords(
+      tidyPaths(
+        requestTitle(store, job) || (it.kind === 'gate' ? it.gate.prompt.split('\n')[0] : job),
+      ),
+      JOBS.titleMax,
+    );
+  /** Agent, time, turns and cost of the step that asks; '' when nothing is known. */
+  const factsOf = (it: InboxItem, now: number): string => {
     if (it.kind === 'route')
-      return `<div class="mar-inb-work"><b>${esc(it.run.route.title)}</b></div>`;
+      return JOBS.steps(it.run.steps.filter((x) => x.state === 'done').length, it.run.steps.length);
     const s = it.session;
-    const title =
-      it.kind === 'gate' ? (s?.title ?? requestTitle(store, it.gate.requestId)) : it.session.title;
-    const facts = s
+    return s
       ? [
-          ...(it.kind === 'gate' ? [s.agent] : []),
+          it.kind === 'ask' ? `${TERMINAL_VIEW.name} · ${whoOf(s)}` : I.agent(s.agent),
           sessionSpan(s, now),
           T.turns(s.turns),
           ...(s.costUsd !== undefined ? [T.cost(s.costUsd)] : []),
         ].join(' · ')
       : '';
-    const inner = `<b>${esc(title)}</b><span>${esc(facts)}</span>`;
-    return s
-      ? `<button class="mar-inb-work" type="button" data-k="work" data-sid="${esc(s.id)}" title="${I.ask.open}">${inner}</button>`
-      : `<div class="mar-inb-work">${inner}</div>`;
   };
   /** What is asked, then what an answer does. */
   const askHtml = (it: InboxItem): string => {
+    const what = `<p class="mar-inb-what">${esc(questionText(it))}</p>`;
     if (it.kind === 'route')
-      return `<p class="mar-inb-what">${esc(why(it))}</p><p class="mar-inb-note">${I.route.elsewhere}</p>`;
-    if (it.kind === 'ask')
-      return `<p class="mar-inb-what">${esc(it.what)}</p><p class="mar-inb-note">${I.ask.elsewhere}</p>`;
+      return `${what}${it.run.why ? `<p class="mar-inb-note">${esc(I.route.why(it.run.why))}</p>` : ''}<p class="mar-inb-note">${I.route.elsewhere}</p>`;
+    if (it.kind === 'ask') return `${what}<p class="mar-inb-note">${I.ask.elsewhere}</p>`;
     const g = it.gate;
     const whole = full.has(g.id);
-    return `<p class="mar-inb-lbl">${I.gate.wants(name(it.gate.toIsland))}</p><p class="mar-inb-prompt${whole ? '' : ' mar-inb-clamp'}">${esc(g.prompt)}</p><button class="mar-inb-more" type="button" data-k="more" data-more="${esc(g.id)}" aria-expanded="${whole}" hidden>${whole ? G.less : G.more}</button><p class="mar-inb-note">${I.gate.effect(name(g.toIsland), name(g.fromIsland))}</p>`;
+    return `${what}<p class="mar-inb-prompt${whole ? '' : ' mar-inb-clamp'}">${esc(g.prompt)}</p><button class="mar-inb-more" type="button" data-k="more" data-more="${esc(g.id)}" aria-expanded="${whole}" hidden>${whole ? G.less : G.more}</button><p class="mar-inb-note">${I.gate.effect(name(g.toIsland), name(g.fromIsland))}</p>`;
   };
-  const actsHtml = (it: InboxItem): string => {
-    const next =
-      items.length > 1
-        ? `<button class="mar-inb-next" type="button" data-k="next" data-next>${I.next}</button>`
-        : '';
+  const factsHtml = (it: InboxItem, now: number): string => {
+    if (!unfolded.has(it.id)) return '';
+    const s = it.kind === 'gate' ? it.session : null;
+    return `<span>${esc(factsOf(it, now))}</span>${s ? `<button type="button" data-k="work" data-sid="${esc(s.id)}">${I.ask.open}</button>` : ''}`;
+  };
+  const actsHtml = (it: InboxItem, facts: boolean): string => {
+    const more = facts
+      ? `<button class="mar-inb-facts" type="button" data-k="facts" data-facts="${esc(it.id)}" aria-expanded="${unfolded.has(it.id)}">${I.facts}</button>`
+      : '';
     if (it.kind === 'route')
-      return `<button type="button" data-k="route" data-chat="${esc(it.run.chat)}">${JOBS.act.route}</button>${next}`;
+      return `<button class="mar-inb-go" type="button" data-k="route" data-chat="${esc(it.run.chat)}">${JOBS.act.route}</button>${more}`;
     if (it.kind === 'ask')
-      return `<button type="button" data-k="open" data-sid="${esc(it.session.id)}">${I.ask.open}</button>${next}`;
+      return `<button class="mar-inb-go" type="button" data-k="open" data-sid="${esc(it.session.id)}">${I.ask.open}</button>${more}`;
     const id = esc(it.gate.id);
     const sent = asked.has(it.gate.id);
     // not `disabled`: a focused button would drop the keyboard while the answer travels
     const off = sent ? ' aria-disabled="true"' : '';
-    return `<button class="mar-inb-allow" type="button" data-k="allow" data-gate="${id}" data-allow="1"${off}>${sent ? I.sending : G.allow}</button><button type="button" data-k="deny" data-gate="${id}" data-allow="0"${off}>${G.deny}</button>${next}`;
+    return `<button class="mar-inb-allow" type="button" data-k="allow" data-gate="${id}" data-allow="1"${off}>${sent ? I.sending : G.allow}</button><button type="button" data-k="deny" data-gate="${id}" data-allow="0"${off}>${G.deny}</button>${more}`;
   };
 
   const make = (id: string): Node => {
     const li = document.createElement('li');
     li.innerHTML =
-      '<button class="mar-inb-head" type="button"><span class="mar-inb-route"></span><span class="mar-inb-snip"></span><span class="mar-inb-since"></span></button><div class="mar-inb-body" hidden><div></div><div></div><div class="mar-inb-acts"></div><p class="mar-inb-held" role="status"></p></div>';
-    const head = li.firstElementChild as HTMLButtonElement;
-    head.dataset.item = id;
-    return {
-      li,
-      head,
-      since: head.lastElementChild as HTMLElement,
-      body: li.lastElementChild as HTMLElement,
-    };
+      '<button class="mar-inb-q" type="button" aria-expanded="false"></button><div class="mar-inb-body" hidden><div></div><div class="mar-inb-acts"></div><p class="mar-inb-held" role="status"></p><div class="mar-inb-factline"></div></div>';
+    const [row, body] = li.children as unknown as [HTMLButtonElement, HTMLElement];
+    row.dataset.item = id;
+    return { li, row, body };
   };
 
   const makeEntry = (): Entry => {
     const li = document.createElement('li');
-    li.innerHTML = '<p class="mar-inb-job"></p><ol class="mar-inb-qs"></ol>';
-    const [title, qs] = li.children as unknown as [HTMLElement, HTMLOListElement];
-    return { li, title, list: qs, order: [] };
+    li.innerHTML =
+      '<button class="mar-inb-head" type="button"><span class="mar-inb-disc" aria-hidden="true"></span><span class="mar-inb-isle"></span><b class="mar-inb-title"></b><span class="mar-inb-snip"></span><span class="mar-inb-since"></span></button><ol class="mar-inb-qs"></ol>';
+    const [head, qs] = li.children as unknown as [HTMLButtonElement, HTMLOListElement];
+    return { li, head, list: qs, order: [] };
+  };
+  const drawHead = (e: Entry, job: string, mine: readonly InboxItem[], now: number): void => {
+    const on = mine.some((i) => i.id === open);
+    const it = mine[0];
+    const isle = islandOf(it);
+    e.li.classList.toggle('mar-inb-on', on);
+    // an open card's head leads nowhere: it stays on the question that is open
+    e.head.dataset.item = on ? (open as string) : it.id;
+    e.head.setAttribute('aria-expanded', String(on));
+    const [discEl, isleEl, title, snip, since] = e.head.children as unknown as HTMLElement[];
+    setHtml(discEl, isle ? disc(isle) : '');
+    put(isleEl, isle ? THEMES[isle].displayName : '');
+    put(title, titleOf(it, job));
+    const first = questionText(it);
+    put(snip, on ? '' : mine.length > 1 ? I.several(mine.length, first) : first);
+    const at = Math.min(...mine.map((i) => i.since));
+    put(since, on ? sinceText(at, now) : formatDuration(now - at));
   };
 
   const render = (now: number): void => {
@@ -232,9 +246,7 @@ export function createInbox(o: InboxOptions): Inbox {
       }
     for (const { job, items: mine } of jobs) {
       const e = entries.get(job) as Entry;
-      e.title.hidden = mine.length < 2;
-      e.li.classList.toggle('mar-inb-multi', mine.length > 1);
-      if (mine.length > 1) put(e.title, I.entry(requestTitle(store, job) || job, mine.length));
+      drawHead(e, job, mine, now);
       e.order = syncKeyed(
         nodes,
         e.order.filter((id) => nodes.has(id)),
@@ -250,21 +262,15 @@ export function createInbox(o: InboxOptions): Inbox {
     for (const it of items) {
       const n = nodes.get(it.id) as Node;
       const on = it.id === open;
-      n.li.className = on ? 'mar-inb-on' : '';
-      n.head.setAttribute('aria-expanded', String(on));
-      setHtml(n.head.children[0] as HTMLElement, headHtml(it));
-      put(
-        n.head.children[1] as HTMLElement,
-        it.kind === 'gate' ? it.gate.prompt : it.kind === 'ask' ? it.what : it.run.route.title,
-      );
-      put(n.since, on ? sinceText(it.since, now) : formatDuration(now - it.since));
+      n.row.hidden = on;
+      put(n.row, questionText(it));
       n.body.hidden = !on;
       if (!on) continue;
-      const [work, ask, acts, held] = n.body.children as unknown as HTMLElement[];
-      setHtml(work, workHtml(it, now));
+      const [ask, acts, held, facts] = n.body.children as unknown as HTMLElement[];
       setHtml(ask, askHtml(it));
-      setHtml(acts, actsHtml(it));
+      setHtml(acts, actsHtml(it, factsOf(it, now) !== ''));
       put(held, it.kind === 'gate' ? (notes.get(it.gate.id) ?? '') : '');
+      setHtml(facts, factsHtml(it, now));
       const p = n.body.querySelector<HTMLElement>('.mar-inb-prompt');
       const more = n.body.querySelector<HTMLElement>('.mar-inb-more');
       if (p && more)
@@ -278,9 +284,9 @@ export function createInbox(o: InboxOptions): Inbox {
       const g = stateGlyph('turn');
       setHtml(
         idleEl,
-        `<button class="mar-inb-fold" type="button" data-k="idle" data-idle aria-expanded="${idleOpen}"><i style="color:${g.color}">${g.svg}</i><span><b>${esc(I.idle.head(idle.length))}</b><small>${I.idle.hint}</small></span></button>${
+        `<button class="mar-inb-fold" type="button" data-k="idle" data-idle aria-expanded="${idleOpen}"><i style="color:${g.color}">${g.svg}</i><span>${esc(I.idle.head(idle.length))}</span></button>${
           idleOpen
-            ? `<ul>${idle.map((s) => `<li><button type="button" data-k="${esc(s.id)}" data-sid="${esc(s.id)}" title="${esc(s.title)}">${terminalMark(14)}<span><b>${esc(s.title)}</b><small>${esc(whoOf(s))} · ${WORK_STATE.label.turn}</small></span><time>${esc(formatDuration(now - s.updatedAt))}</time></button></li>`).join('')}</ul>`
+            ? `<p>${I.idle.hint}</p><ul>${idle.map((s) => `<li><button type="button" data-k="${esc(s.id)}" data-sid="${esc(s.id)}">${terminalMark(14)}<span><b>${esc(s.title)}</b><small>${esc(whoOf(s))}</small></span><time>${esc(formatDuration(now - s.updatedAt))}</time></button></li>`).join('')}</ul>`
             : ''
         }`,
       );
@@ -301,9 +307,11 @@ export function createInbox(o: InboxOptions): Inbox {
       );
 
     const n = open === null ? undefined : nodes.get(open);
-    if (reveal && n) n.li.scrollIntoView({ block: 'nearest' });
+    const card = jobs.find((e) => e.items.some((i) => i.id === open));
+    const entry = card && entries.get(card.job);
+    if (reveal && entry) entry.li.scrollIntoView({ block: 'nearest' });
     if (focus) {
-      if (n) n.head.focus({ preventScroll: true });
+      if (entry) entry.head.focus({ preventScroll: true });
       else o.onFocusLost();
     }
     reveal = focus = false;
@@ -316,11 +324,14 @@ export function createInbox(o: InboxOptions): Inbox {
     const b = n?.body.querySelector<HTMLElement>('.mar-inb-acts');
     if (!n || !b || it?.kind !== 'gate') return watchCard(guard, null);
     const r = b.getBoundingClientRect();
+    // the user's own scrolling is no move, whichever box around the list scrolls
+    let y = r.top;
+    for (let e: HTMLElement | null = el; e; e = e.parentElement) y += e.scrollTop;
     watchCard(guard, {
       id: it.gate.id,
       sig: `${it.gate.toIsland} ${it.gate.prompt}`,
       x: r.left,
-      y: r.top + el.scrollTop,
+      y,
     });
   };
 
@@ -351,17 +362,17 @@ export function createInbox(o: InboxOptions): Inbox {
   const onClick = (e: MouseEvent): void => {
     const b = (e.target as Element).closest<HTMLButtonElement>('button');
     if (!b) return;
-    const { item, sid, more, gate, next, idle, chat } = b.dataset;
+    const { item, sid, more, gate, facts, idle, chat } = b.dataset;
     if (gate) return answer(b, e);
     if (chat) return e.detail > 1 ? undefined : o.onRoute(chat);
     if (sid) return store.sessions.has(sid) ? o.onSession(sid) : undefined;
     if (more) {
       if (!full.delete(more)) full.add(more);
-    } else if (next !== undefined) {
-      const id = nextItem(order, open);
-      if (id) show(id, true);
+    } else if (facts) {
+      if (!unfolded.delete(facts)) unfolded.add(facts);
     } else if (idle !== undefined) idleOpen = !idleOpen;
-    else if (item) show(item, true);
+    else if (item && item !== open) show(item, true);
+    else return;
     o.onChange();
   };
   const answerOf = (e: Event): string =>
@@ -369,6 +380,10 @@ export function createInbox(o: InboxOptions): Inbox {
   const onDown = (e: PointerEvent): void => {
     watch(open === null ? undefined : nodes.get(open));
     guard.press(answerOf(e), e.timeStamp);
+  };
+  /** The next question's button comes up under a double click: its second half must not focus it. */
+  const onMouseDown = (e: MouseEvent): void => {
+    if (e.detail > 1 && answerOf(e)) e.preventDefault();
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -378,6 +393,7 @@ export function createInbox(o: InboxOptions): Inbox {
   };
   el.addEventListener('click', onClick);
   el.addEventListener('pointerdown', onDown);
+  el.addEventListener('mousedown', onMouseDown);
   el.addEventListener('keydown', onKey);
 
   return {
@@ -391,6 +407,7 @@ export function createInbox(o: InboxOptions): Inbox {
     dispose() {
       el.removeEventListener('click', onClick);
       el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('mousedown', onMouseDown);
       el.removeEventListener('keydown', onKey);
       el.remove();
     },

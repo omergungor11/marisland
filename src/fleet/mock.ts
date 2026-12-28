@@ -32,6 +32,7 @@ import { createScheduleMock, SCHEDULE_MOCK_SESSIONS } from './schedule-mock.ts';
 import { createStudioMock } from './studio-mock.ts';
 import { createBrandMock } from './brand-mock.ts';
 import { createChatMock } from './chat-mock.ts';
+import { heldRoutes } from './inbox.ts';
 
 const TOOLS = new Set(['Read', 'Edit', 'Write', 'Bash', 'Grep', 'Glob']);
 
@@ -187,8 +188,9 @@ export function mockHistory(
  * Scripted request chain variant (M42): both gates pending, or the Design one allowed with its child running.
  * TASK-650 (capture, courier deck close-ups): `leaving` = allowed `leaveAgoS` ago (the ship is just casting
  * off), `returned` = the Design child finished `returnedAgoS` ago (the ship is just returning with the scroll).
+ * TASK-757: `calm` = nothing waits or runs, only finished work; `empty` = a fleet that never had a job.
  */
-export type FleetChain = 'pending' | 'allowed' | 'leaving' | 'returned';
+export type FleetChain = 'pending' | 'allowed' | 'leaving' | 'returned' | 'calm' | 'empty';
 
 type RawLine = Omit<FleetLine, 'sessionId' | 'seq' | 'at'>;
 /** `raw` spread evenly from `from` to `to` (ms), seq dense from 0. */
@@ -470,6 +472,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
     const s = state.get(id);
     if (s) state.set(id, { ...s, schedule: { id: schedule } });
   }
+  const only = o.chain === 'calm' || o.chain === 'empty' ? o.chain : null;
   /** Allowed gate id → its child session id (the round waits for these). */
   const gateChild = new Map<string, string>();
   for (const g of chain.gates)
@@ -484,6 +487,13 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
   const studio = createStudioMock();
   const knowledge = createBrandMock(o.now);
   const chat = createChatMock(o.now, o.frozen);
+  if (only) {
+    gates.clear();
+    // a plan that stands between two steps waits for the user, too
+    const held = new Set(heldRoutes({ sessions: new Map(), chat: chat.state() }).map((r) => r.id));
+    for (const s of [...state.values()])
+      if (only === 'empty' || isLive(s) || held.has(s.requestId)) state.delete(s.id);
+  }
   emit({
     type: 'snapshot',
     bridge: {
@@ -493,7 +503,9 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
       terminal: { windowHours: 24, maxSessions: 40 },
     },
     sessions: [...state.values()],
-    requests: [...snap.requests, ...chain.requests, ...cast.requests],
+    requests: [...snap.requests, ...chain.requests, ...cast.requests].filter(
+      (r) => !only || state.has(r.rootSessionId),
+    ),
     gates: [...gates.values()],
     projects: mockProjects(o.now),
     brands: mockBrands(o.now),
@@ -538,7 +550,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
 
   // the original feed: a pool line on a snapshot running session every 2–4 s
   if (!o.frozen) {
-    const running = snap.sessions.filter((s) => s.status === 'running');
+    const running = snap.sessions.filter((s) => s.status === 'running' && state.has(s.id));
     const rng = createRng(o.seed).fork('fleet-mock').fork('feed');
     const tick = (): void => {
       const ms = Math.round(rng.range(M.feedEveryS[0], M.feedEveryS[1]) * 1000);
