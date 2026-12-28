@@ -41,3 +41,50 @@ Only the frame: today's screens work inside it unchanged; TASK-757 to 760 rebuil
 - Camera insets, island labels and the courier card keep clear of the new boxes. `deskLayout` stays pure and tested, at 1512×860, 1280×720, 1920×1080 and phone sizes.
 - Shots: update the sets that show the panel; `F-closed` and `F-open` new.
 - **Not yours (TASK-755):** counting, wording of the screens inside, `src/fleet/*`, `inbox.ts`, `board-*.ts` beyond what the frame needs. Say in the report which of these you had to touch.
+
+## Wave 2
+
+Approved clickable draft (read-only, tabs A and B): `/private/tmp/claude-501/s/261867107412/scratchpad/ux/arayuz/index.html`. Our screens follow its order and its amount of text, with our real data.
+Two agents at once. Shared files: `board.ts` (757: `render`, `todayEl`, `back`; 758: `compose`, a new "Yeni iş ver" view), `desk-styles.ts` (each adds one own block at the end; better: an own
+`*-styles.ts`). Everything else has one owner below. Counts come from `src/fleet/counts.ts` only.
+
+### TASK-757: Bugün (general-purpose, port 4186, tag t757)
+The first page answers "what do I have to do now". Today it is the inbox with the whole old board under it: filters, project menus, crowded cards.
+- **Order.** The page title is the sentence "3 iş seni bekliyor" (or "Seni bekleyen iş yok"), "Yeni iş ver" beside it. Then the waiting jobs. Then two columns: "Sürüyor · 15" and "Bugün bitti · 15",
+  at most 5 rows each, and "Hepsini gör" that opens İşler. No filter row, no project menu, no search here: they stay in İşler.
+- **Waiting job.** One card per job: island, how long it waits, job title once, the question in words, the answer buttons under it. With several questions the job title is not repeated in each
+  (today it stands twice). Cost, turns and agent name go into a "Ayrıntı" fold. The first job is open, the others are one-line rows that open on a click. A held plan and a terminal question
+  look the same way, with the one action they have.
+- **Row.** Running: island, title, what it does now in words, how long. Finished: title, one-line result, when; "Yarıda kaldı" ones first with their reason and "Tekrar dene". One click opens the job page.
+  "Durdur" is on the job page, not on every row.
+- **"2 açık terminalde sıra sende"** stays one quiet line under the waiting jobs.
+- **Empty.** Nothing waits, nothing runs, first day: each says in one sentence what to do next, with the button for it. Bridge gone: says so instead of zeros.
+- **Safety is not redesigned.** One question per click, `fleet/approve.ts` guard, nodes kept per item, focus never on "İzin ver", one inbox element in the page (it moves between the narrow card and
+  Bugün). The existing inbox tests stay green; a changed test is named in the report with its reason.
+- The job page opened from Bugün has "‹ Bugün" as its way back (today "‹ İşler"). Esc does the same.
+- The narrow card on the map shows the same waiting cards: the two places read alike.
+- **Yours:** `inbox.ts`, `board-jobs.ts` (only what Bugün needs), a new `src/ui/today.ts` with its pure model in `src/fleet/today.ts` + test, their styles, `content/inbox.ts`.
+  **Not yours:** `command.ts`, `desk.ts`, `desk-layout.ts`, `board-chat.ts`, `route-card.ts`, `content/{frame,chat}.ts`; the İşler page itself (TASK-759).
+- Shots: `F-open` and the inbox frames updated, new `F-today-empty`. Measure and report: clicks from the closed panel to an answered question (goal 2) and to a read result (goal 2).
+
+### TASK-758: give a job from the map (engine, port 4187, tag t758)
+Today "İş ver" carries the text into Sohbet, whose start page is full of recipes, and nothing has started. Goal: write, "İş ver", "Başlat", without leaving the map.
+- **Steps of the command card**, one at a time in the same place: *write* → *thinking* ("Planı hazırlıyor…", what it reads now, "Vazgeç" = `stop`) → *plan* → *started*. A pure state model in
+  `src/fleet/give.ts` with tests over the chat state of the store; the card only draws it.
+- **Send.** "İş ver" starts a general conversation (`chat` / `new`) with that text. The box says before the press that it uses quota. A refusal or a lost connection gives the text back into the box.
+- **Plan.** "Şöyle yapayım mı?", the title, one sentence or a short list of who does what in which order, the most it may cost, "Başlat", "Değiştir", "Vazgeç"; the whole card with facts and research
+  behind "Planın tamamı" (Sohbet). "Başlat" is the existing approval: reuse `route-card.ts` (a short form of it) with its guard and the `key` of exactly what was drawn; do not write a second
+  approval path. "Değiştir" gives the field back for a message to the same conversation, "Vazgeç" leaves the plan unapproved and clears the card.
+- **Other answers.** A question from the agent: shown with its choices, or a field when it has none. An answer without a plan: its first lines and "Sohbette oku". A refused plan (`routeRefused`): why, in words,
+  and the field. An error, time or budget end: why and "Tekrar dene" with the text kept.
+- **Started.** "İş başladı: <title>" with "İşi gör"; after a few seconds, or on the next text, the box is empty again. The running count goes up by itself.
+- Chat switched off, bridge gone, read-only: the box says in one plain sentence what is missing, before anything is typed. "İşi bir adaya kendin ver" is the way out when only chat is off.
+- A reload keeps the step on screen (the conversation id is remembered in this tab; look how `desk.ts` keeps its mark). One conversation at a time in the card; opening the panel meanwhile loses nothing.
+- **"Yeni iş ver"** in the open panel shows the same steps as a page: the box, and under it "Hazır işler" (the recipes, moved from the start page of Sohbet) as rows with "Kullan". The start page of Sohbet
+  is then the conversations and a field. No recipe function gets lost: removing one, one that cannot run now, the prefilled form.
+- The map shows the proposed plan's route as it does for Sohbet today (`mapFocus`), and the card's new height is part of `deskLayout`: insets, labels and the courier card keep clear; the camera follows only
+  when the card's size class changes, not on every line of text. Phone: the same steps, the card may take the lower half.
+- Keyboard: Enter sends, Shift+Enter new line; when the plan arrives the focus goes to its title only if it was still in the card, never to "Başlat"; one polite announcement per step. Reduced motion.
+- **Yours:** `command.ts`, `desk.ts`, `desk-layout.ts`, `fleet-ui.ts`, `board-chat.ts`, `route-card.ts`, `content/{frame,chat}.ts`, `chat-mock.ts` (each kind of answer reachable in the mock by an invented
+  text, deterministic). **Not yours:** `inbox.ts`, `board-jobs.ts`, `src/ui/today.ts`, `server/*`: if the bridge lacks something, report it, do not add it.
+- Shots: new `F-give-think`, `F-give-plan`, `F-give-started`, one phone frame. Measure and report: presses from the closed panel to a started job (goal: "İş ver" and "Başlat").
