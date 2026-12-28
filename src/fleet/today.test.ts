@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CONTINUE } from '../content/continue.ts';
 import { FLEET } from '../content/fleet.ts';
 import { INBOX, TODAY as T } from '../content/inbox.ts';
 import { createFleetClient } from './client.ts';
@@ -43,7 +44,7 @@ describe('Bugün (TASK-757)', () => {
     const c = createFleetClient({ mode: 'mock', seed: 1001, now: NOW, frozen: true });
     const t = buildToday(c, NOW, TZ);
     expect(t.counts).toEqual(storeCounts(c, NOW, TZ));
-    expect(todayTitle(t)).toBe('3 iş seni bekliyor');
+    expect(todayTitle(t)).toBe('4 iş seni bekliyor');
     expect(t.running).toHaveLength(T.rows);
     expect(t.finished).toHaveLength(T.rows);
     expect(t.finished[0]).toMatchObject({ cut: true, retry: true });
@@ -86,6 +87,24 @@ describe('Bugün (TASK-757)', () => {
       ['r', 'qa', 'Dosyalarda arıyor'],
       ['req-a', 'coding', 'Komut çalıştırıyor'],
       ['req-q', 'coding', T.queued],
+    ]);
+  });
+
+  it('a copy that used up its turns says so, on top and not in red', () => {
+    const t = today([
+      sess('ok', { summary: 'Üç taslak hazır.', endedAt: NOW - 2 * MIN }),
+      sess('cut', {
+        from: { id: 't', title: 'x' },
+        status: 'error',
+        reason: 'error_max_turns',
+        endedAt: NOW - 9 * MIN,
+      }),
+      sess('t', { source: 'terminal', continued: 'cut', endedAt: NOW - 10 * MIN }),
+    ]);
+    expect(t.finished.map((r) => [r.id, r.line, r.cut, r.retry, r.more])).toEqual([
+      ['req-cut', CONTINUE.turns.line, false, false, true],
+      ['req-ok', 'Üç taslak hazır.', false, false, false],
+      ['req-t', CONTINUE.continuedLine, false, false, false],
     ]);
   });
 
@@ -138,7 +157,7 @@ describe('a question in words (TASK-757)', () => {
     const c = createFleetClient({ mode: 'mock', seed: 1001, now: NOW, frozen: true });
     const by = (kind: string) => questionText(inboxItems(c).find((i) => i.kind === kind)!);
     expect(by('gate')).toBe('Sıradaki adımı Design adası yapsın mı?');
-    expect(by('ask')).toBe(INBOX.ask.said('Soru sordu'));
+    expect(by('ask')).toBe(INBOX.ask.said('Plan onayı istiyor'));
     expect(by('route')).toBe('Plan yarıda kaldı. Devam etsin mi?');
     c.dispose();
   });

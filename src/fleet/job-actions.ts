@@ -15,6 +15,7 @@ export type JobAct =
   | 'reply'
   | 'stop'
   | 'retry'
+  | 'more'
   | 'pin'
   | 'unpin'
   | 'archive'
@@ -47,8 +48,14 @@ export const replyTarget = (job: Job): FleetSession | null =>
   job.steps.filter((x) => x.depth === 0 && x.session && !isTerminal(x.session)).at(-1)?.session ??
   null;
 
-/** The session "Tekrar dene" copies: the one the user's request started. Not for a route, it has several. */
-export const retryTarget = (job: Job): FleetSession | null => own(job)[0] ?? null;
+/**
+ * The session "Tekrar dene" copies: the one the user's request started. Not for a route, it has several;
+ * not for a copy of a terminal job, which is nothing without that job's conversation.
+ */
+export function retryTarget(job: Job): FleetSession | null {
+  const s = own(job)[0];
+  return s && !s.from ? s : null;
+}
 
 /** The session "Terminalde aç" shows: the one at work, else the one that waits, else the latest. */
 export function termTarget(job: Job): FleetSession | null {
@@ -83,13 +90,15 @@ export function jobActions(
       ? 'route'
       : stop
         ? 'stop'
-        : retry && (job.failed || job.stopped)
-          ? 'retry'
-          : job.route && (job.failed || job.stopped)
-            ? 'route'
-            : reply
-              ? 'reply'
-              : null;
+        : reply && job.paused
+          ? 'more'
+          : retry && (job.failed || job.stopped)
+            ? 'retry'
+            : job.route && (job.failed || job.stopped)
+              ? 'route'
+              : reply
+                ? 'reply'
+                : null;
   const list: (JobAct | false)[] = [
     job.route !== undefined && 'route',
     reply && 'reply',

@@ -1,3 +1,4 @@
+import { CONTINUE } from '../content/continue.ts';
 import { TODAY as T } from '../content/inbox.ts';
 import { THEMES } from '../content/themes.ts';
 import { syncKeyed } from '../fleet/rows.ts';
@@ -110,10 +111,13 @@ export function createTodayPage(o: TodayOptions, inbox: HTMLElement): TodayPage 
   const draw = (row: JobRowEl, r: TodayRow): void => {
     drawJobRow(o, row, r);
     const { act } = row;
-    act.hidden = !r.retry;
-    act.dataset.retry = r.id;
-    put(act, T.retry);
-    act.setAttribute('aria-label', T.retryLabel(r.title));
+    act.hidden = !r.retry && !r.more;
+    for (const k of ['retry', 'job']) delete act.dataset[k];
+    // "Devam et" spends quota: the page says so first
+    act.dataset[r.more ? 'job' : 'retry'] = r.id;
+    const label = r.more ? CONTINUE.turns.go : T.retry;
+    put(act, label);
+    act.setAttribute('aria-label', r.more ? `${label}: ${r.title}` : T.retryLabel(r.title));
   };
 
   const render = (): void => {

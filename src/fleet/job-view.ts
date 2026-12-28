@@ -5,6 +5,7 @@
  * of a question from `inbox.ts`; of a tool call from `today.ts`.
  */
 import { ADMIN, FLEET_TERM } from '../content/fleet.ts';
+import { CONTINUE } from '../content/continue.ts';
 import { CHAT_VIEW } from '../content/chat.ts';
 import { TODAY } from '../content/inbox.ts';
 import { JOBS, WORK_STATE, type WorkState } from '../content/session-view.ts';
@@ -42,7 +43,7 @@ export interface JobAsk {
   item: JobWait;
   kind: JobWait['kind'];
   question: string;
-  /** What it is about, or where it is answered. */
+  /** What it is about; '' for a terminal job, whose form shows it (`ui/continue.ts`). */
   detail: string;
 }
 
@@ -88,11 +89,17 @@ export interface JobView {
   head: string;
   asks: JobAsk[];
   now: { text: string; step: string } | null;
+  /** Used up its turns: what "Devam et" does. */
+  paused: string;
+  /** The copy of a terminal job: what the user answered, and that job. */
+  mine: { answer: string; from: string; title: string } | null;
   why: string | null;
   result: { head: string; text: string } | null;
   files: JobFile[];
   moreFiles: number;
   next: string;
+  /** The terminal session its form is about ('' none): the one that asks, else the main thread. */
+  form: string;
   /** Empty for a job of one step. */
   steps: StepLine[];
   /** Of the whole job. */
@@ -116,9 +123,11 @@ export const kindOf = (job: Job): JobKind =>
         : 'running'
       : job.failed
         ? 'cut'
-        : job.stopped
-          ? 'stopped'
-          : 'done';
+        : job.paused
+          ? 'paused'
+          : job.stopped
+            ? 'stopped'
+            : 'done';
 
 /** One line of a report's file list: "path — what it is". */
 export function reportFile(line: string): ReportFile {
@@ -214,8 +223,10 @@ function whyOf(job: Job): string | null {
 function resultOf(job: Job): JobView['result'] {
   if (job.column !== 'done') return null;
   const text = resultText(job);
-  if (job.failed || job.stopped) return text ? { head: P.part, text } : null;
-  return { head: P.result, text: text || (job.terminal ? P.noResultTerminal : P.noResult) };
+  if (job.failed || job.stopped || job.paused) return text ? { head: P.part, text } : null;
+  // its form shows the last thing it wrote
+  if (job.terminal) return null;
+  return { head: P.result, text: text || P.noResult };
 }
 
 function headOf(job: Job, kind: JobKind, now: number, tzMin: number): string {
@@ -244,7 +255,7 @@ const detailOf = (it: JobWait): string =>
   it.kind === 'gate'
     ? clipWords(tidyPaths(it.gate.prompt), ADMIN.sessions.promptMax)
     : it.kind === 'ask'
-      ? P.askTerminal
+      ? ''
       : it.run.status === 'paused' && it.run.why
         ? sentence(dot(tidyPaths(it.run.why)))
         : '';
@@ -291,6 +302,8 @@ export function jobView(
   const at = job.route
     ? job.route.steps.findIndex((s) => s.state === 'running')
     : job.steps.findIndex((x) => x === cur);
+  const from = real[0]?.from;
+  const ask = job.waits.find((x) => x.kind === 'ask');
   const project = job.project ? projectName(job.project) : (job.projectName ?? '');
   return {
     kind,
@@ -310,6 +323,9 @@ export function jobView(
         : kind === 'turn'
           ? { text: P.turn, step: '' }
           : null,
+    paused: kind === 'paused' ? CONTINUE.turns.text : '',
+    mine: from ? { answer: real[0]!.prompt ?? '', from: from.id, title: from.title } : null,
+    form: job.terminal ? (ask?.session.id ?? job.id) : '',
     why: whyOf(job),
     result: resultOf(job),
     files: filesOf(job),

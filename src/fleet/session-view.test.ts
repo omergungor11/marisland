@@ -270,12 +270,12 @@ describe('session head (TASK-721)', () => {
     expect(mockTerminal(NOW)).toEqual(list);
     const st = store(list);
     const states = list.map((s) => workState(s, 0));
-    expect(states).toEqual(['running', 'done', 'running', 'question', 'turn', 'turn', 'done']);
+    expect(states).toEqual(['running', 'done', 'running', 'question', 'question', 'turn', 'done']);
     const main = list[0];
     expect(subagentsOf(st, main).map((s) => s.agent)).toEqual(['Explore', 'test-runner']);
     expect(chainLinks(st, list[1].id).parent?.id).toBe(main.id);
     expect(view(st, list[3].id)).toMatchObject({ needs: true, text: 'Soru sordu' });
-    expect(view(st, list[4].id)).toMatchObject({ needs: false, head: WORK_STATE.head.turn });
+    expect(view(st, list[5].id)).toMatchObject({ needs: false, head: WORK_STATE.head.turn });
     // the wire shape of the bridge: view-only, no lines, no cost
     for (const s of list) {
       expect(s.source).toBe('terminal');

@@ -1,3 +1,4 @@
+import { CONTINUE } from '../content/continue.ts';
 import { ADMIN } from '../content/fleet.ts';
 import { TODAY } from '../content/inbox.ts';
 import { JOBS as J } from '../content/session-view.ts';
@@ -57,8 +58,8 @@ export type JobsShow = 'menu' | 'cevap' | 'tekrar' | 'sabit' | 'arsiv' | 'suz' |
  * other, in the rows of Bugün. A row opens the job (`job-page.ts`); its "…" has every action, and what
  * waits or broke off has its first one as a button. Search and "Süz" stand in the panel's bar.
  *
- * No answer is sent from here. "Cevapla" opens the hand-off's card in the inbox, so an approval
- * keeps its one guarded place (D-209).
+ * "Cevapla" opens the hand-off's card in the inbox, so an approval keeps its one guarded place (D-209);
+ * of a terminal job it opens the page, where the job is answered (TASK-763).
  *
  * TASK-745: go on, stop, try again, pin and archive, by state (`fleet/job-actions.ts`). Nothing that
  * spends quota starts from one press: a text is typed first, "try again" only fills a form.
@@ -293,12 +294,12 @@ export function createJobsTab(
   // ---- shared pieces -----------------------------------------------------------------------------
   const button = (job: Job, key: string, attr: string, label: string, tone = ''): string =>
     `<button class="mar-jact" type="button" data-id="${esc(job.id)}" data-k="${esc(key)}" ${attr}${tone ? ` data-tone="${tone}"` : ''} aria-label="${esc(`${label}: ${job.title}`)}">${esc(label)}</button>`;
-  /** Where a waiting item leads: the inbox card, the session, the route's conversation. */
-  const leadOf = (it: JobWait): { key: 'gate' | 'sid' | 'chat'; to: string; label: string } =>
+  /** Where a waiting item leads: the inbox card, the job's page, the route's conversation. */
+  const leadOf = (it: JobWait): { key: 'gate' | 'job' | 'chat'; to: string; label: string } =>
     it.kind === 'gate'
       ? { key: 'gate', to: it.gate.id, label: J.decide }
       : it.kind === 'ask'
-        ? { key: 'sid', to: it.session.id, label: J.seeAsk }
+        ? { key: 'job', to: it.session.requestId, label: J.decide }
         : { key: 'chat', to: it.run.chat, label: J.act.route };
   const action = (it: JobWait, job: Job, first: boolean): string => {
     const { key, to, label } = leadOf(it);
@@ -346,12 +347,15 @@ export function createJobsTab(
   /** The one thing a row offers beside opening it: the answer, or the next try. */
   const setAct = (b: HTMLButtonElement, job: Job): void => {
     const lead = job.waits.length ? leadOf(job.waits[0]) : null;
-    const retry = !lead && job.failed && actionsOf(job).main === 'retry';
-    b.hidden = !lead && !retry;
+    const main = lead ? null : actionsOf(job).main;
+    // "Devam et" spends quota: its page says so first
+    const more = main === 'more';
+    b.hidden = !lead && !more && !(job.failed && main === 'retry');
     if (b.hidden) return;
-    const label = lead?.label ?? J.act.retry;
-    for (const k of ['gate', 'sid', 'chat', 'do']) delete b.dataset[k];
+    const label = lead?.label ?? (more ? J.act.more : J.act.retry);
+    for (const k of ['gate', 'job', 'chat', 'do']) delete b.dataset[k];
     if (lead) b.dataset[lead.key] = lead.to;
+    else if (more) b.dataset.job = job.id;
     else b.dataset.do = 'retry';
     b.dataset.id = job.id;
     b.dataset.k = `row:${job.id}`;
@@ -485,6 +489,10 @@ export function createJobsTab(
     note: noteOf,
     projectName,
     tree: () => tree,
+    openJobOf(id) {
+      const s = store.sessions.get(id);
+      if (s) showJob(s.requestId);
+    },
     render: () => render(),
   });
   const { el: jobEl, title: jobTitle, acts: jobActs, reply: jobReply } = jobPage;
@@ -802,7 +810,7 @@ export function createJobsTab(
     }
     if (act === 'ask') {
       const it = job.waits[0];
-      return it?.kind === 'ask' ? o.openSession(it.session.id) : undefined;
+      return it?.kind === 'ask' ? showJob(job.id) : undefined;
     }
     if (act === 'term') {
       const s = termTarget(job);
@@ -824,6 +832,13 @@ export function createJobsTab(
       render();
       if (!o.capture) reply.field.focus();
       return;
+    }
+    if (act === 'more') {
+      if (drafts.sentAt(job.paused) !== null) return render();
+      // what the user has typed goes instead
+      if (!drafts.text(job.paused).trim()) drafts.set(job.paused, CONTINUE.turns.prompt);
+      if (!drafts.submit(store, job.paused, null, o.now())) unsent = job.id;
+      return render();
     }
     if (act === 'stop') {
       for (const id of stopTargets(job)) if (!drafts.stop(store, id)) unsent = job.id;

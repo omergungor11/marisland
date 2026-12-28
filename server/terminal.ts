@@ -2,7 +2,8 @@
  * Terminal sessions (TASK-730): watches `~/.claude/projects` and turns recent transcripts into
  * view-only `FleetSession`s. STRICTLY READ-ONLY: this file only calls lstat / readdir / open('r')
  * / read / watch. Symlinks under the root are never followed. Nothing is persisted or logged but
- * counts and error codes; transcript content goes through `transcript.ts` only.
+ * counts and error codes; transcript content goes through `transcript.ts` only. What a job asks
+ * (TASK-763) is read when it is opened (`open`) and not kept here.
  *
  * Layout read (observed, not a public format):
  *   <root>/<project>/<sessionId>.jsonl                          main thread
@@ -24,11 +25,19 @@ import {
 } from 'node:fs';
 import { basename, join, sep } from 'node:path';
 import { TERMINAL, TERMINAL_AGENT_ISLANDS } from '../src/content/terminal.ts';
-import { isLive, type FleetIsland, type FleetSession } from '../src/fleet/protocol.ts';
 import {
+  isLive,
+  type FleetIsland,
+  type FleetSession,
+  type TerminalAsk,
+} from '../src/fleet/protocol.ts';
+import {
+  askOfState,
   isAsking,
+  newAskState,
   newTranscriptState,
   parseAgentMeta,
+  reduceAskLine,
   reduceTranscriptLine,
   scrubLabel,
   type AgentMeta,
@@ -112,9 +121,22 @@ export interface TerminalOptions {
   home: string;
   /** The bridge's own sessions (never listed twice). */
   isOwn(sessionId: string): boolean;
+  /** TASK-763: the panel's latest copy of this session, and when it began. */
+  copyOf?(sessionId: string): { id: string; at: number } | undefined;
   publish(session: FleetSession): void;
   drop(sessionId: string): void;
   now?: () => number;
+}
+
+/** TASK-763: a terminal job as it is at this moment. Stays on the server, but for `ask`. */
+export interface OpenedJob {
+  session: FleetSession;
+  /** It or a subagent of it works. */
+  busy: boolean;
+  /** Where it was started. */
+  cwd?: string;
+  /** Unset: a subagent, or it works, so nothing was read. */
+  ask?: Omit<TerminalAsk, 'sessionId' | 'why' | 'copy'>;
 }
 
 export interface TerminalWatcher {
@@ -128,6 +150,8 @@ export interface TerminalWatcher {
   sessions(): FleetSession[];
   /** A terminal session id, published or not: commands for it are refused. */
   has(sessionId: string): boolean;
+  /** Reads a published session again, now. Undefined: it is not in the list (any more). */
+  open(sessionId: string): OpenedJob | undefined;
   stop(): void;
 }
 
@@ -413,6 +437,62 @@ export function createTerminalWatcher(o: TerminalOptions): TerminalWatcher {
 
   /* ------------------------------------------------------------ sessions */
 
+  /** Its last line, or a subagent of it, says that it is over; `k`: the subagent, `s`: its main thread. */
+  function subEnded(k: FileEntry, s: TranscriptState): boolean {
+    const m = metas.get(k.id);
+    return (
+      (!!m?.meta.finished && k.mtime - m.mtime < META_SLACK_MS) ||
+      k.state.turnOver ||
+      s.closed ||
+      now() - (k.state.lastAt ?? k.state.startedAt!) > o.staleMs
+    );
+  }
+
+  /** What the main thread asks: from the end of its file, as far back as it takes. */
+  function readAsk(e: FileEntry): OpenedJob['ask'] {
+    const found = safeStat(e.parts);
+    if (!found) return undefined;
+    let fd: number | undefined;
+    try {
+      fd = openRead(found.path);
+      const { size } = fstatSync(fd);
+      for (let want = TAIL_BYTES; ; want *= 2) {
+        const from = Math.max(0, size - want);
+        const buf = Buffer.alloc(size - from);
+        const text = buf.toString('utf8', 0, readSync(fd, buf, 0, buf.length, from));
+        const st = newAskState();
+        // a line cut by `from` is left out
+        for (const line of text.split('\n').slice(from > 0 ? 1 : 0)) reduceAskLine(st, line);
+        if (st.open || st.said.length || from === 0 || want >= TAIL_MAX_BYTES)
+          return askOfState(st, o.banned, e.state.cwd);
+      }
+    } catch (err) {
+      warn(err);
+      return undefined;
+    } finally {
+      if (fd !== undefined) closeSync(fd);
+    }
+  }
+
+  function open(id: string): OpenedJob | undefined {
+    if (!published.has(id)) return undefined;
+    const main = id.split('.')[0]!;
+    // what was written in the last moment has not come through the watcher yet
+    const paths = [...dirty];
+    dirty.clear();
+    for (const e of files.values()) if (e.sessionId === main) paths.push(e.parts.join(sep));
+    touch(paths);
+    const session = published.get(id)?.session;
+    const e = files.get(id);
+    if (!session || !e) return undefined;
+    const subs = [...files.values()].filter((k) => k.agentId && k.sessionId === main);
+    const busy =
+      session.status === 'running' ||
+      subs.some((k) => k.state.startedAt !== undefined && !subEnded(k, e.state));
+    const ask = e.agentId || busy ? undefined : readAsk(e);
+    return { session, busy, cwd: e.state.cwd, ...(ask ? { ask } : {}) };
+  }
+
   function derive(): FleetSession[] {
     const t = now();
     const kids = new Map<string, FileEntry[]>();
@@ -461,11 +541,7 @@ export function createTerminalWatcher(o: TerminalOptions): TerminalWatcher {
       for (const k of kids.get(e.id) ?? []) {
         const m = metas.get(k.id);
         const at = k.state.lastAt ?? k.state.startedAt!;
-        const ended =
-          (m?.meta.finished && k.mtime - m.mtime < META_SLACK_MS) ||
-          k.state.turnOver ||
-          s.closed ||
-          t - at > o.staleMs;
+        const ended = subEnded(k, s);
         if (at >= t - o.windowMs) subLast = Math.max(subLast, at);
         const agent = m?.meta.agentType ?? 'agent';
         subs.push(
@@ -493,10 +569,16 @@ export function createTerminalWatcher(o: TerminalOptions): TerminalWatcher {
             : s.turnOver
               ? 'waiting'
               : 'running';
+      const copy = status === 'running' ? undefined : o.copyOf?.(e.id);
+      const continued = copy && copy.at >= last ? copy.id : undefined;
       const title =
         titles.get(e.id) ?? s.customTitle ?? s.aiTitle ?? s.agentName ?? project ?? 'terminal';
       groups.push({
-        main: make(e, TERMINAL.mainAgent, title, status, last, island),
+        main: {
+          // the panel's copy goes on: this one waits for nobody until it moves again
+          ...make(e, TERMINAL.mainAgent, title, continued ? 'done' : status, last, island),
+          ...(continued ? { continued } : {}),
+        },
         subs: subs.filter((x) => x.updatedAt >= t - o.windowMs),
       });
     }
@@ -615,6 +697,7 @@ export function createTerminalWatcher(o: TerminalOptions): TerminalWatcher {
       const e = files.get(id);
       return published.has(id) || (!!e && !skipped(e) && !o.isOwn(e.sessionId));
     },
+    open,
     stop() {
       watcher?.close();
       if (debounce) clearTimeout(debounce);

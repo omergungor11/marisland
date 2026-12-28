@@ -112,7 +112,19 @@ describe('what a job offers (TASK-745)', () => {
     expect(retryTarget(two)?.id).toBe('first');
   });
 
-  it('a terminal job is read only: its question, pin and archive', () => {
+  it('a copy of a terminal job goes on; it has no "try again"', () => {
+    const from = { id: 't', title: 'x' };
+    expect(act(job([mk('a', { from })]))).toEqual(offers('reply', ['pin', 'archive']));
+    const cut = job([mk('a', { from, status: 'error', reason: 'error_max_turns' })]);
+    expect([cut.failed, cut.paused]).toEqual([false, 'a']);
+    expect(act(cut)).toEqual(offers('more', ['reply', 'pin', 'archive']));
+    expect(act(cut, { connected: false }).main).toBeNull();
+    const bad = job([mk('a', { from, status: 'error', reason: 'exit 1' })]);
+    expect([bad.failed, bad.paused]).toEqual([true, '']);
+    expect(act(bad).main).toBe('reply');
+  });
+
+  it('a terminal job gets no command: its question, pin and archive', () => {
     const t = { source: 'terminal' as const };
     expect(act(job([mk('a', t)]))).toEqual(offers(null, ['pin', 'archive']));
     const asks = job([mk('a', { ...t, status: 'waiting', lastLine: 'AskUserQuestion' })]);

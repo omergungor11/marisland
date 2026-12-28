@@ -1,6 +1,6 @@
 /**
  * "Seni bekliyor" inbox (Phase 6 TASK-722): everything that cannot go on without the user, oldest
- * first. The panel answers hand-off gates; a terminal session's question it can only point to.
+ * first. The panel answers hand-off gates, and a terminal job by going on with a copy of it (TASK-763).
  * Pure data, times in ms.
  */
 export const INBOX = {
@@ -28,8 +28,7 @@ export const INBOX = {
   },
   ask: {
     /** `what`: `TERMINAL_VIEW.asking`. */
-    said: (what: string): string => `${what}, cevabını terminalde bekliyor.`,
-    elsewhere: 'Buradan cevaplanamaz. Cevabı işin açık olduğu terminalde ver.',
+    said: (what: string): string => `${what}, cevabını buradan verebilirsin.`,
     open: 'İşe bak',
   },
   route: {

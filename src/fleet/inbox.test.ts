@@ -251,11 +251,11 @@ describe('inbox (TASK-722)', () => {
     expect(sinceText(NOW - 20_000, NOW)).toBe(INBOX.sinceNow);
     expect(sinceText(NOW - 7 * MIN, NOW)).toBe('7 dk bekliyor');
   });
-  it('the mock: two gates and one terminal question', () => {
+  it('the mock: two gates, a terminal question and a terminal plan', () => {
     const c = createFleetClient({ mode: 'mock', seed: 1001, now: NOW, frozen: true });
     const items = waitingItems(c);
-    expect(waitingSummary(items)).toBe('2 onay sorusu · 1 terminal sorusu');
-    expect(idleTerminals(c)).toHaveLength(2);
+    expect(waitingSummary(items)).toBe('2 onay sorusu · 2 terminal sorusu');
+    expect(idleTerminals(c)).toHaveLength(1);
     // an answer takes its item away
     const g = items.find((i) => i.kind === 'gate');
     if (g?.kind !== 'gate') throw new Error('no gate');

@@ -3,6 +3,7 @@
  * rows, and which of the empty pages it is. Pure, no DOM. Numbers are `counts.ts`; what waits is
  * `inbox.ts`.
  */
+import { CONTINUE } from '../content/continue.ts';
 import { ADMIN } from '../content/fleet.ts';
 import { TODAY as T } from '../content/inbox.ts';
 import { THEMES } from '../content/themes.ts';
@@ -32,6 +33,8 @@ export interface TodayRow {
   cut: boolean;
   /** "Tekrar dene" can be offered. */
   retry: boolean;
+  /** "Devam et" can: its page says what that does. */
+  more: boolean;
 }
 
 export interface Today {
@@ -73,6 +76,9 @@ export function doingOf(step: JobStep | undefined): string {
 }
 
 function finishedLine(job: Job): string {
+  if (job.paused) return CONTINUE.turns.line;
+  // its copy has a row of its own
+  if (job.steps.some((x) => x.session?.continued)) return CONTINUE.continuedLine;
   if (job.failed) {
     const bad = job.steps.find((x) => x.session?.status === 'error');
     const why = reasonText(bad?.session?.reason);
@@ -95,7 +101,7 @@ const endedText = (at: number, now: number, tzMin: number): string =>
 
 /** One job as a row: the same words in Bugün and in İşler (TASK-759). */
 export function jobRow(job: Job, now: number, tzMin: number, connected: boolean): TodayRow {
-  const row = { id: job.id, title: job.title, cut: false, retry: false };
+  const row = { id: job.id, title: job.title, cut: false, retry: false, more: false };
   if (job.column === 'waiting') {
     const it = job.waits[0];
     return {
@@ -127,6 +133,7 @@ export function jobRow(job: Job, now: number, tzMin: number, connected: boolean)
     time: endedText(job.endedAt ?? job.updatedAt, now, tzMin),
     cut: job.failed,
     retry: job.failed && main === 'retry',
+    more: main === 'more',
   };
 }
 
@@ -142,10 +149,11 @@ export function buildToday(
   const of = (g: 'running' | 'finished'): Job[] => jobs.filter((j) => groupOfJob(j, from) === g);
   const ended = (j: Job): number => j.endedAt ?? j.updatedAt;
   const tie = (a: Job, b: Job): number => (a.id < b.id ? -1 : 1);
+  const urgent = (j: Job): number => Number(j.failed || !!j.paused);
   const running = of('running').sort((a, b) => b.startedAt - a.startedAt || tie(a, b));
   const finished = of('finished')
     .filter((j) => !archive.has(j.id))
-    .sort((a, b) => Number(b.failed) - Number(a.failed) || ended(b) - ended(a) || tie(a, b));
+    .sort((a, b) => urgent(b) - urgent(a) || ended(b) - ended(a) || tie(a, b));
   return {
     link: store.connected ? 'on' : store.ready ? 'lost' : 'none',
     counts: countJobs(jobs, now, tzMin),

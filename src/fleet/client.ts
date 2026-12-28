@@ -27,6 +27,7 @@ import {
   type ScheduleState,
   type StudioPreview,
   type StudioState,
+  type TerminalAsk,
 } from './protocol.ts';
 
 export interface Refusal {
@@ -76,6 +77,10 @@ export interface FleetStore {
   readonly studioDone?: string;
   /** Conversations (TASK-739); unset: an older bridge. */
   readonly chat?: ChatState;
+  /** TASK-763: what an opened terminal job wants, by session id; empty again after a reconnect. */
+  readonly asks: ReadonlyMap<string, TerminalAsk>;
+  /** TASK-763: `press` of a "continue" → the session it started. */
+  readonly copies: ReadonlyMap<string, string>;
   /** Turns of a conversation; undefined until `open` is answered, and again after a reconnect. */
   chatTurns(id: string): readonly ChatTurn[] | undefined;
   linesOf(sessionId: string): readonly FleetLine[];
@@ -107,6 +112,8 @@ export interface FleetState {
   studioDone?: string;
   chat?: ChatState;
   chatTurns: Map<string, readonly ChatTurn[]>;
+  asks: Map<string, TerminalAsk>;
+  copies: Map<string, string>;
 }
 
 export const emptyFleetState = (): FleetState => ({
@@ -118,6 +125,8 @@ export const emptyFleetState = (): FleetState => ({
   projects: new Map(),
   lines: new Map(),
   chatTurns: new Map(),
+  asks: new Map(),
+  copies: new Map(),
   ready: false,
 });
 
@@ -195,7 +204,14 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
       st.studioPreview = undefined;
       st.chat = ev.chat;
       st.chatTurns.clear();
+      st.asks.clear();
       st.ready = true;
+      break;
+    case 'terminal-ask':
+      st.asks.set(ev.ask.sessionId, ev.ask);
+      break;
+    case 'terminal-copy':
+      st.copies.set(ev.press, ev.id);
       break;
     case 'schedules':
       st.schedules = ev.schedules;
@@ -224,6 +240,7 @@ export function applyFleetEvent(st: FleetState, ev: FleetEvent): void {
     case 'drop':
       st.sessions.delete(ev.sessionId);
       st.lines.delete(ev.sessionId);
+      st.asks.delete(ev.sessionId);
       break;
     case 'project':
       if (ev.removed) st.projects.delete(ev.project.id);
@@ -413,6 +430,8 @@ export function createFleetClient(o: FleetClientOptions): FleetStore {
     gates: st.gates,
     gateErrors: st.gateErrors,
     refusals: st.refusals,
+    asks: st.asks,
+    copies: st.copies,
     projects: st.projects,
     get brands() {
       return st.brands;

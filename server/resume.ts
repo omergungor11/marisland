@@ -10,6 +10,8 @@ export function claudeArgs(o: {
   islandArgs: string[];
   /** TASK-742: only what the profile names is allowed, and the log gets whole messages only. */
   locked?: boolean;
+  /** TASK-763: the first run goes on from a copy of this conversation, under `sessionId`. */
+  copyOf?: string;
 }): string[] {
   return [
     '-p',
@@ -19,6 +21,7 @@ export function claudeArgs(o: {
     'stream-json',
     '--verbose',
     ...(o.locked ? [] : ['--include-partial-messages']),
+    ...(o.copyOf ? ['--resume', o.copyOf, '--fork-session'] : []),
     ...(o.resume ? ['--resume', o.sessionId] : ['--session-id', o.sessionId]),
     '--permission-mode',
     o.locked ? 'dontAsk' : 'acceptEdits',

@@ -400,7 +400,7 @@ describe('fleet: terminal lines (M41)', () => {
     );
     expect(resultBar('done · 1 turns · $0.1311 · 4.2 s')).toBe('tamamlandı · 1 tur · $0.13 · 4 sn');
     expect(resultBar('error_max_turns · 9 turns · $1.2000 · 3900.0 s · ran out')).toBe(
-      'yarıda kaldı · 9 tur · $1.20 · 1 sa 5 dk · ran out',
+      'tur sınırına geldi · 9 tur · $1.20 · 1 sa 5 dk · ran out',
     );
     expect(resultBar('stopped · 2 turns')).toBe('durduruldu · 2 tur');
     expect(resultBar('Bir şey oldu')).toBe('Bir şey oldu');

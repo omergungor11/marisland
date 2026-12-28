@@ -1,3 +1,4 @@
+import { CONTINUE } from '../content/continue.ts';
 import { JOBS } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import { jobView, kbPathOf, type JobAsk, type JobKind, type StepTech } from '../fleet/job-view.ts';
@@ -7,6 +8,7 @@ import type { KbTreeResponse } from '../fleet/kb.ts';
 import { askTail, logBlocks, runSummary } from '../fleet/log.ts';
 import { syncKeyed } from '../fleet/rows.ts';
 import type { BoardContext } from './board-context.ts';
+import { createContinueForm } from './continue.ts';
 import { put, setHtml } from './dom.ts';
 import { escHtml as esc } from './md.ts';
 import { createSessionLog } from './session-log.ts';
@@ -16,8 +18,8 @@ const P = JOBS.page;
 /**
  * One job (TASK-744, a page to read since TASK-759): where it stands, what matters for that state,
  * its files, who did what. Everything technical is in one closed fold at the end. What it says is
- * `fleet/job-view.ts`; the actions, the menu and the reply box are `board-jobs.ts`. No question is
- * answered here: its button leads to the inbox.
+ * `fleet/job-view.ts`; the actions, the menu and the reply box are `board-jobs.ts`. A terminal job is
+ * answered right here (`continue.ts`, TASK-763); a hand-off's button leads to the inbox.
  */
 export interface JobPage {
   el: HTMLElement;
@@ -47,6 +49,8 @@ export interface JobPageHooks {
   projectName(id: string): string;
   /** The files the panel can show; null while they load, or without a bridge. */
   tree(): KbTreeResponse | null;
+  /** Another session's job in this one's place: the copy that started here, or the one it came from. */
+  openJobOf(sessionId: string): void;
   render(): void;
 }
 
@@ -71,6 +75,7 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
       <div class="mar-job-acts"><span></span><button class="mar-jact mar-jmore" type="button" data-tone="quiet" aria-haspopup="menu" aria-expanded="false">${esc(P.more)}</button></div>
       <div class="mar-job-reply"></div>
       <p class="mar-jnote" role="status"></p>
+      <div class="mar-job-mine"></div>
       <div class="mar-job-steps"></div>
       <details class="mar-fold mar-job-tech"><summary data-k="tech">${esc(P.tech)}</summary><dl class="mar-facts"></dl><ol></ol></details>`;
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
@@ -85,12 +90,20 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
   const more = q<HTMLButtonElement>('.mar-jmore');
   const reply = q<HTMLElement>('.mar-job-reply');
   const note = q<HTMLElement>('.mar-jnote');
+  const mine = q<HTMLElement>('.mar-job-mine');
   const steps = q<HTMLElement>('.mar-job-steps');
   const tech = q<HTMLDetailsElement>('details');
   const total = q<HTMLElement>('details>dl');
   const techList = q<HTMLElement>('details>ol');
   const log = createSessionLog(() => h.render());
   log.el.classList.add('mar-job-log');
+  const form = createContinueForm({
+    store,
+    answers: o.answers,
+    onOpen: h.openJobOf,
+    onStarted: h.openJobOf,
+    onChange: () => h.render(),
+  });
   // its content is drawn only while it is open
   tech.addEventListener('toggle', () => tech.open && h.render());
 
@@ -211,13 +224,31 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
     }${next ? section(JOBS.stepNext, text(next)) : ''}`;
   };
 
+  const mineHtml = (m: NonNullable<ReturnType<typeof jobView>['mine']>): string =>
+    section(
+      CONTINUE.mine,
+      `${m.answer ? text(m.answer) : ''}${
+        store.sessions.has(m.from)
+          ? `<button class="mar-jact" type="button" data-tone="quiet" data-origin="${esc(m.from)}" data-k="origin" title="${esc(CONTINUE.fromHint(m.title))}">${esc(CONTINUE.from)}</button>`
+          : `<p class="mar-jquiet">${esc(CONTINUE.from)}</p>`
+      }`,
+    );
+
+  /** The question of a terminal job in its box, else under what the page says about it. */
+  const placeForm = (sessionId: string, waiting: boolean): void => {
+    form.show(sessionId);
+    form.el.hidden = !sessionId;
+    const after = waiting ? first : state;
+    if (form.el.previousElementSibling !== after) after.after(form.el);
+  };
+
   /** The actions stand where the state is said: in the question's box, else under what it explains. */
   const placeActs = (kind: JobKind): void => {
     if (kind === 'waiting') {
       if (acts.parentElement !== box) box.append(acts);
       return;
     }
-    const after = kind === 'done' ? files : state;
+    const after = kind === 'done' ? files : form.el;
     if (acts.previousElementSibling !== after) after.after(acts);
   };
 
@@ -232,7 +263,9 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
       el.dataset.kind = v.kind;
       put(head, v.head);
       box.hidden = !v.asks.length;
-      setHtml(first, v.asks.length ? askHtml(v.asks[0]) : '');
+      const asks = v.asks[0]?.kind === 'ask';
+      setHtml(first, v.asks.length && !asks ? askHtml(v.asks[0]) : '');
+      placeForm(v.form, asks);
       setHtml(
         state,
         `${v.asks
@@ -248,7 +281,7 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
                 `${text(v.now.text)}${v.now.step ? `<p class="mar-jquiet">${esc(v.now.step)}</p>` : ''}`,
               )
             : ''
-        }${
+        }${v.paused ? section(CONTINUE.turns.head, text(v.paused)) : ''}${
           v.why === null
             ? ''
             : v.kind === 'stopped'
@@ -261,10 +294,14 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
         }${v.result ? section(v.result.head, text(v.result.text)) : ''}`,
       );
       setHtml(files, filesHtml(v.files, v.moreFiles, v.next));
-      setHtml(mainEl, job.waits.length ? h.action(job.waits[0], job, true) : h.main(job));
+      setHtml(
+        mainEl,
+        asks ? '' : job.waits.length ? h.action(job.waits[0], job, true) : h.main(job),
+      );
       h.setMore(more, job);
       placeActs(v.kind);
       put(note, h.note(job));
+      setHtml(mine, v.mine ? mineHtml(v.mine) : '');
       setHtml(
         steps,
         v.steps.length
@@ -281,9 +318,12 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
       );
       setHtml(total, factsHtml(v.total));
       drawTech(v.tech, tz);
+      // last: it measures what is laid out
+      form.render(now);
     },
     reset() {
       tech.open = false;
+      form.leave();
       logOf = copied = '';
       asked.clear();
       tools.clear();
@@ -295,7 +335,11 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
     },
     unfold: () => void (tech.open = true),
     press(b) {
-      const { log: id, copy } = b.dataset;
+      const { log: id, copy, origin } = b.dataset;
+      if (origin !== undefined) {
+        h.openJobOf(origin);
+        return true;
+      }
       if (id !== undefined) {
         logOf = logOf === id ? '' : id;
         h.render();
@@ -314,6 +358,7 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
       return false;
     },
     dispose() {
+      form.dispose();
       log.dispose();
     },
   };

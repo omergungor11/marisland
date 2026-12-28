@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CONTINUE } from '../content/continue.ts';
 import { JOBS } from '../content/session-view.ts';
 import { TODAY } from '../content/inbox.ts';
 import { agentText, filterWords, jobView, kbPathOf, reportFile } from './job-view.ts';
@@ -104,7 +105,9 @@ describe('the page of one job (TASK-759)', () => {
 
   it('finished without a summary says so instead of nothing', () => {
     expect(view([mk('a')]).result).toEqual({ head: P.result, text: P.noResult });
-    expect(view([mk('a', { source: 'terminal' })]).result?.text).toBe(P.noResultTerminal);
+    // its form shows the last thing it wrote
+    const t = view([mk('a', { source: 'terminal', requestId: 'a' })]);
+    expect([t.result, t.form]).toEqual([null, 'a']);
   });
 
   it('running: what it does now, no step count for one step', () => {
@@ -156,7 +159,21 @@ describe('the page of one job (TASK-759)', () => {
     const t = view([
       live('a', { source: 'terminal', status: 'waiting', lastLine: 'AskUserQuestion' }),
     ]);
-    expect(t.asks[0]).toMatchObject({ kind: 'ask', detail: P.askTerminal });
+    expect(t.asks[0]).toMatchObject({ kind: 'ask', detail: '' });
+    expect(t.form).toBe('a');
+  });
+
+  it('a copy of a terminal job: what was answered; out of turns it is no failure', () => {
+    const from = { id: 't', title: 'Arşiv' };
+    const cut = { from, prompt: 'Yıla göre', status: 'error' as const, reason: 'error_max_turns' };
+    const v = view([mk('a', cut)]);
+    expect([v.kind, v.why, v.form, v.paused]).toEqual(['paused', null, '', CONTINUE.turns.text]);
+    expect(v.mine).toEqual({ answer: 'Yıla göre', from: 't', title: 'Arşiv' });
+    expect(v.head).not.toContain(P.state.cut);
+    // broken in another way it is one, and an ordinary job has no copy's words
+    expect(view([mk('a', { ...cut, reason: 'exit 1' })]).kind).toBe('cut');
+    const own = view([mk('a', { ...cut, from: undefined })]);
+    expect([own.kind, own.mine]).toEqual(['cut', null]);
   });
 
   it('a chain: numbered in order, the planned hand-off last', () => {

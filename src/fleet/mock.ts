@@ -7,6 +7,7 @@
  * ≈ 10 s of timers and end `done`, `stop` stops. The mock's clock is `now` plus its timers' delays
  * (no wall clock).
  */
+import { CONTINUE, CONTINUE_MOCK } from '../content/continue.ts';
 import { FLEET_MOCK as M, FLEET_MOCK_PROJECTS as MP } from '../content/fleet.ts';
 import { MOCK_PROMPTS, MOCK_REPORTS, MOCK_WEB } from '../content/session-view.ts';
 import { parseReport } from './report-text.ts';
@@ -27,6 +28,8 @@ import {
   type FleetRequest,
   type FleetSession,
   type SessionStatus,
+  type TerminalAsk,
+  type TerminalCommand,
 } from './protocol.ts';
 import { createScheduleMock, SCHEDULE_MOCK_SESSIONS } from './schedule-mock.ts';
 import { createStudioMock } from './studio-mock.ts';
@@ -401,6 +404,25 @@ export function mockTerminal(now: number): FleetSession[] {
   });
 }
 
+/** TASK-763: as the bridge answers, from the sample texts. */
+export function mockAsk(s: FleetSession, copy?: string): TerminalAsk {
+  const why = s.parentId
+    ? 'subagent'
+    : s.status === 'running'
+      ? 'working'
+      : copy
+        ? 'copied'
+        : CONTINUE_MOCK.why[s.id];
+  const ask = CONTINUE_MOCK.asks[s.id] ?? CONTINUE_MOCK.other;
+  return {
+    sessionId: s.id,
+    stamp: s.id,
+    ...(why === 'subagent' || why === 'working' ? { kind: 'none' } : ask),
+    ...(why ? { why } : {}),
+    ...(copy ? { copy } : {}),
+  };
+}
+
 export interface FleetMockOptions {
   seed: number;
   now: number;
@@ -602,6 +624,33 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
   };
   let started = 0;
 
+  /** TASK-763: what a sample terminal job asks, and a sample copy of it. */
+  const terminalCommand = (cmd: TerminalCommand, s: FleetSession | undefined): boolean => {
+    if (s?.source !== 'terminal') return false;
+    const copy = [...state.values()].find((x) => x.from?.id === s.id && isLive(x));
+    const ask = mockAsk(s, copy?.id);
+    if (cmd.op === 'continue' && !ask.why && cmd.stamp === ask.stamp) {
+      const id = spawn({
+        island: s.island,
+        prompt: cmd.text,
+        title: s.title,
+        from: { id: s.id, title: s.title },
+      });
+      upsert(s.id, { status: 'done', endedAt: at, continued: id });
+      emit({ type: 'terminal-copy', press: cmd.press, id });
+      return true;
+    }
+    emit({ type: 'terminal-ask', ask });
+    if (cmd.op === 'continue')
+      emit({
+        type: 'error',
+        command: 'terminal',
+        sessionId: s.id,
+        message: ask.why ? CONTINUE.why[ask.why] : CONTINUE.refused.moved,
+      });
+    return true;
+  };
+
   /** A new running session (+ its request when it opens one) running the script. */
   const spawn = (c: {
     island: FleetIsland;
@@ -612,6 +661,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
     requestId?: string;
     project?: string;
     schedule?: FleetSession['schedule'];
+    from?: FleetSession['from'];
   }): string => {
     const k = started++;
     const id = `mock-${c.island}-new${k}`;
@@ -624,6 +674,7 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
       title,
       // as the bridge: only what the user typed
       ...(c.parentId || c.schedule ? {} : { prompt: c.prompt }),
+      ...(c.from ? { from: c.from } : {}),
       status: 'running',
       startedAt: at,
       updatedAt: at,
@@ -699,8 +750,10 @@ export function createFleetMock(o: FleetMockOptions, emit: (ev: FleetEvent) => v
 
   return {
     command(cmd) {
-      // view-only, as on the bridge
-      if ('sessionId' in cmd && state.get(cmd.sessionId)?.source === 'terminal') return false;
+      // as on the bridge: a terminal job takes this command and no other
+      const known = 'sessionId' in cmd ? state.get(cmd.sessionId) : undefined;
+      if (cmd.type === 'terminal') return terminalCommand(cmd, known);
+      if (known?.source === 'terminal') return false;
       switch (cmd.type) {
         case 'tail': {
           const arr = lines.get(cmd.sessionId);

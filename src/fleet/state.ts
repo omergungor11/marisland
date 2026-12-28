@@ -9,7 +9,8 @@ import type { FleetSession } from './protocol.ts';
 import { glyphSvg } from './rows.ts';
 
 type Source = Pick<FleetSession, 'source'>;
-type Wire = Pick<FleetSession, 'status'> & Partial<Pick<FleetSession, 'source' | 'lastLine'>>;
+type Wire = Pick<FleetSession, 'status'> &
+  Partial<Pick<FleetSession, 'source' | 'lastLine' | 'from' | 'reason'>>;
 
 export const isTerminal = (s: Source): boolean => s.source === 'terminal';
 
@@ -29,9 +30,14 @@ export const askOf = (s: Wire): string | null =>
       : null
     : null;
 
+/** A copy of a terminal job that stopped only because it used up the turns of one run (TASK-763). */
+export const outOfTurns = (s: Wire): boolean =>
+  s.from !== undefined && s.status === 'error' && /max_turns/.test(s.reason ?? '');
+
 /** `gates`: pending gates of this session. */
 export function workState(s: Wire, gates: number): WorkState {
   if (gates > 0) return 'approval';
+  if (outOfTurns(s)) return 'turn';
   if (s.status !== 'waiting') return s.status;
   if (s.source !== 'terminal') return 'handoff';
   return askOf(s) === null ? 'turn' : 'question';

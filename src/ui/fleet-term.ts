@@ -1,3 +1,4 @@
+import { CONTINUE } from '../content/continue.ts';
 import { FLEET_TERM as T } from '../content/fleet.ts';
 import { PORTRAIT } from '../content/fleet-portrait.ts';
 import { SCHEDULE } from '../content/schedule.ts';
@@ -11,6 +12,7 @@ import { STUDIO } from '../content/studio.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import { boxKey, boxState, createDrafts, type Drafts } from '../fleet/composer.ts';
+import type { Continues } from '../fleet/continue.ts';
 import { createSure } from '../fleet/sure.ts';
 import { askTail, filesWritten, shortPath, type LogBlock } from '../fleet/log.ts';
 import type { FleetSession } from '../fleet/protocol.ts';
@@ -23,10 +25,11 @@ import {
   type ChainLinks,
   type NowView,
 } from '../fleet/session-view.ts';
-import { byItself, isTerminal, stateGlyph, workState } from '../fleet/state.ts';
+import { byItself, isTerminal, outOfTurns, stateGlyph, workState } from '../fleet/state.ts';
 import type { ThemeId } from '../world/types.ts';
 import { agentOptions } from './agent-pick.ts';
 import { putPortrait, sessionLook } from './bot-portrait.ts';
+import { createContinueForm } from './continue.ts';
 import { put, setHtml } from './dom.ts';
 import { escHtml as esc } from './md.ts';
 import { createSessionLog } from './session-log.ts';
@@ -43,7 +46,8 @@ import { createSessionLog } from './session-log.ts';
  *   log      — `session-log.ts`
  *   prompt   — always takes text; `fleet/composer.ts` says when it can go out and keeps the drafts
  *
- * A terminal session (D-207) has neither log nor prompt: the read-only facts and its subagents.
+ * A terminal session (D-207) has neither log nor prompt: the form that goes on with it (TASK-763), the
+ * facts and its subagents.
  * Back, close and Esc belong to the inspector (`ui/inspector.ts`).
  */
 export interface FleetTerm {
@@ -63,6 +67,10 @@ export interface FleetTerm {
 export interface FleetTermOptions {
   /** Shared with the strip's terminal: one draft per session, wherever it is typed. */
   drafts?: Drafts;
+  /** Shared by every form that answers a terminal job (TASK-763). */
+  answers: Continues;
+  /** Such a form started this copy. */
+  onCopy(id: string): void;
   accents: Readonly<Record<ThemeId, string>>;
   islandName(theme: ThemeId): string;
   /** Island icon markup (chain buttons). */
@@ -92,7 +100,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       <div class="mar-ses-chain" hidden></div>
       <div class="mar-ses-out" hidden></div>
     </header>
-    <div class="mar-ses-term" hidden tabindex="0" role="group" aria-label="${X.badge}"></div>
+    <div class="mar-ses-term" hidden tabindex="0" role="group" aria-label="${X.name}"><div class="mar-ses-tinfo"></div></div>
     <p class="mar-ses-note" hidden></p>
     <footer class="mar-ses-foot">
       <label class="mar-stu-pick" hidden><span>${STUDIO.pick.label}</span><select class="mar-ainput"></select></label>
@@ -111,6 +119,15 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
   const chainEl = q<HTMLElement>('.mar-ses-chain');
   const outEl = q<HTMLElement>('.mar-ses-out');
   const termEl = q<HTMLElement>('.mar-ses-term');
+  const infoEl = q<HTMLElement>('.mar-ses-tinfo');
+  const answer = createContinueForm({
+    store,
+    answers: o.answers,
+    onOpen: o.onSession,
+    onStarted: o.onCopy,
+    onChange: o.onChange,
+  });
+  termEl.prepend(answer.el);
   const note = q<HTMLElement>('.mar-ses-note');
   const foot = q<HTMLElement>('.mar-ses-foot');
   const stateEl = q<HTMLElement>('.mar-ses-state');
@@ -184,11 +201,18 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
           ? V.origin.terminal
           : byItself(s)
             ? SCHEDULE.origin
-            : V.origin.you,
+            : s.from
+              ? `<button class="mar-ses-from" type="button" data-k="from" data-id="${esc(s.from.id)}" title="${esc(CONTINUE.fromHint(s.from.title))}">${CONTINUE.from}</button>`
+              : V.origin.you,
     );
     return parts.join('<i>·</i>');
   };
-  const nowHtml = (s: FleetSession, v: NowView, gate?: string): string => {
+  const nowHtml = (s: FleetSession, now: NowView, gate?: string): string => {
+    const M = CONTINUE.turns;
+    const more = outOfTurns(s);
+    const v = more
+      ? { ...now, state: 'turn' as const, head: M.head, tool: '', text: '', wait: M.text }
+      : now;
     const g = stateGlyph(v.state);
     const body = v.tool || v.text;
     const mono = v.tool ? ' mar-ses-mono' : '';
@@ -196,7 +220,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       body
         ? `<p class="mar-ses-what${mono}">${v.tool ? `<b>${esc(v.tool)}</b> ` : ''}${esc(v.text)}</p>`
         : ''
-    }${v.wait ? `<p class="mar-ses-wait">${esc(v.wait)}</p>` : ''}${gate ? `<button class="mar-ses-decide" type="button" data-k="decide" data-gate="${esc(gate)}">${V.decide}</button>` : ''}${isTerminal(s) ? `<span class="mar-ses-badge">${terminalMark(11)} ${X.badge}</span>` : ''}`;
+    }${v.wait && !isTerminal(s) ? `<p class="mar-ses-wait">${esc(v.wait)}</p>` : ''}${gate ? `<button class="mar-ses-decide" type="button" data-k="decide" data-gate="${esc(gate)}">${V.decide}</button>` : ''}${more ? `<button class="mar-ses-decide" type="button" data-k="again" data-again>${M.go}</button>` : ''}`;
   };
   const chainHtml = (links: ChainLinks): string => {
     const chips = links.children.map(({ session: s, gate: g }) => {
@@ -226,9 +250,10 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     put(titleEl, s.title);
     titleEl.title = s.title;
     setHtml(sub, subHtml(s, links));
-    const live = v.state !== 'done' && v.state !== 'error' && v.state !== 'stopped';
+    const live =
+      v.state !== 'done' && v.state !== 'error' && v.state !== 'stopped' && !outOfTurns(s);
     nowEl.hidden = false;
-    nowEl.dataset.w = v.needs ? 'needs' : live ? 'live' : v.state;
+    nowEl.dataset.w = v.needs || outOfTurns(s) ? 'needs' : live ? 'live' : v.state;
     setHtml(nowEl, nowHtml(s, v, links.children.find((c) => c.gate)?.gate?.id));
     const term = isTerminal(s);
     const f = [
@@ -247,7 +272,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     if (!outEl.hidden) setHtml(outEl, outHtml(filesWritten(blocks), live));
   };
 
-  // ---- terminal session: read-only ------------------------------------------------------------
+  // ---- terminal session -----------------------------------------------------------------------
   const renderTerminal = (s: FleetSession, now: number): void => {
     const F = X.facts;
     const main = !s.parentId;
@@ -255,15 +280,17 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     const subs = main ? subagentsOf(store, s) : [];
     const subRow = (x: FleetSession): string =>
       `<li><button type="button" data-k="${esc(x.id)}" data-id="${esc(x.id)}" title="${esc(x.title)}">${disc(x.island)}<span><b>${esc(x.title)}</b><small>${esc(x.agent)} · ${esc(THEMES[x.island].displayName)}</small></span><span class="mar-ses-substate">${glyph(x)}${W.label[workState(x, 0)]}<small>${esc(sessionDuration(x, now))}</small></span></button></li>`;
+    answer.show(s.id);
+    answer.render(now);
     setHtml(
-      termEl,
+      infoEl,
       `<dl>${row(F.project, esc(s.projectName ?? X.noProject))}${row(F.agent, esc(main ? X.main : s.agent))}${row(F.started, esc(relTime(s.startedAt, now, o.tzMin(now))))}</dl>${
         main
           ? subs.length
             ? `<h4>${X.subs(subs.length)}</h4><ul>${subs.map(subRow).join('')}</ul>`
             : `<h4>${X.noSubs}</h4>`
           : ''
-      }<p class="mar-ses-ro">${X.note}</p>`,
+      }`,
     );
   };
 
@@ -406,7 +433,14 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
   const onHead = (e: MouseEvent): void => {
     const b = (e.target as Element).closest<HTMLElement>('button');
     if (!b) return;
-    const { id, gate, files } = b.dataset;
+    const { id, gate, files, again } = b.dataset;
+    if (again !== undefined) {
+      if (e.detail > 1) return;
+      // what the user has typed goes instead
+      if (!prompt.value.trim()) drafts.set(key(), CONTINUE.turns.prompt);
+      load();
+      return submit();
+    }
     if (files !== undefined) {
       filesOpen = !filesOpen;
       o.onChange();
@@ -432,6 +466,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     show(id) {
       if (mode === 'session' && id === sessionId) return;
       sure.clear();
+      answer.leave();
       mode = 'session';
       sessionId = id;
       draftIsland = null;
@@ -442,6 +477,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       tail();
     },
     draft(island) {
+      answer.leave();
       mode = 'draft';
       sessionId = '';
       draftIsland = island;
@@ -452,6 +488,8 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     close() {
       if (mode === 'closed') return;
       sure.clear();
+      answer.show('');
+      answer.leave();
       mode = 'closed';
       prompt.blur();
     },
@@ -473,6 +511,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       prompt.removeEventListener('input', onInput);
       agentEl.removeEventListener('change', onAgent);
       log.dispose();
+      answer.dispose();
       el.remove();
     },
   };

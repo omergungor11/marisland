@@ -5,6 +5,7 @@ import { INBOX } from '../content/inbox.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import type { Drafts } from '../fleet/composer.ts';
+import { createContinues } from '../fleet/continue.ts';
 import type { KbApi } from '../fleet/kb.ts';
 import { countJobs, runningOn } from '../fleet/counts.ts';
 import { buildJobs } from '../fleet/jobs.ts';
@@ -12,6 +13,7 @@ import { inboxItems, waitingJobs, waitingSummary, type InboxItem } from '../flee
 import { formatDuration } from '../fleet/rows.ts';
 import type { ThemeId } from '../world/types.ts';
 import { createBoard } from './board.ts';
+import { guardSwap } from './dom.ts';
 import type { DeskLayout } from './desk-layout.ts';
 import { createFleetList } from './fleet-list.ts';
 import { createFleetTerm } from './fleet-term.ts';
@@ -157,8 +159,22 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     islandName: o.islandName,
     onChange: o.onChange,
   };
+  /** TASK-763: another view comes under the pointer that pressed "Buradan devam et". */
+  const swap = guardSwap(el);
+  const answers = createContinues();
+  const onCopy = (id: string): void => {
+    swap.swapped();
+    const s = store.sessions.get(id);
+    if (view?.kind === 'board' && s) {
+      board.show(`bugun:@is,${s.requestId}`);
+      o.onChange();
+      takeFocus();
+    } else go({ kind: 'session', id }, view?.kind === 'session' ? 'replace' : 'push');
+  };
   const inbox = createInbox({
     ...shared,
+    answers,
+    onCopy,
     onFocusLost: () => takeFocus(),
     onSession: (id) => go({ kind: 'session', id }, 'push'),
     onRoute: (chat) => {
@@ -185,6 +201,8 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
   const term = createFleetTerm(store, {
     ...shared,
     drafts: o.drafts,
+    answers,
+    onCopy,
     focus: !o.capture,
     tzMin: o.tzMin,
     onSession: (id) => go({ kind: 'session', id }, 'push'),
@@ -198,6 +216,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     {
       store,
       kb: o.kb,
+      answers,
       accents: o.accents,
       iconFor: o.iconFor,
       islandName: o.islandName,
@@ -483,6 +502,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       closeBtn.removeEventListener('click', onClose);
       giveBtn.removeEventListener('click', onGive);
       window.removeEventListener('keydown', onEsc, true);
+      swap.dispose();
       inbox.dispose();
       list.dispose();
       term.dispose();

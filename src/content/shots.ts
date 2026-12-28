@@ -2666,6 +2666,29 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     admin,
     sets: ['dev'],
   })),
+  // ---- TASK-763: a terminal job opened: a question with options, a plan, one that cannot go on here
+  ...(
+    [
+      ['F-continue', 'Terminal job · a question', 'mock-term-3', 1512, 860],
+      ['F-continue-plan', 'Terminal job · a plan', 'mock-term-4', 1512, 860],
+      ['F-continue-no', 'Terminal job · cannot go on here', 'mock-term-5', 1512, 860],
+      ['F-continue-phone', 'Terminal job · a question, phone', 'mock-term-3', 390, 844],
+    ] as const
+  ).map(([id, title, fleetOpen, width, height]): ShotPreset => ({
+    id,
+    title,
+    seed: 1001,
+    cam: 'overview',
+    time: 14,
+    simt: 2,
+    ...(width > 600 ? { quality: 'medium' as const } : {}),
+    width,
+    height,
+    hud: true,
+    fleet: 'mock',
+    fleetOpen,
+    sets: ['dev'],
+  })),
   // TASK-619: the confirm step before a project is unregistered
   {
     id: 'F-admin-remove',
@@ -2894,6 +2917,8 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
       ['F-jobs-540', 'İşler · narrow, 960×540', 'sessionlar', 960, 540],
       ['F-jobs-phone', 'İşler · phone', 'sessionlar', 390, 844],
       ['F-job-phone', 'İşler · phone, one job', 'sessionlar:@is,req-marketing-2', 390, 844],
+      ['F-job-ask', 'İşler · a terminal job answered', 'sessionlar:@is,mock-term-3', 1512, 860],
+      ['F-job-ask-phone', 'İşler · phone, a plan', 'sessionlar:@is,mock-term-4', 390, 844],
       ['F-jobs-empty', 'İşler · nothing matches', 'sessionlar:zzz', 960, 540],
     ] as const
   ).map(([id, title, admin, width, height]): ShotPreset => ({
