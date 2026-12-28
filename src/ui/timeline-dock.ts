@@ -4,6 +4,8 @@ import { TERMINAL_VIEW, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import type { FleetSession } from '../fleet/protocol.ts';
+import { countJobs, runningOn } from '../fleet/counts.ts';
+import { buildJobs } from '../fleet/jobs.ts';
 import {
   pendingGates,
   resultBar,
@@ -396,13 +398,12 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
         row: layout.row,
       });
 
-      let live = 0;
       let older = 0;
       for (const l of lanes) {
-        live += l.live;
         older += l.older;
       }
-      put(liveEl, P.liveCount(live));
+      const jobs = buildJobs(store, now);
+      put(liveEl, P.runningCount(countJobs(jobs, now, tz).running));
       offEl.hidden = store.connected;
       olderBtn.hidden = older === 0;
       put(olderBtn, C.older(older));
@@ -424,12 +425,13 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
           : lane.lastEnd === null
             ? C.laneIdle
             : C.laneLast(relTime(lane.lastEnd, now, tz));
-        const key = `${lane.y}|${lane.h}|${lane.hidden}|${lane.live}|${note}|${o.islandName(lane.island)}`;
+        const running = runningOn(jobs, lane.island);
+        const key = `${lane.y}|${lane.h}|${lane.hidden}|${running}|${note}|${o.islandName(lane.island)}`;
         if (key !== n.key) {
           n.key = key;
           n.el.style.top = px(lane.y);
           n.el.style.height = px(lane.h);
-          n.el.setAttribute('aria-label', `${label}, ${P.liveCount(lane.live)}`);
+          n.el.setAttribute('aria-label', `${label}, ${P.runningCount(running)}`);
           n.name.title = C.openIsland(`${label} · ${o.islandName(lane.island)}`);
           n.hid.hidden = lane.hidden === 0;
           put(n.hid, C.hidden(lane.hidden));

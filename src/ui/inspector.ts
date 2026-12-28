@@ -6,8 +6,9 @@ import { THEMES } from '../content/themes.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import type { Drafts } from '../fleet/composer.ts';
 import type { KbApi } from '../fleet/kb.ts';
-import { isLive } from '../fleet/protocol.ts';
-import { inboxItems, waitingJobs, type InboxItem } from '../fleet/inbox.ts';
+import { countJobs, runningOn } from '../fleet/counts.ts';
+import { buildJobs } from '../fleet/jobs.ts';
+import { inboxItems, waitingJobs, waitingSummary, type InboxItem } from '../fleet/inbox.ts';
 import { formatDuration } from '../fleet/rows.ts';
 import type { ThemeId } from '../world/types.ts';
 import { createBoard } from './board.ts';
@@ -250,8 +251,8 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     }
     if (t) el.style.setProperty('--acc', o.accents[t]);
     else el.style.removeProperty('--acc');
-    let live = 0;
-    for (const s of store.sessions.values()) if (isLive(s) && (!t || s.island === t)) live++;
+    const jobs = buildJobs(store, now);
+    const running = t ? runningOn(jobs, t) : countJobs(jobs, now, 0).running;
     const box = v.kind === 'inbox';
     put(
       titleEl,
@@ -268,7 +269,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
                 formatDuration(now - Math.min(...items.map((i) => i.since))),
               )
             : INBOX.subEmpty
-          : `${t ? o.islandName(t) : P.fleetIslands(Object.keys(THEMES).length)} · ${P.liveCount(live)}`,
+          : `${t ? o.islandName(t) : P.fleetIslands(Object.keys(THEMES).length)} · ${P.runningCount(running)}`,
     );
     const prev = trail.at(-1);
     backBtn.hidden = !prev;
@@ -457,7 +458,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
       const items = inboxItems(store);
       renderNav(view, items, now);
       if (view.kind === 'board') {
-        board.setWaiting(waitingJobs(items));
+        board.setWaiting(waitingJobs(items), waitingSummary(items));
         board.refresh();
         const today = board.today();
         // back on screen: whatever card is open has to be read again

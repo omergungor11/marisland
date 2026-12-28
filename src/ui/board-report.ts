@@ -8,6 +8,7 @@ import {
   costText,
   DEFAULT_SPEC,
   parseReportSpec,
+  reportEmpty,
   reportFileName,
   reportMarkdown,
   reportNotes,
@@ -98,6 +99,8 @@ export function createReportView(o: BoardContext, projects: () => FleetProject[]
     return buildReport(spec, {
       sessions: o.store.sessions.values(),
       gates: o.store.gates.values(),
+      requests: o.store.requests,
+      routes: o.store.chat?.routes,
       terminal: o.store.bridge?.terminal,
       now,
       tzMin: o.tzMin(now),
@@ -113,8 +116,9 @@ export function createReportView(o: BoardContext, projects: () => FleetProject[]
     `<dl class="mar-rep-tiles">${reportTiles(r)
       .map((t) => {
         const arrow = t.dir ? (t.dir > 0 ? '▲ ' : '▼ ') : '';
+        const note = t.note ? `<dd class="mar-rep-was">${esc(t.note)}</dd>` : '';
         const was = t.was ? `<dd class="mar-rep-was">${esc(`${arrow}${t.was}`)}</dd>` : '';
-        return `<div class="mar-rep-tile" data-tile="${t.id}"><dt>${esc(R.tiles[t.id])}</dt><dd>${esc(t.value)}</dd>${was}</div>`;
+        return `<div class="mar-rep-tile" data-tile="${t.id}"><dt>${esc(R.tiles[t.id])}</dt><dd>${esc(t.value)}</dd>${note}${was}</div>`;
       })
       .join('')}</dl>`;
 
@@ -122,14 +126,8 @@ export function createReportView(o: BoardContext, projects: () => FleetProject[]
     const max = Math.max(...r.days.map((d) => d.totals.workMs));
     const bar = (d: ReportDay): string => {
       const shown = r.spec.kind === 'day' && d.back === r.spec.back;
-      const label = R.chart.aria(
-        d.label,
-        workText(d.totals.workMs),
-        d.done,
-        d.totals.sessions,
-        d.part,
-      );
-      return `<button class="mar-rep-day${d.part ? ' mar-rep-part' : ''}" type="button" data-day="${d.back}" data-k="day:${d.back}" aria-pressed="${shown}" aria-label="${esc(label)}" title="${esc(label)}"><em>${d.totals.sessions ? esc(workText(d.totals.workMs)) : ''}</em><span class="mar-rep-col"><i style="height:${share(d.totals.workMs, max)}"></i></span><b>${esc(d.label)}</b><small>${esc(d.totals.sessions ? R.chart.meta(d.done, d.totals.sessions) : R.chart.metaNone)}</small></button>`;
+      const label = R.chart.aria(d.label, workText(d.totals.workMs), d.done + d.failed, d.part);
+      return `<button class="mar-rep-day${d.part ? ' mar-rep-part' : ''}" type="button" data-day="${d.back}" data-k="day:${d.back}" aria-pressed="${shown}" aria-label="${esc(label)}" title="${esc(label)}"><em>${d.totals.sessions ? esc(workText(d.totals.workMs)) : ''}</em><span class="mar-rep-col"><i style="height:${share(d.totals.workMs, max)}"></i></span><b>${esc(d.label)}</b><small>${esc(d.totals.sessions ? R.chart.meta(d.done + d.failed) : R.chart.metaNone)}</small></button>`;
     };
     return `<section class="mar-rep-card mar-rep-wide"><h3>${esc(R.chart.title)}</h3><div class="mar-rep-days">${r.days.map(bar).join('')}</div>${r.days.some((d) => d.part) ? `<p class="mar-rep-hint">${esc(R.chart.partNote)}</p>` : ''}</section>`;
   };
@@ -138,7 +136,7 @@ export function createReportView(o: BoardContext, projects: () => FleetProject[]
     if (!r.islands.length) return '';
     const c = R.islands.cols;
     const max = Math.max(...r.islands.map((x) => x.totals.workMs));
-    return `<section class="mar-rep-card mar-rep-wide"><h3>${esc(R.islands.title)}</h3><table class="mar-rep-table mar-rep-isles"><thead><tr>${[c.name, c.work, c.done, c.open, c.failed, c.cost].map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${r.islands
+    return `<section class="mar-rep-card mar-rep-wide"><h3>${esc(R.islands.title)}</h3><p class="mar-rep-hint">${esc(R.islands.hint)}</p><table class="mar-rep-table mar-rep-isles"><thead><tr>${[c.name, c.work, c.done, c.open, c.failed, c.cost].map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${r.islands
       .map(
         (x) =>
           `<tr><th scope="row"><button class="mar-rep-link" type="button" data-isle="${x.island}" data-k="isle:${x.island}">${disc(x.island)}<span>${esc(THEMES[x.island].displayName)}</span></button></th><td>${esc(workText(x.totals.workMs))}<span class="mar-rep-meter" aria-hidden="true"><i style="width:${share(x.totals.workMs, max)};background:${o.accents[x.island]}"></i></span></td><td>${x.done}</td><td>${x.open}</td><td>${x.failed}</td><td>${esc(costText(x.totals))}</td></tr>`,
@@ -198,7 +196,7 @@ export function createReportView(o: BoardContext, projects: () => FleetProject[]
   const view = (r: Report): string => {
     const notes = reportNotes(r);
     const foot = notes.length ? `<p class="mar-rep-notes">${esc(notes.join(' '))}</p>` : '';
-    if (!r.totals.sessions)
+    if (reportEmpty(r))
       // the chart stays: it is the way to a day that has something
       return `<p class="mar-rep-empty">${esc(R.empty)}</p><div class="mar-rep-grid">${chart(r)}</div>${foot}`;
     const lists = `${listCard(r, 'done')}${listCard(r, 'open')}${listCard(r, 'failed')}`;

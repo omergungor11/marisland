@@ -17,7 +17,9 @@ import {
   syncKeyed,
   terminalMark,
 } from '../fleet/rows.ts';
-import { sinceText, waitingItems, waitingSessions } from '../fleet/inbox.ts';
+import { runningOn } from '../fleet/counts.ts';
+import { oneEachJob, sinceText, waitingItems, waitingSessions } from '../fleet/inbox.ts';
+import { buildJobs } from '../fleet/jobs.ts';
 import { isTerminal, stateGlyph, whoOf, workState } from '../fleet/state.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import { injectPortraitCss, putPortrait, sessionLook } from './bot-portrait.ts';
@@ -190,16 +192,16 @@ export function createFleetList(o: FleetListOptions): FleetList {
       d.innerHTML = o.iconFor(t);
       h.name.innerHTML = `${esc(THEMES[t].displayName)}<span class="mar-fleet-isle">${esc(o.islandName(t))}</span>`;
     }
-    put(h.live, P.liveCount(live));
+    put(h.live, P.runningCount(live));
     h.live.hidden = live === 0;
   };
 
-  const collect = (): number => {
+  const collect = (now: number): number => {
     items = [];
     const label = (s: FleetSession): string =>
       `${THEMES[s.island].displayName} ${o.islandName(s.island)} ${requestTitle(store, s.requestId)}`;
     const top = new Set<string>();
-    for (const [id, since] of waitingSessions(waitingItems(store))) {
+    for (const [id, since] of waitingSessions(oneEachJob(waitingItems(store)))) {
       const s = store.sessions.get(id);
       if (!s || (island ? s.island !== island : !matchesQuery(s, label(s), query))) continue;
       top.add(id);
@@ -214,10 +216,11 @@ export function createFleetList(o: FleetListOptions): FleetList {
     }
     if (top.size) items.unshift({ k: 'r:wait', req: INBOX.title });
     let more = 0;
+    const jobs = buildJobs(store, now);
     for (const b of fleetBlocks(store.sessions.values(), THEME_IDS, P.rowCap, (s) =>
       matchesQuery(s, label(s), query),
     )) {
-      items.push({ k: `h:${b.island}`, head: b.island, live: b.live });
+      items.push({ k: `h:${b.island}`, head: b.island, live: runningOn(jobs, b.island) });
       for (const it of groupRows(rest(b.rows), store))
         items.push(
           it.kind === 'req'
@@ -255,7 +258,7 @@ export function createFleetList(o: FleetListOptions): FleetList {
       else el.style.removeProperty('--acc');
     },
     render(now) {
-      const more = collect();
+      const more = collect(now);
       el.classList.toggle('mar-fleet-all', island === null);
       search.hidden = island !== null;
       const gated = gatedSessions(store);

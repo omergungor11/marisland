@@ -32,6 +32,27 @@ export const jobOf = (it: InboxItem): string =>
 /** "N iş seni bekliyor" and the board count jobs, not rows. */
 export const waitingJobs = (items: readonly InboxItem[]): number => new Set(items.map(jobOf)).size;
 
+export interface JobEntry<T extends InboxItem = InboxItem> {
+  job: string;
+  /** Its questions, oldest first; each is answered on its own. */
+  items: T[];
+}
+
+/** The waiting list's entries: one per job, so it has as many as `waitingJobs` says (TASK-755). */
+export function groupByJob<T extends InboxItem>(items: readonly T[]): JobEntry<T>[] {
+  const out = new Map<string, T[]>();
+  for (const it of items) {
+    const list = out.get(jobOf(it));
+    if (list) list.push(it);
+    else out.set(jobOf(it), [it]);
+  }
+  return [...out].map(([job, list]) => ({ job, items: list }));
+}
+
+/** The oldest question of each job. */
+export const oneEachJob = <T extends InboxItem>(items: readonly T[]): T[] =>
+  groupByJob(items).map((e) => e.items[0]!);
+
 const bySince = (a: InboxItem, b: InboxItem): number => a.since - b.since || (a.id < b.id ? -1 : 1);
 
 /**

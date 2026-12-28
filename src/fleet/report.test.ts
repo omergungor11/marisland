@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { REPORT as R } from '../content/report.ts';
-import type { FleetSession } from './protocol.ts';
+import type { FleetGate, FleetSession } from './protocol.ts';
 import {
   buildReport,
   costText,
@@ -55,6 +55,16 @@ const input = (sessions: FleetSession[], patch: Partial<ReportInput> = {}): Repo
   projectName: (id) => `ad:${id}`,
   ...patch,
 });
+const gate = (from: string): FleetGate => ({
+  id: `g-${from}`,
+  requestId: `r-${from}`,
+  fromSessionId: from,
+  fromIsland: 'coding',
+  toIsland: 'design',
+  prompt: 'bir iş',
+  status: 'pending',
+  createdAt: NOW,
+});
 const spec = (patch: Partial<ReportSpec> = {}): ReportSpec => ({ ...DEFAULT_SPEC, ...patch });
 
 describe('report windows', () => {
@@ -98,13 +108,10 @@ describe('buildReport', () => {
   ];
 
   it('splits finished, failed and open, per island and per project', () => {
-    const r = buildReport(
-      spec(),
-      input(sessions, { gates: [{ fromSessionId: 'c', status: 'pending' }] }),
-    );
+    const r = buildReport(spec(), input(sessions, { gates: [gate('c')] }));
     expect(r.items.done.map((x) => [x.id, x.summary])).toEqual([['a', 'bitti işte']]);
     expect(r.items.failed.map((x) => [x.id, x.state, x.reason])).toEqual([
-      ['b', 'error', 'exit 1'],
+      ['b', 'error', 'Claude beklenmedik biçimde kapandı'],
     ]);
     expect(r.items.open.map((x) => [x.id, x.state])).toEqual([['c', 'approval']]);
     expect(r.longest.map((x) => x.id)).toEqual(['b', 'c', 'a']);

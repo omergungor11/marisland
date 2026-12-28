@@ -228,7 +228,7 @@ describe('bridge with the studio', () => {
     page.send({ type: 'start', island: 'qa', prompt: 'slow' });
     await until(() => calls().some((c) => c.includes('slow')));
     page.send({ type: 'studio', op: 'apply', preview: p.id });
-    await until(() => page.errors().some((m) => m.includes('session çalışıyor')));
+    await until(() => page.errors().some((m) => m.includes('iş sürüyor')));
     expect(existsSync(join(repo, FILE))).toBe(false);
     writeFileSync(join(dir, 'go'), '');
     await until(() => sessions(page).every((s) => s.endedAt !== undefined));

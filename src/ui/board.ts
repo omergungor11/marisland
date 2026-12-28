@@ -41,7 +41,8 @@ export interface Board {
   /** The timeline is on screen (while the panel is). */
   line(): boolean;
   /** Work waiting for the user: the number in the menu. */
-  setWaiting(n: number): void;
+  /** The number beside Bugün; `hint` says what it is made of. */
+  setWaiting(n: number, hint: string): void;
   /** The menu runs left to right (a phone). */
   setMenuRow(row: boolean): void;
   /** A new general conversation with this text in its field (`ChatTab.compose`). */
@@ -353,7 +354,8 @@ export function createBoard(
     today: () => tab === 'bugun',
     chatOpen: () => tab === 'sohbet',
     line: () => tab === 'sessionlar' && sessView === 'cizelge',
-    setWaiting(n) {
+    setWaiting(n, hint) {
+      if (secBtn('bugun').title !== hint) secBtn('bugun').title = hint;
       if (n === waiting) return;
       waiting = n;
       waitEl.hidden = !n;

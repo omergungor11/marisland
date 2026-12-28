@@ -3,6 +3,7 @@ import { SCHEDULE } from '../content/schedule.ts';
 import { JOBS as J, WORK_STATE } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import { boxKey, createDrafts } from '../fleet/composer.ts';
+import { countJobs, groupOfJob } from '../fleet/counts.ts';
 import { sinceText } from '../fleet/inbox.ts';
 import {
   jobActions,
@@ -38,7 +39,7 @@ import { costText, turnsText, workText } from '../fleet/report.ts';
 import { clipWords, tidyPaths } from '../fleet/report-text.ts';
 import { formatDuration, glyphSvg, sessionSpan, syncKeyed, terminalMark } from '../fleet/rows.ts';
 import { pageOf, relTime } from '../fleet/sessions.ts';
-import { longRunning } from '../fleet/stats.ts';
+import { dayStart, longRunning } from '../fleet/stats.ts';
 import { usableAgents } from '../fleet/studio-view.ts';
 import { isTerminal, stateGlyph, whoOf } from '../fleet/state.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
@@ -381,19 +382,28 @@ export function createJobsTab(
   const setNote = (e: HTMLElement, text: string): void => {
     if (e.textContent !== text) e.textContent = text;
   };
-  const renderColumn = (c: JobColumn, jobs: Job[], now: number, tz: number): void => {
+  const renderColumn = (c: JobColumn, list: Job[], now: number, tz: number): void => {
     const col = columns.get(c) as Column;
+    // today's finished first, whatever the sort or a pin says
+    const day = dayStart(now, tz);
+    const old = (j: Job): number => Number(c === 'done' && groupOfJob(j, day) === null);
+    const jobs = [...list].sort((a, b) => old(a) - old(b));
     const page = pageOf(jobs, col.pages, F.pageSize);
-    const failed = c === 'done' ? jobs.filter((j) => j.failed).length : 0;
     const idle = jobs.filter((j) => j.idle).length;
+    // "Bugün bitti" counts today's; the older ones stand below, under a line of their own
+    const today = c === 'done' ? countJobs(jobs, now, tz) : null;
+    const bad = today ? today.failed + today.stopped : 0;
     setHtml(
       col.head,
-      `${esc(J.columns[c])} <em>${jobs.length - idle}</em>${failed ? `<em class="mar-jobs-bad">${esc(J.failedCount(failed))}</em>` : ''}`,
+      `${esc(J.columns[c])} <em>${today ? today.finished : jobs.length - idle}</em>${bad ? `<em class="mar-jobs-bad">${esc(J.failedCount(bad))}</em>` : ''}`,
     );
     // the open terminals stand under a line of their own, inside the running column
     const keys = page.rows.map((j) => j.id);
     const firstIdle = page.rows.findIndex((j) => j.idle);
     if (firstIdle >= 0) keys.splice(firstIdle, 0, '#idle');
+    const from = dayStart(now, tz);
+    const firstOld = c === 'done' ? page.rows.findIndex((j) => groupOfJob(j, from) === null) : -1;
+    if (firstOld >= 0) keys.splice(firstOld, 0, '#older');
     col.order = syncKeyed(col.cards, col.order, keys, {
       make: makeCard,
       insert: (n, ref) => col.list.insertBefore(n.el, ref ? ref.el : null),
@@ -402,6 +412,9 @@ export function createJobsTab(
     const rest = col.cards.get('#idle');
     if (rest && rest.el.className !== 'mar-jobs-idle') rest.el.className = 'mar-jobs-idle';
     if (rest) setHtml(rest.el, esc(J.idleHead(idle)));
+    const older = col.cards.get('#older');
+    if (older && older.el.className !== 'mar-jobs-idle') older.el.className = 'mar-jobs-idle';
+    if (older && today) setHtml(older.el, esc(J.olderHead(jobs.length - today.finished)));
     for (const job of page.rows) {
       const card = col.cards.get(job.id) as Card;
       card.el.style.setProperty('--acc', o.accents[job.steps[0].island]);

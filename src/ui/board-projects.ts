@@ -1,5 +1,7 @@
 import { ADMIN as A, FLEET_TERM } from '../content/fleet.ts';
 import { THEMES } from '../content/themes.ts';
+import { countJobs } from '../fleet/counts.ts';
+import { buildJobs, type Job } from '../fleet/jobs.ts';
 import { shortDir } from '../fleet/kb.ts';
 import {
   isLive,
@@ -193,14 +195,20 @@ export function createProjectsTab(o: BoardContext, openChat: (id: string) => voi
     if (name) name.value = typed;
     (field(focused) ?? field(focused && 'brand'))?.focus();
   };
-  const renderCard = (c: Card, p: FleetProject, i: number): void => {
+  const renderCard = (c: Card, p: FleetProject, i: number, jobs: readonly Job[]): void => {
     renderRemove(c, p);
     renderBrand(c, p);
     const color = p.color ?? A.projects.palette[i % A.projects.palette.length];
     c.el.style.setProperty('--pc', color);
     const ss = sessionsOf(p.id);
-    const live = ss.filter(isLive).length;
+    const now = o.now();
+    const n = countJobs(
+      jobs.filter((j) => j.project === p.id),
+      now,
+      o.tzMin(now),
+    );
     const key = JSON.stringify([
+      n,
       p.name,
       p.dir,
       p.note,
@@ -209,7 +217,8 @@ export function createProjectsTab(o: BoardContext, openChat: (id: string) => voi
     if (key === c.key) return;
     c.key = key;
     c.head.innerHTML = `<b class="mar-acard-name">${esc(p.name)}</b><code class="mar-acard-dir" title="${esc(p.dir)}">${esc(shortDir(p.dir))}</code>${p.note ? `<p class="mar-acard-note">${esc(p.note)}</p>` : ''}`;
-    c.counts.textContent = A.projects.counts(live, ss.length - live);
+    c.counts.textContent = A.projects.counts(n.waiting, n.running, n.finished);
+    c.counts.title = A.projects.countsTip(n.waiting, n.running, n.finished);
     c.chips.innerHTML = ss.length
       ? ss.map(chipHtml).join('')
       : `<span class="mar-achips-empty">${esc(A.projects.noAgents)}</span>`;
@@ -290,7 +299,8 @@ export function createProjectsTab(o: BoardContext, openChat: (id: string) => voi
         drop: (n) => n.el.remove(),
       },
     );
-    ps.forEach((p, i) => renderCard(cards.get(p.id) as Card, p, i));
+    const jobs = buildJobs(store, o.now());
+    ps.forEach((p, i) => renderCard(cards.get(p.id) as Card, p, i, jobs));
     if (!addCard) renderAddCard();
     const offline = store.mode === 'live' && !store.connected;
     const refusal = store.refusals.get('start');

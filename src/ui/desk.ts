@@ -4,13 +4,12 @@ import { FRAME } from '../content/frame.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import type { KbApi } from '../fleet/kb.ts';
 import { createDrafts } from '../fleet/composer.ts';
+import { storeCounts } from '../fleet/counts.ts';
 import { inboxItems, waitingJobs } from '../fleet/inbox.ts';
-import { buildJobs } from '../fleet/jobs.ts';
-import { dayStart } from '../fleet/stats.ts';
 import { gatedSessions, parseDockMark, termSession } from '../fleet/term.ts';
 import type { ThemeId } from '../world/types.ts';
 import { DOCK_TERM } from '../content/dock-term.ts';
-import { createCommand, type FrameCounts } from './command.ts';
+import { createCommand } from './command.ts';
 import { coveredBoxes, deskLayout, type Box, type DeskLayout } from './desk-layout.ts';
 import { createDockTerm } from './dock-term.ts';
 import { createInspector, type Inspector } from './inspector.ts';
@@ -70,21 +69,6 @@ export interface DeskOptions {
   onState(s: { board: boolean; waiting: number }): void;
   covered(): boolean;
   cardOpen(): boolean;
-}
-
-/**
- * The numbers of the command card, in jobs. TASK-755 counts them in one place (`fleet/counts.ts`);
- * its function takes this one's place.
- */
-export function frameCounts(store: FleetStore, now: number, tz: number): FrameCounts {
-  const from = dayStart(now, tz);
-  let running = 0;
-  let finished = 0;
-  for (const j of buildJobs(store, now)) {
-    if (j.column === 'running' && !j.idle) running++;
-    else if (j.column === 'done' && (j.endedAt ?? j.updatedAt) >= from) finished++;
-  }
-  return { waiting: waitingJobs(inboxItems(store)), running, finished };
 }
 
 export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
@@ -207,7 +191,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
   const command = createCommand(root, {
     counts: () => {
       const now = o.now();
-      return frameCounts(store, now, tzMin(now));
+      return storeCounts(store, now, tzMin(now));
     },
     onWaiting: (byKey) => inspector.open({ kind: 'inbox' }, byKey),
     onJobs: (byKey) => inspector.showBoard('sessionlar', byKey),

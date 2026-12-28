@@ -14,10 +14,18 @@ import { SCHEDULE } from '../content/schedule.ts';
 import { WORK_STATE, type WorkState } from '../content/session-view.ts';
 import { THEMES } from '../content/themes.ts';
 import { THEME_IDS } from '../world/types.ts';
-import type { BridgeInfo, FleetGate, FleetIsland, FleetSession } from './protocol.ts';
-import { formatRunTime, resultBar } from './rows.ts';
+import { buildJobs, resultText, type Job } from './jobs.ts';
+import type {
+  BridgeInfo,
+  FleetGate,
+  FleetIsland,
+  FleetRequest,
+  FleetSession,
+  RouteRun,
+} from './protocol.ts';
+import { reasonText } from './reason.ts';
+import { formatRunTime } from './rows.ts';
 import { clockTime } from './sessions.ts';
-import { byItself, workState } from './state.ts';
 import { dayStart, periodWindows, windowTotals, type Totals, type Window } from './stats.ts';
 
 const DAY = 86_400_000;
@@ -65,7 +73,9 @@ export function reportWindow(
 
 export type ItemState = WorkState | 'later';
 
+/** One **job** of the period (TASK-755): the same job every other screen counts. */
 export interface ReportItem {
+  /** The session a press opens: the one that asks, the one that failed, else the job's first. */
   id: string;
   island: FleetIsland;
   title: string;
@@ -73,7 +83,7 @@ export interface ReportItem {
   /** Started by a schedule, without the user (TASK-733). */
   scheduled: boolean;
   state: ItemState;
-  /** Time inside the window. */
+  /** Time of its steps inside the window. */
   ms: number;
   /** Cost that counts in the window; null: none known. */
   costUsd: number | null;
@@ -84,9 +94,13 @@ export interface ReportItem {
 }
 
 export interface ScopeRow {
+  /** Of the sessions (the job's steps): time, cost, turns. */
   totals: Totals;
+  /** Jobs finished without trouble. */
   done: number;
+  /** Jobs waiting or running. */
   open: number;
+  /** Jobs that failed or were stopped. */
   failed: number;
 }
 
@@ -110,16 +124,20 @@ export interface Report extends ScopeRow {
   spec: ReportSpec;
   window: Window;
   label: string;
-  /** The period has not ended. */
+  /** The period has not ended: `waiting` and `running` are the state of now. */
   running: boolean;
+  /** `done` + `failed`. */
+  finished: number;
+  waiting: number;
+  runningJobs: number;
   items: { done: ReportItem[]; failed: ReportItem[]; open: ReportItem[] };
-  /** Terminal sessions that are open and idle (turn ended): counted, not listed. */
+  /** Terminal jobs that are open and idle (turn ended): counted apart, not listed. */
   idle: number;
   longest: ReportItem[];
   islands: (ScopeRow & { island: FleetIsland })[];
   projects: { name: string; totals: Totals }[];
   days: ReportDay[];
-  /** null: the previous period has no data. `panelOnly`: terminal sessions left out of both. */
+  /** null: the previous period has no data. `panelOnly`: terminal jobs left out of both. */
   change: { previous: ScopeRow; current: ScopeRow; panelOnly: boolean } | null;
   coverage: Coverage;
   /** A period further back still holds a session. */
@@ -128,7 +146,10 @@ export interface Report extends ScopeRow {
 
 export interface ReportInput {
   sessions: Iterable<FleetSession>;
-  gates: Iterable<Pick<FleetGate, 'fromSessionId' | 'status'>>;
+  gates: Iterable<FleetGate>;
+  requests?: ReadonlyMap<string, FleetRequest>;
+  /** Approved routes: a held one is a waiting job. */
+  routes?: readonly RouteRun[];
   /** The snapshot's `bridge.terminal`: null = off, undefined = an older bridge. */
   terminal: BridgeInfo['terminal'];
   now: number;
@@ -152,63 +173,113 @@ const coverageOf = (w: Window, i: ReportInput, listed: number): Coverage => {
 /** Terminal sessions of the window are missing: a comparison with it would be wrong. */
 const gaps = (c: Coverage): boolean => c.state !== 'full' && c.state !== 'off';
 
-function itemsOf(
-  sessions: readonly FleetSession[],
-  w: Window,
-  now: number,
-  gates: ReadonlyMap<string, number>,
-): { done: ReportItem[]; failed: ReportItem[]; open: ReportItem[]; idle: number } {
-  const done: ReportItem[] = [];
-  const failed: ReportItem[] = [];
-  const open: ReportItem[] = [];
-  let idle = 0;
-  for (const s of sessions) {
-    const t = windowTotals([s], w, now);
-    if (!t.sessions) continue;
-    const end = s.status === 'done' || s.status === 'error' || s.status === 'stopped';
-    const at = end ? (s.endedAt ?? s.updatedAt) : s.updatedAt;
-    const state: ItemState = end && at >= w.to ? 'later' : workState(s, gates.get(s.id) ?? 0);
+/** A job with the sessions of it that are in the report's scope. */
+interface Scoped {
+  job: Job;
+  sessions: FleetSession[];
+}
+
+interface Lists {
+  done: ReportItem[];
+  failed: ReportItem[];
+  open: ReportItem[];
+  idle: number;
+}
+
+const sessionsOfJob = (job: Job): FleetSession[] =>
+  job.steps.flatMap((x) => (x.session ? [x.session] : []));
+
+/** The session a row stands for. */
+function faceOf(job: Job): FleetSession | undefined {
+  const all = sessionsOfJob(job);
+  const w = job.column === 'waiting' ? job.waits[0] : undefined;
+  if (w && w.kind !== 'route') {
+    const id = w.kind === 'gate' ? w.gate.fromSessionId : w.session.id;
+    const s = all.find((x) => x.id === id);
+    if (s) return s;
+  }
+  return all.find((x) => x.status === 'error') ?? all[0];
+}
+
+/**
+ * The jobs of a window. `current`: the period still runs, so what waits or runs is the state of now,
+ * with or without a run inside the window. A past period: what had not ended by its end is `later`.
+ */
+function itemsOf(jobs: readonly Scoped[], w: Window, now: number, current: boolean): Lists {
+  const out: Lists = { done: [], failed: [], open: [], idle: 0 };
+  for (const { job, sessions } of jobs) {
+    const t = windowTotals(sessions, w, now);
+    const endedAt = job.column === 'done' ? (job.endedAt ?? job.updatedAt) : null;
+    let state: ItemState;
+    if (!current) {
+      if (!t.sessions) continue;
+      if (endedAt !== null && endedAt < w.to) state = finishedState(job);
+      else state = endedAt !== null || job.idle ? 'later' : openState(job);
+    } else if (endedAt !== null) {
+      if (endedAt < w.from) continue;
+      state = finishedState(job);
+    } else if (job.idle && job.column === 'running') {
+      out.idle++;
+      continue;
+    } else state = openState(job);
+    const face = faceOf(job);
+    if (!face) continue;
+    const summary = state === 'done' ? resultText(job) : '';
+    const bad = state === 'error' ? sessions.find((s) => s.status === 'error') : undefined;
     const item: ReportItem = {
-      id: s.id,
-      island: s.island,
-      title: s.title,
-      terminal: s.source === 'terminal',
-      scheduled: byItself(s),
+      id: face.id,
+      island: face.island,
+      title: job.title,
+      terminal: job.terminal,
+      scheduled: job.scheduled,
       state,
       ms: t.workMs,
       costUsd: t.costUsd,
-      ...(s.summary && state === 'done' ? { summary: s.summary } : {}),
-      ...(s.reason && (state === 'error' || state === 'stopped')
-        ? { reason: resultBar(s.reason) }
-        : {}),
-      at: Math.min(at, w.to),
+      ...(summary ? { summary } : {}),
+      ...(bad?.reason ? { reason: reasonText(bad.reason) } : {}),
+      at: Math.min(endedAt ?? job.updatedAt, w.to),
     };
-    if (state === 'done') done.push(item);
-    else if (state === 'error' || state === 'stopped') failed.push(item);
-    else if (state === 'turn') idle++;
-    else open.push(item);
+    if (state === 'done') out.done.push(item);
+    else if (state === 'error' || state === 'stopped') out.failed.push(item);
+    else out.open.push(item);
   }
   const newest = (a: ReportItem, b: ReportItem): number => b.at - a.at || (a.id < b.id ? -1 : 1);
-  done.sort(newest);
-  failed.sort(newest);
-  open.sort(newest);
-  return { done, failed, open, idle };
+  out.done.sort(newest);
+  out.failed.sort(newest);
+  out.open.sort(newest);
+  return out;
 }
 
-function rowOf(
-  sessions: readonly FleetSession[],
-  w: Window,
-  now: number,
-  gates: ReadonlyMap<string, number>,
-): ScopeRow {
-  const l = itemsOf(sessions, w, now, gates);
+const finishedState = (job: Job): ItemState =>
+  job.failed ? 'error' : job.stopped ? 'stopped' : 'done';
+
+function openState(job: Job): ItemState {
+  if (job.column === 'waiting') return job.waits[0]?.kind === 'ask' ? 'question' : 'approval';
+  return job.steps.some((x) => x.state === 'running') ? 'running' : 'queued';
+}
+
+function rowOf(jobs: readonly Scoped[], w: Window, now: number, current: boolean): ScopeRow {
+  const l = itemsOf(jobs, w, now, current);
   return {
-    totals: windowTotals(sessions, w, now),
+    totals: windowTotals(
+      jobs.flatMap((j) => j.sessions),
+      w,
+      now,
+    ),
     done: l.done.length,
     open: l.open.length,
     failed: l.failed.length,
   };
 }
+
+/** The jobs with a step on the island, with that island's sessions; '' = the whole fleet. */
+const scoped = (jobs: readonly Job[], island: FleetIsland | ''): Scoped[] =>
+  jobs
+    .filter((job) => !island || job.steps.some((x) => x.island === island))
+    .map((job) => ({
+      job,
+      sessions: sessionsOfJob(job).filter((s) => !island || s.island === island),
+    }));
 
 /** "25 Ara" at the viewer's offset. */
 const dayMonth = (t: number, tzMin: number): string => {
@@ -232,27 +303,30 @@ export function buildReport(spec: ReportSpec, i: ReportInput): Report {
   const { now, tzMin, weekDays } = i;
   const all = [...i.sessions];
   const scope = spec.island ? all.filter((s) => s.island === spec.island) : all;
-  const gates = new Map<string, number>();
-  for (const g of i.gates)
-    if (g.status === 'pending') gates.set(g.fromSessionId, (gates.get(g.fromSessionId) ?? 0) + 1);
+  const jobs = buildJobs(
+    {
+      sessions: new Map(all.map((s) => [s.id, s])),
+      requests: i.requests ?? new Map(),
+      gates: new Map([...i.gates].map((g) => [g.id, g])),
+      chat: { routes: i.routes ?? [] },
+    },
+    now,
+  );
+  const mine = scoped(jobs, spec.island);
+  const current = spec.back === 0;
   const listed = all.filter((s) => s.source === 'terminal').length;
   const windowOf = (back: number, kind: ReportKind = spec.kind): Window =>
     reportWindow(kind, back, now, tzMin, weekDays);
   const w = windowOf(spec.back);
   const coverage = coverageOf(w, i, listed);
-  const lists = itemsOf(scope, w, now, gates);
+  const lists = itemsOf(mine, w, now, current);
   const totals = windowTotals(scope, w, now);
 
   const islands = spec.island
     ? []
     : THEME_IDS.map((island) => ({
         island,
-        ...rowOf(
-          scope.filter((s) => s.island === island),
-          w,
-          now,
-          gates,
-        ),
+        ...rowOf(scoped(jobs, island), w, now, current),
       }))
         .filter((r) => r.totals.sessions)
         .sort((a, b) => b.totals.workMs - a.totals.workMs);
@@ -289,24 +363,31 @@ export function buildReport(spec: ReportSpec, i: ReportInput): Report {
       back,
       label: `${weekday(full.from, tzMin)} ${new Date(full.from + tzMin * 60_000).getUTCDate()}`,
       part: clipped || gaps(coverageOf(win, i, listed)),
-      ...rowOf(scope, win, now, gates),
+      ...rowOf(mine, win, now, back === 0),
     });
   }
 
   const before = windowOf(spec.back + 1);
   const panelOnly = gaps(coverageOf(before, i, listed));
-  const compared = panelOnly ? scope.filter((s) => s.source !== 'terminal') : scope;
-  const previous = rowOf(compared, before, now, gates);
+  const compared = panelOnly
+    ? mine
+        .filter((j) => !j.job.terminal)
+        .map((j) => ({ ...j, sessions: j.sessions.filter((s) => s.source !== 'terminal') }))
+    : mine;
+  const previous = rowOf(compared, before, now, false);
   const change = previous.totals.sessions
-    ? { previous, current: rowOf(compared, w, now, gates), panelOnly }
+    ? { previous, current: rowOf(compared, w, now, current), panelOnly }
     : null;
 
   return {
     spec,
     window: w,
     label: periodLabel(spec, w, tzMin),
-    running: spec.back === 0,
+    running: current,
     totals,
+    finished: lists.done.length + lists.failed.length,
+    waiting: lists.open.filter((x) => x.state === 'approval' || x.state === 'question').length,
+    runningJobs: lists.open.filter((x) => x.state === 'running' || x.state === 'queued').length,
     done: lists.done.length,
     open: lists.open.length,
     failed: lists.failed.length,
@@ -352,7 +433,7 @@ export function reportNotes(r: Report): string[] {
           : c.state === 'unknown'
             ? R.coverage.unknown
             : '';
-  if (!t.sessions) return cover ? [cover] : [];
+  if (!t.sessions && !(r.open + r.finished)) return cover ? [cover] : [];
   const open = t.estimated - t.terminal;
   return [
     cover,
@@ -368,6 +449,8 @@ export function reportNotes(r: Report): string[] {
 export interface Tile {
   id: keyof typeof R.tiles;
   value: string;
+  /** Said under the value: what of it went wrong. */
+  note?: string;
   /** The line against the previous period, when it has data. */
   was?: string;
   /** -1 / 0 / 1 against the previous period (counts and time only: a lower bound has no direction). */
@@ -393,21 +476,20 @@ export function reportTiles(r: Report): Tile[] {
       : {}),
     ...(c && num ? { dir: Math.sign(num(c.current) - num(c.previous)) } : {}),
   });
+  const ended = (x: ScopeRow): number => x.done + x.failed;
+  // waiting and running are a state of now: the previous period has nothing to compare them with
+  const now: Tile[] = r.running
+    ? [
+        { id: 'waiting', value: String(r.waiting) },
+        { id: 'running', value: String(r.runningJobs) },
+      ]
+    : [{ id: 'open', value: String(r.open) }];
   return [
-    tile(
-      'done',
-      String(r.done),
-      (x) => String(x.done),
-      (x) => x.done,
-    ),
-    // open work is a state of now: the previous period has nothing to compare it with
-    { id: 'open', value: String(r.open) },
-    tile(
-      'failed',
-      String(r.failed),
-      (x) => String(x.failed),
-      (x) => x.failed,
-    ),
+    ...now,
+    {
+      ...tile('finished', String(r.finished), (x) => String(ended(x)), ended),
+      ...(r.failed ? { note: R.failedOf(r.failed) } : {}),
+    },
     tile(
       'work',
       workText(r.totals.workMs),
@@ -416,7 +498,7 @@ export function reportTiles(r: Report): Tile[] {
     ),
     tile('cost', costText(r.totals), (x) => costText(x.totals)),
     tile(
-      'sessions',
+      'steps',
       String(r.totals.sessions),
       (x) => String(x.totals.sessions),
       (x) => x.totals.sessions,
@@ -424,6 +506,9 @@ export function reportTiles(r: Report): Tile[] {
     tile('turns', turnsText(r.totals), (x) => turnsText(x.totals)),
   ];
 }
+
+/** Nothing to show: no step ran in the period and no job waits, runs or ended in it. */
+export const reportEmpty = (r: Report): boolean => !r.totals.sessions && !(r.open + r.finished);
 
 export const scopeName = (island: FleetIsland | ''): string =>
   island ? THEMES[island].displayName : R.fleet;
@@ -447,11 +532,14 @@ export function reportMarkdown(r: Report): string {
   const M = R.md;
   const out = [`# ${mdText(R.heading(scopeName(r.spec.island), r.label))}`];
   const notes = reportNotes(r).map((n) => `> ${mdText(n)}`);
-  if (!r.totals.sessions) return `${[out[0], R.empty, ...notes].join('\n\n')}\n`;
+  if (reportEmpty(r)) return `${[out[0], R.empty, ...notes].join('\n\n')}\n`;
   out.push(
     `## ${M.summary}`,
     reportTiles(r)
-      .map((t) => `- ${R.tiles[t.id]}: ${mdText(t.value)}${t.was ? ` (${mdText(t.was)})` : ''}`)
+      .map((t) => {
+        const more = [t.note, t.was].filter(Boolean).map((x) => mdText(x!));
+        return `- ${R.tiles[t.id]}: ${mdText(t.value)}${more.length ? ` (${more.join(', ')})` : ''}`;
+      })
       .join('\n'),
   );
   out.push(

@@ -215,7 +215,7 @@ describe('fleet chains: mock (M42)', () => {
     const user = c.linesOf(C.parentId).filter((l) => l.kind === 'user');
     expect(user).toHaveLength(2);
     expect(user[1].text).toContain('Design adasından rapor');
-    expect(user[1].text).toContain('Coding adasına devir reddedildi');
+    expect(user[1].text).toContain('Coding adasına verilen iş reddedildi');
     vi.advanceTimersByTime(12_000);
     expect(c.sessions.get(C.parentId)?.status).toBe('done');
     expect(c.linesOf(C.parentId).filter((l) => l.kind === 'user')).toHaveLength(2);

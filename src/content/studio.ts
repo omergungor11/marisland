@@ -24,22 +24,22 @@ export const STUDIO = {
       title: 'Agent’lar',
       one: 'agent',
       add: 'Yeni agent',
-      what: 'Adada bir session’ı baştan sona yürütebilen ya da session’ın iş verebildiği rol: kendi talimatı, araçları ve modeli olur.',
+      what: 'Adada bir işi baştan sona yürütebilen ya da bir işin yardım isteyebildiği rol: kendi talimatı, araçları ve modeli olur.',
       empty: 'Bu adada henüz agent yok.',
-      body: 'Talimat (system prompt)',
+      body: 'Talimat',
       bodyHint: 'Kim olduğu, işi hangi sırayla yaptığı, neyi yapmadığı, raporun biçimi.',
-      bodyNote: 'Bu metin session’ın varsayılan system prompt’unun yerine geçer.',
+      bodyNote: 'Bu metin işin varsayılan talimatının yerine geçer.',
       descriptionHint: 'Ne zaman bu agent kullanılmalı? Tek satır.',
     },
     skill: {
       title: 'Skill’ler',
       one: 'skill',
       add: 'Yeni skill',
-      what: 'Adanın session’larının gerektiğinde açıp uyguladığı tarif: bir işin adımları, kuralları, kontrol listesi.',
+      what: 'Adadaki işlerin gerektiğinde açıp uyguladığı yönerge: bir işin adımları, kuralları, kontrol listesi.',
       empty: 'Bu adada henüz skill yok.',
-      body: 'Tarif',
+      body: 'Yönerge',
       bodyHint: 'Adımlar, kurallar, bitince neyin kontrol edileceği.',
-      bodyNote: 'Skill yetki vermez: session yine kendi araçlarıyla çalışır.',
+      bodyNote: 'Skill yetki vermez: iş yine kendi araçlarıyla yürür.',
       descriptionHint: 'Claude bu skill’i ne zaman açsın? Tek satır.',
     },
   } satisfies Record<StudioKind, Record<string, string>>,
@@ -103,7 +103,7 @@ export const STUDIO = {
   /** Editing is off: how to switch it on. */
   how: {
     title: 'Düzenleme kapalı',
-    text: 'Agent ve skill dosyaları session’ların ne yapacağını belirler, bu yüzden panelden yazmak varsayılan olarak kapalıdır. Var olanlar aşağıda. Açmak için bridge’i şöyle başlat:',
+    text: 'Agent ve skill dosyaları işlerin ne yapacağını belirler, bu yüzden panelden yazmak varsayılan olarak kapalıdır. Var olanlar aşağıda. Açmak için bridge’i şöyle başlat:',
     command: 'FLEET_STUDIO=1 pnpm bridge',
     or: 'Kalıcı olsun istersen (sonra bridge’i yeniden başlat):',
     config: 'fleet/fleet.config.json → "studio": { "enabled": true }',
@@ -148,8 +148,8 @@ export const STUDIO = {
     changed: 'dosya önizlemeden sonra değişti; yeniden önizle',
     same: 'değişiklik yok',
     busy: (n: number): string =>
-      `şu an ${n} session çalışıyor; çalışan session varken tanım yazılmaz. Bitince yeniden onayla`,
-    inUse: 'bu agent’ı kullanan bir session sürüyor',
+      `şu an ${n} iş sürüyor; süren iş varken tanım yazılmaz. Bitince yeniden onayla`,
+    inUse: 'bu agent’ı kullanan bir iş sürüyor',
     lint: (p: string): string => `fleet:lint geçmedi, yazılmadı: ${p}`,
     path: 'hedef yol ada dizininin içinde değil',
     disk: 'diske yazılamadı',
@@ -236,11 +236,11 @@ Bulguyu \`knowledge/\` altına tek konu, tek dosya olarak yaz. Kaynağı olmayan
     {
       label: 'Günlük rapor',
       name: 'gunluk-rapor',
-      description: 'Session biterken günün rapor dosyasına bu session’ın bölümünü eklemek için.',
+      description: 'İş biterken günün rapor dosyasına o işin bölümünü eklemek için.',
       body: `# Günlük rapor
 
 1. Bugünün dosyasını aç: \`reports/YYYY-MM-DD.md\`. Yoksa oluştur; başlığı \`# <Ada> — <tarih>\`.
-2. Sonuna bu session için bir bölüm ekle: \`## <session başlığı>\`.
+2. Sonuna bu iş için bir bölüm ekle: \`## <iş başlığı>\`.
 3. Altına iki ya da üç cümle yaz: ne istendi, ne yapıldı, ne açık kaldı.
 4. Değişen dosyaları birer satırla listele.
 
@@ -249,19 +249,19 @@ Bulguyu \`knowledge/\` altına tek konu, tek dosya olarak yaz. Kaynağı olmayan
 - Dosyada şifre, API key ya da müşteri adı yok.`,
     },
     {
-      label: 'Devir yazmak',
+      label: 'Başka adadan iş istemek',
       name: 'devir-yaz',
-      description: 'Başka bir adaya iş devretmeden önce isteği eksiksiz yazmak için.',
-      body: `# Devir yazmak
+      description: 'Başka bir adadan iş istemeden önce isteği eksiksiz yazmak için.',
+      body: `# Başka adadan iş istemek
 
-Önce sor: bunu bu ada bitirebilir mi? Evetse devretme.
+Önce sor: bunu bu ada bitirebilir mi? Evetse isteme.
 
 1. Raporun en sonuna \`## → <ada>: <tek satır istek>\` başlığını yaz.
 2. Altına sırayla: istenen sonuç, gereken girdiler (dosya yolu, metin, sayı), dokunulmayacak yerler.
 3. Karşı taraf bu konuşmayı görmez. Yalnız başlığı ve altını okuyunca işe başlayabiliyor mu, kontrol et.
 
 ## Kontrol
-- Bir mesajda en çok iki devir var.
+- Bir mesajda en çok iki istek var.
 - \`## Özet\` bölümü yazıldı.`,
     },
     {

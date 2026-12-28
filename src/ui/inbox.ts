@@ -6,6 +6,7 @@ import { createApproveGuard } from '../fleet/approve.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import {
   answeredLines,
+  groupByJob,
   idleTerminals,
   inboxItems,
   nextItem,
@@ -28,8 +29,9 @@ import { put, setHtml, watchCard } from './dom.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
- * "Seni bekliyor" (TASK-722): one row per thing that waits for the user, oldest first, one of them
- * open with what it takes to decide. An answer sends the item off and opens the next one.
+ * "Seni bekliyor" (TASK-722): one entry per job (TASK-755), oldest first, its questions under it
+ * as rows of their own, one of them open with what it takes to decide. An answer sends the question
+ * off and opens the next one.
  *
  * Safety: an approval starts a paid session, so only an open card has answer buttons, every item
  * keeps its own nodes (an update can never put another gate under a button), the focus goes to a
@@ -59,6 +61,14 @@ export interface InboxOptions {
   onChange(): void;
 }
 
+/** A job's entry: its title (with two or more questions) over its question rows. */
+interface Entry {
+  li: HTMLLIElement;
+  title: HTMLElement;
+  list: HTMLOListElement;
+  order: string[];
+}
+
 interface Node {
   li: HTMLLIElement;
   head: HTMLButtonElement;
@@ -84,6 +94,8 @@ export function createInbox(o: InboxOptions): Inbox {
 
   const guard = createApproveGuard();
   const nodes = new Map<string, Node>();
+  const entries = new Map<string, Entry>();
+  let entryOrder: string[] = [];
   let items: InboxItem[] = [];
   let order: string[] = [];
   let open: string | null = null;
@@ -147,7 +159,7 @@ export function createInbox(o: InboxOptions): Inbox {
       return `<p class="mar-inb-what">${esc(it.what)}</p><p class="mar-inb-note">${I.ask.elsewhere}</p>`;
     const g = it.gate;
     const whole = full.has(g.id);
-    return `<p class="mar-inb-lbl">${I.gate.wants}</p><p class="mar-inb-prompt${whole ? '' : ' mar-inb-clamp'}">${esc(g.prompt)}</p><button class="mar-inb-more" type="button" data-k="more" data-more="${esc(g.id)}" aria-expanded="${whole}" hidden>${whole ? G.less : G.more}</button><p class="mar-inb-note">${I.gate.effect(name(g.toIsland), name(g.fromIsland))}</p>`;
+    return `<p class="mar-inb-lbl">${I.gate.wants(name(it.gate.toIsland))}</p><p class="mar-inb-prompt${whole ? '' : ' mar-inb-clamp'}">${esc(g.prompt)}</p><button class="mar-inb-more" type="button" data-k="more" data-more="${esc(g.id)}" aria-expanded="${whole}" hidden>${whole ? G.less : G.more}</button><p class="mar-inb-note">${I.gate.effect(name(g.toIsland), name(g.fromIsland))}</p>`;
   };
   const actsHtml = (it: InboxItem): string => {
     const next =
@@ -179,6 +191,13 @@ export function createInbox(o: InboxOptions): Inbox {
     };
   };
 
+  const makeEntry = (): Entry => {
+    const li = document.createElement('li');
+    li.innerHTML = '<p class="mar-inb-job"></p><ol class="mar-inb-qs"></ol>';
+    const [title, qs] = li.children as unknown as [HTMLElement, HTMLOListElement];
+    return { li, title, list: qs, order: [] };
+  };
+
   const render = (now: number): void => {
     trackAnswers(store.gates.values(), seenPending, answeredAt, now);
     for (const [id, n] of asked) {
@@ -188,18 +207,46 @@ export function createInbox(o: InboxOptions): Inbox {
         notes.set(id, I.refused(store.refusals.get('gate')?.message ?? ''));
       }
     }
-    items = inboxItems(store);
+    const jobs = groupByJob(inboxItems(store));
+    items = jobs.flatMap((e) => e.items);
     const ids = items.map((i) => i.id);
     const had = el.contains(document.activeElement);
     const was = open;
     open = openItem(order, ids, open);
     // the answered card had the focus: the next one takes it, on its title
     if (open !== was && had && was !== null && !ids.includes(was)) focus = reveal = true;
-    order = syncKeyed(nodes, order, ids, {
-      make,
-      insert: (n, ref) => list.insertBefore(n.li, ref ? ref.li : null),
-      drop: (n) => n.li.remove(),
-    });
+    entryOrder = syncKeyed(
+      entries,
+      entryOrder,
+      jobs.map((e) => e.job),
+      {
+        make: makeEntry,
+        insert: (e, ref) => list.insertBefore(e.li, ref ? ref.li : null),
+        drop: (e) => e.li.remove(),
+      },
+    );
+    for (const id of [...nodes.keys()])
+      if (!ids.includes(id)) {
+        nodes.get(id)!.li.remove();
+        nodes.delete(id);
+      }
+    for (const { job, items: mine } of jobs) {
+      const e = entries.get(job) as Entry;
+      e.title.hidden = mine.length < 2;
+      e.li.classList.toggle('mar-inb-multi', mine.length > 1);
+      if (mine.length > 1) put(e.title, I.entry(requestTitle(store, job) || job, mine.length));
+      e.order = syncKeyed(
+        nodes,
+        e.order.filter((id) => nodes.has(id)),
+        mine.map((i) => i.id),
+        {
+          make,
+          insert: (n, ref) => e.list.insertBefore(n.li, ref ? ref.li : null),
+          drop: (n) => n.li.remove(),
+        },
+      );
+    }
+    order = ids;
     for (const it of items) {
       const n = nodes.get(it.id) as Node;
       const on = it.id === open;
