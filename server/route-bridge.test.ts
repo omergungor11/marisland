@@ -447,7 +447,7 @@ describe('a route over the bridge (TASK-741)', () => {
     const gate = [...page.state.gates.values()].find((g) => g.requestId === three().id)!;
     expect(gate.status).toBe('denied');
     expect(await refusal(page, { type: 'gate', gateId: gate.id, allow: true } as never)).toContain(
-      'already decided',
+      'zaten cevap verildi',
     );
     await quiet();
     expect(fake.calls()).toHaveLength(before + 1);

@@ -677,11 +677,11 @@ async function reportBack(child: Run, status: ReportStatus): Promise<void> {
 async function decideGate(gateId: string, allow: boolean, page: boolean): Promise<void> {
   if (viewOnly(gateId)) throw new Error(`gate: ${VIEW_ONLY}`);
   const gate = index.gates.find((g) => g.id === gateId);
-  if (!gate) throw new Error('gate: unknown gate');
-  if (gate.status !== 'pending') throw new Error('gate: already decided');
+  if (!gate) throw new Error('bu soru artık yok');
+  if (gate.status !== 'pending') throw new Error('bu soruya zaten cevap verildi');
   if (!page && routes.active(gate.requestId)) throw new Error(ROUTE_RUN_WHY.page);
   const parent = index.sessions.find((x) => x.id === gate.fromSessionId);
-  if (!parent || parent.status !== 'waiting') throw new Error('gate: parent is not waiting');
+  if (!parent || parent.status !== 'waiting') throw new Error('bu iş artık cevap beklemiyor');
   gate.status = allow ? 'allowed' : 'denied';
   gate.answeredAt = Date.now();
   publishGate(gate);
@@ -823,7 +823,7 @@ async function startSession(
   if (closing) throw new Error(CLOSING);
   const from = mark.gate?.fromSessionId;
   if (from && index.sessions.find((s) => s.id === from)?.status !== 'waiting')
-    throw new Error('gate: parent is not waiting');
+    throw new Error('bu iş artık cevap beklemiyor');
   copy?.check();
   if (mark.route) sp.args = asStep(sp.args, manifest);
   sp.args = withBudget(sp.args, routes.grant(requestId, id, mark.route ? 'step' : 'child'));
@@ -997,9 +997,9 @@ async function sendSession(
 ): Promise<FleetSession> {
   if (viewOnly(sessionId)) throw new Error(`send: ${VIEW_ONLY}`);
   const known = index.sessions.find((x) => x.id === sessionId);
-  if (!known) throw new Error(`send: unknown session ${sessionId}`);
+  if (!known) throw new Error('bu iş artık yok');
   const blocked = (s: FleetSession): string | undefined => {
-    if (by === 'chain') return s.status === 'waiting' ? undefined : 'send: parent is not waiting';
+    if (by === 'chain') return s.status === 'waiting' ? undefined : 'bu iş artık cevap beklemiyor';
     if (by === 'user' && routes.active(s.requestId)) return ROUTE_RUN_WHY.send;
     if (s.status === 'waiting') return 'önce bekleyen soruyu cevapla';
     return isLive(s) ? 'iş hâlâ sürüyor, bitince yazabilirsin' : undefined;
@@ -1021,7 +1021,7 @@ async function sendSession(
   const policy = policyState(baseline, stamp);
   const priv = home.state();
   const cur = index.sessions.find((x) => x.id === sessionId);
-  const raced = cur ? blocked(cur) : 'send: unknown session';
+  const raced = cur ? blocked(cur) : 'bu iş artık yok';
   if (!cur || raced) throw new Error(raced); // raced during the await
   if (by === 'user') copies?.again(cur);
   if (closing) throw new Error(CLOSING);
