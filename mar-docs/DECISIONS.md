@@ -2,6 +2,12 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-243: The panel opens on "Bugün", and a command box stays on the map (Phase 8) — 2026-12-28
+
+**Decision (user, from a clickable comparison of three directions).** Clarity comes first. Panel closed: the whole map, one text box and three counts. Panel open: a named menu (Bugün, İşler,
+Sohbet, Dosyalar, Ayarlar) that opens on what waits for the user. The timeline dock becomes a view of İşler. This replaces the arrangement of D-203; its cards and data stay.
+**Rejected.** The command box alone (reports and files end up behind a menu); the map as the only menu (no view of all jobs). Plan: `mar-plans/PHASE8.md`.
+
 ## D-242: The canvas keeps its size; the scene's resolution finds its own level (TASK-754) — 2026-12-28
 
 **Context.** The user saw stutter and freezes. On an M5 in a 1512×860 window at DPR 2, high started at DPR 1.75 (2.9 M pixels) and ran at 25–33 fps on a busy machine. Each governor step then

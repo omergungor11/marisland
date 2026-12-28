@@ -714,3 +714,16 @@ Plan `mar-plans/PHASE7.md`, briefs `phases/phase-7.md`, decision D-221.
 | TASK-752 | Bridge: a secret per start for the panel; key-text test of the web guard | engine | M | DONE | TASK-748 |
 | TASK-753 | Brand page: sources as numbered notes under each section, colour swatches | orchestrator | XS | DONE | TASK-738 |
 | TASK-754 | Stutter and freezes: resolution steps without a canvas resize, start low and find the level, lighter map beside the panel, `bench --screen` (D-242) | orchestrator | M | DONE | TASK-191 |
+
+## Phase 8: an interface that is clear at first sight (plan `mar-plans/PHASE8.md`, D-243)
+
+| Task | Description | Role | Size | Status | Depends |
+|---|---|---|---|---|---|
+| TASK-755 | One count of waiting / running / finished jobs everywhere, one glossary, HUD in Turkish | general-purpose | M | TODO | |
+| TASK-756 | New frame: command box with the panel closed, full-height panel with a named menu, "Harita araçları" | engine | L | TODO | |
+| TASK-757 | Bugün page: waiting questions answered in place, running, finished | general-purpose | M | TODO | TASK-755, TASK-756 |
+| TASK-758 | Command box: starts the general chat, shows its route as a plan to approve | engine | M | TODO | TASK-756 |
+| TASK-759 | İşler: list or timeline, job page with the result first | general-purpose | M | TODO | TASK-757 |
+| TASK-760 | Dosyalar (brands, projects, notes, knowledge, reports) and Ayarlar | general-purpose | M | TODO | TASK-756 |
+| TASK-761 | Text at least 13 px and targets 32 px, held by a test; empty, bridge off, phone | general-purpose | M | TODO | TASK-759, TASK-760 |
+| TASK-762 | Fresh-eyes run of the three tasks, fixes | qa | S | TODO | TASK-761 |
