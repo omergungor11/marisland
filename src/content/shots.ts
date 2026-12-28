@@ -2876,16 +2876,23 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     admin,
     sets: ['dev'],
   })),
-  // ---- TASK-744: İşler. The board (three columns), one job with its steps, the narrow card (one list),
-  // the phone sheet, and a search that matches nothing
+  // ---- TASK-744 / 759: İşler. The three groups, "Süz" open, a search that matches nothing, a job opened
+  // from the timeline, the job page in its four states, narrow and on a phone
   ...(
     [
       ['F-jobs', 'İşler · board', 'sessionlar', 1280, 720],
-      ['F-job', 'İşler · a finished job', 'sessionlar:@is,done', 1280, 720],
+      ['F-job', 'İşler · a finished job', 'sessionlar:@is,req-marketing-2', 1280, 720],
+      ['F-job-waiting', 'İşler · a job that waits', 'sessionlar:@is,req-chain', 1512, 860],
+      ['F-job-running', 'İşler · a job that runs', 'sessionlar:@is,req-research-2', 1512, 860],
+      ['F-job-done', 'İşler · a finished job', 'sessionlar:@is,req-marketing-2', 1512, 860],
+      ['F-job-cut', 'İşler · a job that broke off', 'sessionlar:@is,req-coding-cast0', 1512, 860],
+      ['F-job-line', 'İşler · a job from the timeline', 'sessionlar:@cizelge,req-qa-1', 1512, 860],
+      ['F-jobs-filter', 'İşler · "Süz" open', 'sessionlar:@suz', 1512, 860],
+      ['F-jobs-filter-phone', 'İşler · "Süz" open, phone', 'sessionlar:@suz', 390, 844],
       ['F-job-chain', 'İşler · a chain that waits', 'sessionlar:@is,req-chain', 960, 540],
       ['F-jobs-540', 'İşler · narrow, 960×540', 'sessionlar', 960, 540],
       ['F-jobs-phone', 'İşler · phone', 'sessionlar', 390, 844],
-      ['F-job-phone', 'İşler · phone, one job', 'sessionlar:@is,done', 390, 844],
+      ['F-job-phone', 'İşler · phone, one job', 'sessionlar:@is,req-marketing-2', 390, 844],
       ['F-jobs-empty', 'İşler · nothing matches', 'sessionlar:zzz', 960, 540],
     ] as const
   ).map(([id, title, admin, width, height]): ShotPreset => ({
@@ -2895,7 +2902,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
     cam: 'overview',
     time: 14,
     simt: 2,
-    ...(height === 720 ? { quality: 'medium' as const } : {}),
+    ...(width >= 1280 ? { quality: 'medium' as const } : {}),
     width,
     height,
     hud: true,
