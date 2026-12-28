@@ -166,6 +166,10 @@ const besideW = (chars: number): number =>
   Math.min(T.outMax, Math.ceil(chars * T.charPx) + T.outPad);
 const insideW = (chars: number): number => Math.ceil(chars * T.charPx) + T.inPad;
 
+/** Where a bar begins with the room a live one keeps for its title. */
+const titleFrom = (b: Bar, titleOf: (id: string) => number): number =>
+  b.hitX - (b.live && b.w < insideW(titleOf(b.id)) ? besideW(titleOf(b.id)) : 0);
+
 /**
  * Give each bar the first row where its box is free (a live one with room for its title), at most
  * `rows`; `bars` come most important first, so what is left over (returned) is the least important.
@@ -177,8 +181,7 @@ function pack(
 ): { placed: Bar[]; left: Bar[] } {
   const used: Bar[][] = [];
   const left: Bar[] = [];
-  const from = (b: Bar): number =>
-    b.hitX - (b.live && b.w < insideW(titleOf(b.id)) ? besideW(titleOf(b.id)) : 0);
+  const from = (b: Bar): number => titleFrom(b, titleOf);
   for (const b of bars) {
     let r = 0;
     while (
@@ -207,7 +210,7 @@ function placeLabels(row: Bar[], width: number, titleOf: (id: string) => number)
   row.sort((a, b) => a.hitX - b.hitX);
   let from = 0;
   row.forEach((b, i) => {
-    const next = i + 1 < row.length ? row[i + 1].hitX : width;
+    const next = i + 1 < row.length ? titleFrom(row[i + 1], titleOf) : width;
     const roomL = b.hitX - from;
     const roomR = next - T.rowGap - (b.hitX + b.hitW);
     const need = insideW(titleOf(b.id));

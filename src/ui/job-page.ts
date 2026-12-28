@@ -29,6 +29,8 @@ export interface JobPage {
   draw(job: Job, now: number, tz: number): void;
   /** Another job comes: folds, the log and what was copied start over. */
   reset(): void;
+  /** "Teknik ayrıntılar" open (a link). */
+  unfold(): void;
   /** A press on one of the page's own buttons; false: not one of them. */
   press(b: HTMLButtonElement): boolean;
   dispose(): void;
@@ -291,6 +293,7 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
       nodes.clear();
       order = [];
     },
+    unfold: () => void (tech.open = true),
     press(b) {
       const { log: id, copy } = b.dataset;
       if (id !== undefined) {

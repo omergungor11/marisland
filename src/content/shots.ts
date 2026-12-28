@@ -2857,7 +2857,7 @@ export const SHOT_PRESETS: readonly ShotPreset[] = [
   ...(
     [
       ['F-term-menu', 'İşler · a menu with the terminal', 'sessionlar:@menu,req-coding-cast0'],
-      ['F-term-job', 'İşler · a step with the terminal', 'sessionlar:@is,done'],
+      ['F-term-job', 'İşler · a step with the terminal', 'sessionlar:@ayrinti,req-coding-cast0'],
     ] as const
   ).map(([id, title, admin]): ShotPreset => ({
     id,

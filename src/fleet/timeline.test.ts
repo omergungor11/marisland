@@ -138,6 +138,22 @@ describe('fleet timeline (TASK-720)', () => {
     expect(bars.find((x) => x.id === short.id)).toMatchObject({ label: 'in', dur: true });
   });
 
+  it('a finished one in the same row leaves the live one the room for its title', () => {
+    const live = sess({ ago: 20 * MIN, title: 'Yazı arşivi sayfası' });
+    // ends just left of the live title, with a title of its own that would like that room
+    const done = sess({
+      ago: 100 * MIN,
+      ran: 10 * MIN,
+      title: 'Su shader’ında köpük bandı titremesi',
+    });
+    const { bars, rows } = lane(layoutLanes([live, done], opts({ rows: 4 })), 'coding');
+    expect(rows).toBe(1);
+    const b = bars.find((x) => x.id === live.id) as Lane['bars'][number];
+    expect(b.label).toBe('left');
+    expect(b.hitW - b.w).toBeGreaterThanOrEqual(live.title.length * T.charPx);
+    expect(bars.find((x) => x.id === done.id)?.label).toBe('left');
+  });
+
   it('counts what ended before the range', () => {
     const l = layoutLanes([sess({ ago: 30 * H, ran: H })], opts());
     expect(lane(l, 'coding')).toMatchObject({ older: 1, lastEnd: NOW - 29 * H, bars: [] });
