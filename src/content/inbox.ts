@@ -10,6 +10,8 @@ export const INBOX = {
   empty: 'Seni bekleyen iş yok.',
   emptyHint:
     'Bir ada başka adaya iş devretmek istediğinde ya da bir terminal session’ı soru sorduğunda burada görünür.',
+  /** Head of a job's entry when it asks more than once. */
+  entry: (title: string, n: number): string => `${title} · ${n} soru`,
   /** Breakdown of the count (tips). */
   gates: (n: number): string => `${n} devir onayı`,
   asks: (n: number): string => `${n} terminal sorusu`,

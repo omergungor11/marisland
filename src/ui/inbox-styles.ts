@@ -20,7 +20,9 @@ export const INBOX_CSS = `
 .mar-inb-none b{display:block;margin-bottom:4px;font:600 16px/1.2 'Fredoka',sans-serif;color:${UI.ink};}
 .mar-inb-list{display:flex;flex-direction:column;gap:6px;}
 .mar-inb-list>li{border-radius:14px;background:#3B3A5A0B;}
-.mar-inb-list>.mar-inb-on{background:${G.cardBg};box-shadow:inset 4px 0 0 ${G.bar};}
+.mar-inb .mar-inb-job{padding:9px 12px 2px;font:800 13px/1.3 ${nun};overflow-wrap:anywhere;}
+.mar-inb-qs>li{border-radius:14px;}
+.mar-inb-qs>.mar-inb-on{background:${G.cardBg};box-shadow:inset 4px 0 0 ${G.bar};}
 .mar-inb .mar-inb-head{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:7px 10px 7px 12px;border-radius:14px;background:none;text-align:left;}
 .mar-inb-route{flex:none;max-width:78%;min-width:0;display:flex;align-items:center;gap:5px;font:600 15px/1.15 'Fredoka',sans-serif;}
 .mar-inb-route b{min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -65,7 +67,7 @@ export const INBOX_CSS = `
 .mar-inb-done h3{padding:0 8px 2px;font:800 12px/1.3 ${nun};color:${quiet};}
 .mar-inb-done>p,.mar-inb-done>button{padding:3px 8px;}
 .mar-inb .mar-inb-done>button{background:none;text-align:left;border-radius:8px;font:inherit;color:inherit;text-decoration:underline;text-decoration-color:#3B3A5A40;}
-@media (hover:hover){.mar-inb-list>li:not(.mar-inb-on):hover,.mar-inb-idle button:hover,.mar-inb-done>button:hover{background:#3B3A5A14;}.mar-inb-acts button:hover:not([aria-disabled="true"]){filter:brightness(.96);}.mar-inb-acts .mar-inb-allow:hover:not([aria-disabled="true"]){filter:brightness(1.08);}}
+@media (hover:hover){.mar-inb-qs>li:not(.mar-inb-on):hover,.mar-inb-idle button:hover,.mar-inb-done>button:hover{background:#3B3A5A14;}.mar-inb-acts button:hover:not([aria-disabled="true"]){filter:brightness(.96);}.mar-inb-acts .mar-inb-allow:hover:not([aria-disabled="true"]){filter:brightness(1.08);}}
 /* waiting rows on top of the session lists (TASK-633) */
 .mar-fdur.mar-fdur-wait{padding:3px 8px;border-radius:999px;background:${G.cardBg};box-shadow:inset 0 0 0 1.5px ${G.bar};font-size:11.5px;}
 `;
