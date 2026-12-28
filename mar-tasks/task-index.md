@@ -719,8 +719,8 @@ Plan `mar-plans/PHASE7.md`, briefs `phases/phase-7.md`, decision D-221.
 
 | Task | Description | Role | Size | Status | Depends |
 |---|---|---|---|---|---|
-| TASK-755 | One count of waiting / running / finished jobs everywhere, one glossary, HUD in Turkish | general-purpose | M | TODO | |
-| TASK-756 | New frame: command box with the panel closed, full-height panel with a named menu, "Harita araçları" | engine | L | TODO | |
+| TASK-755 | One count of waiting / running / finished jobs everywhere, one glossary, HUD in Turkish | general-purpose | M | IN PROGRESS | |
+| TASK-756 | New frame: command box with the panel closed, full-height panel with a named menu, "Harita araçları" | engine | L | IN PROGRESS | |
 | TASK-757 | Bugün page: waiting questions answered in place, running, finished | general-purpose | M | TODO | TASK-755, TASK-756 |
 | TASK-758 | Command box: starts the general chat, shows its route as a plan to approve | engine | M | TODO | TASK-756 |
 | TASK-759 | İşler: list or timeline, job page with the result first | general-purpose | M | TODO | TASK-757 |

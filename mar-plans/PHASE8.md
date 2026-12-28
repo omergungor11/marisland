@@ -1,6 +1,6 @@
 # Faz 8 — İlk bakışta anlaşılan arayüz
 
-Durum: **ONAY BEKLİYOR**. Yön kullanıcının kararı (2026-12-28, D-243): "B + A karışımı". Görsel: `mar-plans/study/phase8.jpg`
+Durum: **BAŞLADI** (2026-12-28). Yön kullanıcının kararı (2026-12-28, D-243): "B + A karışımı". Görsel: `mar-plans/study/phase8.jpg`
 (sol: panel kapalı, sağ: panel açık).
 
 ## Neden
