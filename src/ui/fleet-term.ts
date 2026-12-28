@@ -100,7 +100,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       <div class="mar-ses-chain" hidden></div>
       <div class="mar-ses-out" hidden></div>
     </header>
-    <div class="mar-ses-term" hidden tabindex="0" role="group" aria-label="${X.badge}"><div class="mar-ses-tinfo"></div></div>
+    <div class="mar-ses-term" hidden tabindex="0" role="group" aria-label="${X.name}"><div class="mar-ses-tinfo"></div></div>
     <p class="mar-ses-note" hidden></p>
     <footer class="mar-ses-foot">
       <label class="mar-stu-pick" hidden><span>${STUDIO.pick.label}</span><select class="mar-ainput"></select></label>
@@ -220,7 +220,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
       body
         ? `<p class="mar-ses-what${mono}">${v.tool ? `<b>${esc(v.tool)}</b> ` : ''}${esc(v.text)}</p>`
         : ''
-    }${v.wait ? `<p class="mar-ses-wait">${esc(v.wait)}</p>` : ''}${gate ? `<button class="mar-ses-decide" type="button" data-k="decide" data-gate="${esc(gate)}">${V.decide}</button>` : ''}${more ? `<button class="mar-ses-decide" type="button" data-k="again" data-again>${M.go}</button>` : ''}${isTerminal(s) ? `<span class="mar-ses-badge">${terminalMark(11)} ${X.badge}</span>` : ''}`;
+    }${v.wait && !isTerminal(s) ? `<p class="mar-ses-wait">${esc(v.wait)}</p>` : ''}${gate ? `<button class="mar-ses-decide" type="button" data-k="decide" data-gate="${esc(gate)}">${V.decide}</button>` : ''}${more ? `<button class="mar-ses-decide" type="button" data-k="again" data-again>${M.go}</button>` : ''}`;
   };
   const chainHtml = (links: ChainLinks): string => {
     const chips = links.children.map(({ session: s, gate: g }) => {
