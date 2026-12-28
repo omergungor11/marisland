@@ -122,6 +122,8 @@ export const HUD_CSS = `
 .mar-hud .mar-pill[hidden]{display:none;}
 .mar-hud .mar-pill.mar-on{background:${UI.secondary};}
 .mar-pill svg{display:block;}
+.mar-sample{position:absolute;left:178px;top:17px;margin:0;height:28px;padding:0 11px;border-radius:10px;background:#FFD166;font:800 14px/28px 'Nunito Variable',Nunito,system-ui,sans-serif;color:${UI.ink};white-space:nowrap;pointer-events:auto;z-index:5;}
+.mar-hud:not(.mar-hud-on) .mar-sample,.mar-panel-photo .mar-sample,.mar-panel-edit .mar-sample{display:none;}
 .mar-pill{position:relative;}
 .mar-hud .mar-pill.mar-whole{position:absolute;left:16px;top:60px;height:40px;padding:0 14px 0 10px;gap:6px;z-index:5;}
 .mar-hud:not(.mar-hud-on) .mar-whole,.mar-panel-photo .mar-whole,.mar-panel-edit .mar-whole,.mar-bar-off .mar-whole{display:none;}

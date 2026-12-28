@@ -92,8 +92,8 @@ export const giveIsHigh = (s: GiveStep): boolean =>
     ? s.avail !== 'offline'
     : !['write', 'load', 'think', 'started'].includes(s.kind);
 
-/** What a screen reader is told when the step comes up; '' nothing. */
-export function giveSays(s: GiveStep): string {
+/** What a screen reader is told when the step comes up; '' nothing. `sample`: the data is invented. */
+export function giveSays(s: GiveStep, sample = false): string {
   switch (s.kind) {
     case 'think':
       return G.think.head;
@@ -107,7 +107,7 @@ export function giveSays(s: GiveStep): string {
     case 'failed':
       return `${G[s.kind].head}. ${s.why}`;
     case 'started':
-      return G.started.says(s.title);
+      return sample ? G.started.sampleSays(s.title) : G.started.says(s.title);
     default:
       return '';
   }
