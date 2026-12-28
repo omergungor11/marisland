@@ -43,7 +43,7 @@ describe('Bugün (TASK-757)', () => {
     const c = createFleetClient({ mode: 'mock', seed: 1001, now: NOW, frozen: true });
     const t = buildToday(c, NOW, TZ);
     expect(t.counts).toEqual(storeCounts(c, NOW, TZ));
-    expect(todayTitle(t)).toBe('3 iş seni bekliyor');
+    expect(todayTitle(t)).toBe('4 iş seni bekliyor');
     expect(t.running).toHaveLength(T.rows);
     expect(t.finished).toHaveLength(T.rows);
     expect(t.finished[0]).toMatchObject({ cut: true, retry: true });
@@ -138,7 +138,7 @@ describe('a question in words (TASK-757)', () => {
     const c = createFleetClient({ mode: 'mock', seed: 1001, now: NOW, frozen: true });
     const by = (kind: string) => questionText(inboxItems(c).find((i) => i.kind === kind)!);
     expect(by('gate')).toBe('Sıradaki adımı Design adası yapsın mı?');
-    expect(by('ask')).toBe(INBOX.ask.said('Soru sordu'));
+    expect(by('ask')).toBe(INBOX.ask.said('Plan onayı istiyor'));
     expect(by('route')).toBe('Plan yarıda kaldı. Devam etsin mi?');
     c.dispose();
   });

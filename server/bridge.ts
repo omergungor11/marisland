@@ -36,6 +36,7 @@ import {
   type FleetSession,
 } from '../src/fleet/protocol.ts';
 import { CHAT, ROUTE_RUN_WHY } from '../src/content/chat.ts';
+import { CONTINUE } from '../src/content/continue.ts';
 import { WEB, WEB_PROMPT } from '../src/content/web.ts';
 import { parseReport } from '../src/fleet/report-text.ts';
 import { THEME_IDS } from '../src/world/types.ts';
@@ -93,6 +94,7 @@ import { morningInput } from './morning.ts';
 import { researchNotes } from './research-notes.ts';
 import { routeIslands } from './route-rules.ts';
 import { createTerminalWatcher } from './terminal.ts';
+import { copyPlace, copySpawn, createTerminalCopies, type CopyMark } from './terminal-copy.ts';
 import { createChildren } from './children.ts';
 import { kbDoc, kbSearch, kbTree } from './kb.ts';
 import { leaveBrand, loadBrands, removeBrand, saveBrand } from './brands.ts';
@@ -325,6 +327,13 @@ const terminal = termCfg.enabled
       banned: [userInfo().username, basename(homedir())].map((w) => w.toLowerCase()),
       home: homedir(),
       isOwn: (id) => runs.has(id) || index.sessions.some((s) => s.id === id) || chat.owns(id),
+      copyOf(id) {
+        // one that never got to work leaves the question where it is
+        const s = index.sessions
+          .filter((x) => x.from?.id === id && (isLive(x) || x.turns > 0))
+          .at(-1);
+        return s && { id: s.id, at: s.startedAt };
+      },
       // never persisted: these stay out of fleet/runs
       publish: (session) => broadcast({ type: 'session', session }),
       drop: (sessionId) => broadcast({ type: 'drop', sessionId }),
@@ -332,6 +341,15 @@ const terminal = termCfg.enabled
   : undefined;
 const viewOnly = (id: string): boolean => terminal?.has(id) === true;
 const allSessions = (): FleetSession[] => [...index.sessions, ...(terminal?.sessions() ?? [])];
+/** TASK-763. */
+const copies =
+  terminal &&
+  createTerminalCopies({
+    terminal,
+    sessions: () => index.sessions,
+    projects: () => loadProjects(home),
+    start: (cmd, copy) => startSession({ type: 'start', ...cmd }, { copy }),
+  });
 
 /* ---------------------------------------------------------------- spawn */
 
@@ -432,7 +450,8 @@ async function settleOk(run: Run): Promise<void> {
   const step = settleStep(
     {
       turns: run.session.turns,
-      nudged: index.nudged.includes(run.session.id),
+      // the copy of a terminal job never read the islands' report form
+      nudged: index.nudged.includes(run.session.id) || run.session.from !== undefined,
       before: run.nudgeBefore,
     },
     run.finalText,
@@ -511,7 +530,8 @@ async function nudgeSession(run: Run): Promise<void> {
     return settleOk(run);
   }
   if (closing || run.stopRequested || !isLive(run.session)) return;
-  const project = s.project ? loadProjects(home).find((p) => p.id === s.project) : undefined;
+  const project =
+    s.project && !s.from ? loadProjects(home).find((p) => p.id === s.project) : undefined;
   if (project && !s.web) sp.args.push('--add-dir', project.dir);
   try {
     sp.args = withBudget(
@@ -735,11 +755,19 @@ function loadManifest(island: FleetIsland): IslandManifest {
 
 type RunSpawn = IslandSpawn & Partial<Pick<WebSpawn, 'env'>>;
 
-/** What a run of this session is started with: its island's profile, or the web one it began with. */
+/**
+ * What a run of this session is started with: its island's profile, or the web one it began with. A copy
+ * of a terminal job (TASK-763) works in that job's directory, as long as it belongs to a project.
+ */
 async function spawnOf(
-  s: Pick<FleetSession, 'id' | 'web'>,
+  s: Pick<FleetSession, 'id' | 'web' | 'from' | 'cwd'>,
   manifest: IslandManifest,
 ): Promise<RunSpawn> {
+  if (s.from) {
+    const place = copyPlace(s.cwd, loadProjects(home));
+    if (typeof place === 'string') throw new Error(CONTINUE.why[place]);
+    return copySpawn(ROOT, manifest, home.dir, place.dir);
+  }
   if (!s.web) return islandSpawn(ROOT, manifest, home.dir);
   return webSpawn({
     root: ROOT,
@@ -755,14 +783,15 @@ const withBudget = (args: string[], usd: number | undefined): string[] =>
   usd === undefined ? args : [...args, '--max-budget-usd', String(usd)];
 
 /**
- * `mark`: started by a schedule (TASK-733), as a route's step (TASK-741) or by an allowed gate. Never
- * read from a command.
+ * `mark`: started by a schedule (TASK-733), as a route's step (TASK-741), by an allowed gate or as a copy
+ * of a terminal job (TASK-763). Never read from a command.
  */
 async function startSession(
   cmd: Extract<FleetCommand, { type: 'start' }>,
   mark: Partial<StepMark> & {
     schedule?: NonNullable<FleetSession['schedule']>;
     gate?: StoredGate;
+    copy?: CopyMark;
   } = {},
 ): Promise<FleetSession> {
   const id = mark.sessionId ?? randomUUID();
@@ -774,19 +803,24 @@ async function startSession(
     throw new Error(`proje dizini yok ya da yazılamıyor: ${project.name}`);
   const agent = cmd.agent ?? 'default';
   // an agent file can bring tools and hooks of its own: such a session gets no web
+  const { copy } = mark;
   const web =
-    webEnabled(process.env) && manifest.web && agent === 'default' ? { opened: [] } : undefined;
-  const sp = await spawnOf({ id, web }, manifest);
-  if (project && !web) sp.args.push('--add-dir', project.dir);
+    webEnabled(process.env) && manifest.web && agent === 'default' && !copy
+      ? { opened: [] }
+      : undefined;
+  const origin = copy && { id: copy.id, title: copy.title };
+  const sp = await spawnOf({ id, web, from: origin, cwd: copy?.dir ?? '' }, manifest);
+  if (project && !web && !copy) sp.args.push('--add-dir', project.dir);
   const baseline = await gitStatus();
   sp.args = asAgent(sp.args, cmd.island, agent);
-  const title = mark.route?.step ?? draftTitle(cmd.prompt);
+  const title = mark.route?.step ?? copy?.title ?? draftTitle(cmd.prompt);
   const requestId = cmd.requestId ?? randomUUID();
   // from here on nothing waits: what is asked now still holds when the process starts
   if (closing) throw new Error(CLOSING);
   const from = mark.gate?.fromSessionId;
   if (from && index.sessions.find((s) => s.id === from)?.status !== 'waiting')
     throw new Error('gate: parent is not waiting');
+  copy?.check();
   sp.args = withBudget(sp.args, routes.grant(requestId, id, mark.route ? 'step' : 'child'));
   const session: FleetSession = {
     id,
@@ -804,7 +838,10 @@ async function startSession(
     ...(cmd.parentId ? { parentId: cmd.parentId } : {}),
     ...(mark.schedule ? { schedule: mark.schedule } : {}),
     ...(web ? { web } : {}),
-    ...(!mark.route &&
+    ...(origin ? { from: origin } : {}),
+    // a copy's prompt quotes the terminal: it stays out of the record
+    ...(!copy &&
+    !mark.route &&
     !mark.gate &&
     !mark.schedule &&
     !cmd.parentId &&
@@ -821,8 +858,9 @@ async function startSession(
     buf: '',
     gotResult: false,
     stopRequested: false,
-    titled: mark.route !== undefined, // it has one, and the title job would cost beside the cap
-    prompt: cmd.prompt,
+    // it has one, and the title job would cost beside the cap
+    titled: mark.route !== undefined || copy !== undefined,
+    prompt: copy ? '' : cmd.prompt,
     lastText: '',
     finalText: '',
     writable: sp.writable,
@@ -850,17 +888,21 @@ async function startSession(
   attachProc(
     run,
     claudeArgs({
-      prompt: project
-        ? `${web ? WEB_PROMPT.project : `Proje: ${project.name} — ${project.dir}`}\n\n${cmd.prompt}`
-        : cmd.prompt,
+      prompt:
+        project && !copy
+          ? `${web ? WEB_PROMPT.project : `Proje: ${project.name} — ${project.dir}`}\n\n${cmd.prompt}`
+          : cmd.prompt,
       sessionId: id,
       resume: false,
       islandArgs: sp.args,
       locked: web !== undefined,
+      ...(copy ? { copyOf: copy.id } : {}),
     }),
     sp.cwd,
     sp.env,
   );
+  // the terminal's job waits no more
+  if (copy) terminal?.touch([]);
   return session;
 }
 
@@ -956,9 +998,10 @@ async function sendSession(
   if (why) throw new Error(why);
   if (!prompt.trim()) throw new Error('send: prompt is required');
   const sp = await spawnOf(known, loadManifest(known.island));
-  const knownProject = known.project
-    ? loadProjects(home).find((p) => p.id === known.project)
-    : undefined;
+  const knownProject =
+    known.project && !known.from
+      ? loadProjects(home).find((p) => p.id === known.project)
+      : undefined;
   if (knownProject && !known.web) sp.args.push('--add-dir', knownProject.dir); // not restored by --resume
   const baseline = await gitStatus();
   sp.args = asAgent(sp.args, known.island, known.agent);
@@ -1401,6 +1444,10 @@ function handleCommand(ws: WebSocket, raw: string, client: StudioClient): void {
       } catch (e) {
         reply({ type: 'error', message: (e as Error).message, command: 'knowledge' });
       }
+      return;
+    case 'terminal': // TASK-763
+      if (copies) copies.command(v, client);
+      else reply({ type: 'error', message: CONTINUE.refused.left, command: 'terminal' });
       return;
     case 'chat':
       try {

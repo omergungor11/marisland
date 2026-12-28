@@ -20,7 +20,7 @@ describe('one count of jobs (TASK-755)', () => {
   const jobs = buildJobs(store, NOW);
 
   it('the mock has all three', () => {
-    expect(all.waiting).toBe(3);
+    expect(all.waiting).toBe(4);
     expect(all.running).toBe(15);
     expect(all.finished).toBeGreaterThan(0);
   });

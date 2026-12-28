@@ -7,9 +7,15 @@
  * check, and `server/terminal.ts` builds the wire `FleetSession` from that state field by field.
  * No message text, tool input / output, raw line or parse error is stored, returned or thrown.
  *
+ * One exception (TASK-763): `reduceAskLine` and `askOfState` read, for one job the user opened, what it
+ * asks (the questions and options of `AskUserQuestion`, the `plan` of `ExitPlanMode`) or the last text
+ * it wrote. That state lives as long as the request; what comes out is scrubbed line by line and cut.
+ *
  * The format is not a public API: anything unknown or malformed is skipped.
  */
+import { createHash } from 'node:crypto';
 import { TERMINAL } from '../src/content/terminal.ts';
+import type { TerminalAsk, TerminalQuestion } from '../src/fleet/protocol.ts';
 
 export interface TranscriptState {
   /** `cli`, `claude-desktop`, `sdk-cli`… (who drives the session). */
@@ -254,5 +260,170 @@ export function parseAgentMeta(text: string, banned: readonly string[] = []): Ag
     agentType: safeAgentType(o.agentType, banned),
     description: scrubLabel(o.description, banned),
     finished: o.finished === true,
+  };
+}
+
+/* ---------------------------------------------------------------- what an opened job asks (TASK-763) */
+
+/** Raw text: never stored outside one request, never sent. */
+export interface AskState {
+  /** The question or plan without an answer yet. */
+  open?: { id: string; tool: string; input: Obj };
+  /** Text blocks of the last assistant message that had any. */
+  said: string[];
+  saidId?: string;
+}
+export const newAskState = (): AskState => ({ said: [] });
+
+/** Fold one raw line of the main thread into the state. Never throws. */
+export function reduceAskLine(st: AskState, line: string): void {
+  let o: unknown;
+  try {
+    o = JSON.parse(line);
+  } catch {
+    return;
+  }
+  if (!isObj(o) || o.isSidechain === true) return;
+  const c = o.type === 'assistant' || o.type === 'user' ? contentBlocks(o) : undefined;
+  if (!c) return;
+  if (o.type === 'assistant') {
+    const id = str(c.message.id);
+    for (const b of c.blocks) {
+      const text = b.type === 'text' ? str(b.text) : undefined;
+      if (text?.trim()) {
+        if (!id || id !== st.saidId) st.said = [];
+        st.saidId = id;
+        st.said.push(text);
+      }
+      const call = b.type === 'tool_use' ? str(b.id) : undefined;
+      if (call && ASKING_TOOLS.has(b.name as string))
+        st.open = { id: call, tool: b.name as string, input: isObj(b.input) ? b.input : {} };
+    }
+    return;
+  }
+  const results = c.blocks.filter((b) => b.type === 'tool_result');
+  if (results.length) {
+    if (results.some((b) => b.tool_use_id === st.open?.id)) st.open = undefined;
+    return;
+  }
+  const head = c.text ?? str(c.blocks.find((b) => b.type === 'text')?.text) ?? '';
+  if (head.startsWith(INTERRUPTED)) st.open = undefined;
+  else if (!(o.isMeta === true || /^<(local-command|command-name>)/.test(head)))
+    Object.assign(st, newAskState(), { open: undefined, saidId: undefined }); // a new prompt
+}
+
+const PEM = /-----(BEGIN|END) [A-Z ]+-----/;
+const DATE = /\b\d{4}-\d{2}-\d{2}\b/g;
+
+/**
+ * Text of several lines, safe to show. As with a title a match drops the whole line, and a pair of lines
+ * that only matches together ("password:" and the next one) goes as a pair. `cwd`: the job's own
+ * directory, which its paths are shown relative to.
+ */
+export function scrubText(
+  raw: unknown,
+  max: number,
+  banned: readonly string[] = [],
+  cwd = '',
+): { text: string; hidden: boolean; cut: boolean } {
+  if (typeof raw !== 'string') return { text: '', hidden: false, cut: false };
+  // bounded before matching; a last line cut in the middle could show half a secret
+  const limit = max * 2;
+  let s = raw.slice(0, limit);
+  if (raw.length > limit && s.includes('\n')) s = s.slice(0, s.lastIndexOf('\n'));
+  if (cwd.length > 1) s = s.replaceAll(`${cwd}/`, '');
+  const lines = s
+    .replace(/\r\n?|[\u2028\u2029]/g, '\n')
+    .split('\n')
+    .map((l) =>
+      l
+        .replace(/\t/g, '  ')
+        .replace(/[\p{Cc}\p{Cf}]+/gu, ' ')
+        .trimEnd(),
+    );
+  const bad = (l: string): boolean => {
+    const low = l.toLowerCase();
+    // a date is no phone number
+    const t = l.replace(DATE, 'x');
+    return (
+      SECRET_PATTERNS.some((re) => re.test(t)) ||
+      banned.some((w) => w.length >= 3 && low.includes(w))
+    );
+  };
+  let key = false;
+  const drop = lines.map((l) => {
+    const edge = PEM.exec(l);
+    if (edge) key = edge[1] === 'BEGIN';
+    return key || !!edge || bad(l);
+  });
+  const alone = [...drop];
+  let last = -1; // the last line with text: a blank one between them hides nothing
+  lines.forEach((l, i) => {
+    if (!l.trim()) return;
+    if (last >= 0 && !alone[last] && !alone[i] && bad(`${lines[last]} ${l.trim()}`))
+      drop.fill(true, last, i + 1);
+    last = i;
+  });
+  const text = lines
+    .filter((_, i) => !drop[i])
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  const long = text.length > max;
+  return {
+    text: long ? `${text.slice(0, max - 1).trimEnd()}…` : text,
+    hidden: drop.includes(true),
+    cut: long || raw.length > limit,
+  };
+}
+
+/** What the state asks, field by field, ready for the wire. */
+export function askOfState(
+  st: AskState,
+  banned: readonly string[] = [],
+  cwd = '',
+): Omit<TerminalAsk, 'sessionId' | 'why' | 'copy'> {
+  const A = TERMINAL.ask;
+  let hidden = false;
+  let cut = false;
+  const take = (raw: unknown, max: number): string => {
+    const t = scrubText(raw, max, banned, cwd);
+    hidden ||= t.hidden;
+    cut ||= t.cut;
+    return t.text;
+  };
+  const line = (raw: unknown, max: number): string => take(raw, max).replace(/\s+/g, ' ');
+  const { open } = st;
+  const stamp = createHash('sha256')
+    .update(JSON.stringify(open ?? [st.saidId, st.said]))
+    .digest('hex')
+    .slice(0, 16);
+  let out: Pick<TerminalAsk, 'kind' | 'questions' | 'text'>;
+  if (open?.tool === 'AskUserQuestion') {
+    const all = Array.isArray(open.input.questions) ? open.input.questions.filter(isObj) : [];
+    cut ||= all.length > A.questions;
+    const questions = all.slice(0, A.questions).map((q): TerminalQuestion => {
+      const options = Array.isArray(q.options) ? q.options.filter(isObj) : [];
+      cut ||= options.length > A.options;
+      return {
+        text: take(q.question, A.question),
+        options: options.slice(0, A.options).flatMap((x) => {
+          const label = line(x.label, A.label);
+          const about = line(x.description, A.about);
+          return label ? [{ label, ...(about ? { about } : {}) }] : [];
+        }),
+        ...(q.multiSelect === true ? { many: true as const } : {}),
+      };
+    });
+    out = { kind: 'question', questions };
+  } else {
+    const text = open ? take(open.input.plan, A.plan) : take(st.said.join('\n\n'), A.said);
+    out = { kind: open ? 'plan' : 'said', ...(text ? { text } : {}) };
+  }
+  return {
+    stamp,
+    ...out,
+    ...(hidden ? { hidden: true as const } : {}),
+    ...(cut ? { cut: true as const } : {}),
   };
 }

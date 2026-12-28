@@ -15,6 +15,20 @@ export const TERMINAL = {
   titleMax: 60,
   /** Agent label of a session's main thread. */
   mainAgent: 'default',
+  /** TASK-763: copies of terminal jobs that may run at the same time. */
+  copies: 2,
+  /** What an opened job shows at most: characters, and options of a question. */
+  ask: {
+    questions: 4,
+    options: 6,
+    question: 600,
+    label: 120,
+    about: 240,
+    plan: 6000,
+    said: 4000,
+    /** The user's answer. */
+    answer: 8000,
+  },
   /** Island when no rule matches. */
   defaultIsland: 'coding' as ThemeId,
 } as const;

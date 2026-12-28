@@ -482,7 +482,7 @@ export const FLEET_MOCK = {
       agent: 'default',
       title: 'README düzeni',
       status: 'waiting',
-      tool: 'Write',
+      tool: 'ExitPlanMode',
       agoS: 1500,
       movedS: 660,
       turns: 7,

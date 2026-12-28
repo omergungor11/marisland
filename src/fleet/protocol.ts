@@ -81,11 +81,16 @@ export interface FleetSession {
   requestId: string;
   cwd: string;
   /**
-   * TASK-730: a Claude Code session the user runs in a terminal (subagents included). Strictly
-   * view-only: the bridge refuses every command for it, it has no lines, `cwd` is the project name
-   * (never a path) and `lastLine` the last tool name. `requestId` = the main thread's id.
+   * TASK-730: a Claude Code session the user runs in a terminal (subagents included). The bridge never
+   * writes to it and refuses every command for it but `terminal` (TASK-763, a copy goes on). It has no
+   * lines, `cwd` is the project name (never a path) and `lastLine` the last tool name. `requestId` = the
+   * main thread's id.
    */
   source?: 'terminal';
+  /** TASK-763, a terminal session: a copy of it goes on in this session, and it has not moved since. */
+  continued?: string;
+  /** TASK-763: it began as a copy of this terminal session. Set by the bridge only. */
+  from?: { id: string; title: string };
   /** Terminal sessions: last segment of the working directory. */
   projectName?: string;
   /** M43: the registered project this session works on (`FleetProject.id`). */
@@ -749,6 +754,64 @@ export type ChatEvent =
   /** The whole list again (TASK-750). */
   | { type: 'recipes'; recipes: FleetRecipe[]; broken?: true };
 
+/* ---------------------------------------------------------------- terminal jobs (TASK-763) */
+
+/** Why a terminal job cannot go on in the panel now (`CONTINUE.why`). */
+export type TerminalWhy =
+  /** Works right now, itself or a subagent of it. */
+  | 'working'
+  | 'subagent'
+  /** Its directory belongs to no registered project. */
+  | 'project'
+  /** Its directory is gone or cannot be written. */
+  | 'gone'
+  /** So many copies run already. */
+  | 'limit'
+  /** A copy of it runs already (`TerminalAsk.copy`). */
+  | 'copied';
+
+export interface TerminalQuestion {
+  /** '' = not shown (`hidden`). */
+  text: string;
+  options: { label: string; about?: string }[];
+  /** More than one option can be chosen. */
+  many?: true;
+}
+
+/**
+ * What a terminal job wants, read from its transcript when the user opens it and sent to that page only:
+ * never in a snapshot, a file or a log. Scrubbed and cut by `server/transcript.ts`. Text, never HTML.
+ */
+export interface TerminalAsk {
+  sessionId: string;
+  /** Changes with what the terminal says; `continue` names the one the user read. */
+  stamp: string;
+  /** `none`: nothing is read (it works, or it is a subagent). */
+  kind: 'question' | 'plan' | 'said' | 'none';
+  questions?: TerminalQuestion[];
+  /** `plan`: the plan; `said`: the last thing it wrote. Unset: there is none, or nothing of it is shown. */
+  text?: string;
+  /** Left out: it looks like a secret, a path or an address. */
+  hidden?: true;
+  /** Longer in the terminal. */
+  cut?: true;
+  why?: TerminalWhy;
+  copy?: FleetSession['id'];
+}
+
+/** Only from a page. `continue` starts a paid run: a copy of the conversation, never the original. */
+export type TerminalCommand = { type: 'terminal'; sessionId: string } & (
+  | { op: 'ask' }
+  /** `press`: a UUID of the panel per copy; the same one never starts a second copy. */
+  | { op: 'continue'; press: string; stamp: string; text: string }
+);
+
+/** Answers to one connection. */
+export type TerminalEvent =
+  | { type: 'terminal-ask'; ask: TerminalAsk }
+  /** The copy is this session. */
+  | { type: 'terminal-copy'; press: string; id: FleetSession['id'] };
+
 export type FleetEvent =
   | {
       type: 'snapshot';
@@ -770,6 +833,7 @@ export type FleetEvent =
       chat?: ChatState;
     }
   | KnowledgeEvent
+  | TerminalEvent
   | { type: 'schedules'; schedules: ScheduleState }
   | { type: 'studio'; studio: StudioState }
   /** Answers to one connection: the preview it asked for; the preview it approved is on disk. */
@@ -792,7 +856,7 @@ export type FleetEvent =
       message: string;
       command?: FleetCommand['type'];
       gateId?: string;
-      /** The session a refused `send` or `stop` named (TASK-748). */
+      /** The session a refused `send`, `stop` or `terminal` named (TASK-748). */
       sessionId?: string;
     };
 
@@ -820,6 +884,7 @@ export type FleetCommand =
   | ScheduleCommand
   | StudioCommand
   | KnowledgeCommand
+  | TerminalCommand
   | ChatCommand;
 
 /**

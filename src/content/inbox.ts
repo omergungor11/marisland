@@ -28,7 +28,7 @@ export const INBOX = {
   },
   ask: {
     /** `what`: `TERMINAL_VIEW.asking`. */
-    said: (what: string): string => `${what}, cevabını terminalde bekliyor.`,
+    said: (what: string): string => `${what}, cevabını buradan verebilirsin.`,
     elsewhere: 'Buradan cevaplanamaz. Cevabı işin açık olduğu terminalde ver.',
     open: 'İşe bak',
   },
