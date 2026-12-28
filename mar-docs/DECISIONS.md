@@ -2,6 +2,13 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-246: Dosyalar is one list, Ayarlar has the same settings as the map tools (TASK-760) — 2026-12-28
+
+**Dosyalar.** Projects, brands, notes, knowledge and reports are rows of one list (`fleet/files.ts`) with one search and a filter by kind; a row opens in the list's place. Paths, sizes, tags, cost and turns
+stand under "Teknik ayrıntılar". Old links open the same thing there; new ones are `dosyalar`, `dosyalar:<kind>`, `dosyalar:@ara,<text>`, `dosyalar:@proje,<id>`, `sessionlar:@goruntu`.
+**Ayarlar.** "Görüntü ve ses" draws the HUD's own rows and state (`mar-settings` event, `hud.ts`), not a copy.
+**Double click.** `guardSwap` in `ui/dom.ts` is the one helper for content that changes under the pointer; new screens use it.
+
 ## D-245: A job is given from the map; one approval path, one inbox (TASK-757, TASK-758) — 2026-12-28
 
 **Bugün** is a page of its own (`fleet/today.ts`): the waiting jobs, then at most five running and five finished ones. The board, its filters and "Durdur" are İşler's. A job opened from Bugün goes back there.
