@@ -81,7 +81,10 @@ export function createFleetUi(d: FleetUiDeps): FleetUi {
       if (cam.tier === 0 || focusTheme !== t) void cam.flyToIsland(isleOf(t));
     },
     onLayout: (l) => {
-      cam.setSafeInsets(deskInsets(l, window.innerWidth, window.innerHeight, FRAMING.hudInsets));
+      cam.setSafeInsets(
+        deskInsets(l, window.innerWidth, window.innerHeight, FRAMING.hudInsets),
+        !d.capture,
+      );
       h.setTopBar(l.barAt !== 'bottom');
       h.relayout();
     },

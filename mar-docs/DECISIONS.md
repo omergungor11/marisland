@@ -2,6 +2,13 @@
 
 > Every architectural/technology decision goes here. Newest on top.
 
+## D-244: Counts are jobs; a fitted view follows the free part of the screen (TASK-755, TASK-756) — 2026-12-28
+
+**Counts.** `fleet/counts.ts` is the only place that decides what waits, runs or finished today. It counts jobs; a job is in one group, waiting wins. An open terminal whose turn ended is in none.
+**Frame.** `admin=` links keep working: `sessionlar:@zamanli` and `@studyo` open under Ayarlar; projeler, hafiza, bilgi and raporlar under Dosyalar; `panel=admin` alone opens Bugün.
+**Camera.** The whole map, the postcard and an island are fitted again when a card opens or closes, as long as nobody moved the camera since (`setSafeInsets(…, follow)`, live only; captures keep
+their pose). An island sits in the middle of what is free, at most 1.3 times further away and never as far as the map tier. "Bütün harita" shows from tier 1 on, also on the public page.
+
 ## D-243: The panel opens on "Bugün", and a command box stays on the map (Phase 8) — 2026-12-28
 
 **Decision (user, from a clickable comparison of three directions).** Clarity comes first. Panel closed: the whole map, one text box and three counts. Panel open: a named menu (Bugün, İşler,

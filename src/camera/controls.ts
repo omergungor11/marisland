@@ -8,7 +8,9 @@ import { DEG, clamp } from '../core/math/index.ts';
 import type { Emitter, AppEvents } from '../core/events.ts';
 import { angleDelta, nearestNorth } from '../ui/hud-math.ts';
 import {
+  clearOfInsets,
   framePose,
+  isHeroIsland,
   islandPose,
   ladderPose,
   overviewPose as fitOverview,
@@ -68,8 +70,11 @@ export interface CameraSystem extends System {
   /**
    * Screen margins (CSS px) the fitted presets keep their content out of — the HUD dock and
    * label row when the HUD is on (`FRAMING.hudInsets`), else `FRAMING.bareInsets`.
+  /**
+   * `follow`: a fitted view nobody has moved since (the whole map, the postcard, an island) is
+   * fitted again, so a panel that opens over it does not hide it.
    */
-  setSafeInsets(insets: SafeInsets): void;
+  setSafeInsets(insets: SafeInsets, follow?: boolean): void;
 }
 
 const _target = new THREE.Vector3();
@@ -119,6 +124,16 @@ export function createCameraSystem(
   let suspended = false;
   let flying = false;
   let insets: SafeInsets = FRAMING.bareInsets;
+  /** The fitted view applied last, and where it put the camera (end of its transition). */
+  let fitted: { make: () => Pose; pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  const applyFitted = (make: () => Pose, t: boolean): void => {
+    apply(make(), t);
+    fitted = {
+      make,
+      pos: controls.getPosition(new THREE.Vector3(), true),
+      target: controls.getTarget(new THREE.Vector3(), true),
+    };
+  };
   const viewport = (): Viewport => {
     const height = dom.clientHeight || window.innerHeight || 1;
     return { width: height * camera.aspect, height, insets };
@@ -229,12 +244,12 @@ export function createCameraSystem(
       const [kind, arg] = splitPreset(preset);
       switch (kind) {
         case 'overview': {
-          const p = overviewPose();
-          lookFromOrbit(controls, p.tx, p.ty, p.tz, p.dist, p.pitch, p.az, t);
+          applyFitted(overviewPose, t);
+          if (t) startFly();
           break;
         }
         case 'postcard': {
-          apply(postcardPose(), t);
+          applyFitted(postcardPose, t);
           break;
         }
         case 'island': {
@@ -367,7 +382,12 @@ export function createCameraSystem(
       if (!isl) return false;
       const t = !reduced;
       // keep the heading
-      apply(islandPose(isl, view(), viewport(), controls.azimuthAngle / DEG), t);
+      const az = controls.azimuthAngle / DEG;
+      applyFitted(() => {
+        const p = islandPose(isl, view(), viewport(), az);
+        // the hero framing keeps clear of the insets itself
+        return isHeroIsland(isl) ? p : clearOfInsets(p, view(), viewport());
+      }, t);
       controls.normalizeRotations();
       if (t) startFly();
       else controls.update(0);
@@ -415,8 +435,21 @@ export function createCameraSystem(
     setSuspended(on) {
       suspended = on;
     },
-    setSafeInsets(i) {
+    setSafeInsets(i, follow = false) {
+      const same =
+        i.left === insets.left &&
+        i.right === insets.right &&
+        i.top === insets.top &&
+        i.bottom === insets.bottom;
       insets = i;
+      if (!follow || same || suspended || !fitted) return;
+      const moved =
+        controls.getPosition(_pos, true).distanceTo(fitted.pos) +
+        controls.getTarget(_target, true).distanceTo(fitted.target);
+      if (moved > CAMERA_MOVE.followSlack * controls.distance) return void (fitted = null);
+      applyFitted(fitted.make, !reduced);
+      if (reduced) controls.update(0);
+      else startFly();
     },
     setFov(deg) {
       camera.fov = clamp(deg, CAMERA.photoFov[0], CAMERA.photoFov[1]);

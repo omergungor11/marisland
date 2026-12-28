@@ -46,6 +46,7 @@ export const DESK_CSS = `
 .mar-desk .mar-dock .mar-tools-btn{width:${L.bar.tools}px;height:${L.bar.h}px;justify-content:center;padding:0 10px;}
 .mar-desk .mar-dock .mar-panel-btn{display:none;}
 .mar-desk .mar-dial .mar-tip{left:0;transform:none;bottom:auto;top:calc(100% + 8px);z-index:1;}
+.mar-desk:not(.mar-bar-low):not(.mar-bar-top):not(.mar-bar-off) .mar-pill.mar-whole{top:${L.bar.under + L.bar.h + 8}px;}
 .mar-desk.mar-bar-low .mar-dial .mar-tip{top:auto;bottom:calc(100% + 8px);}
 .mar-desk .mar-tools,.mar-desk .mar-sheet{left:var(--mar-bar-l);bottom:auto;top:calc(var(--mar-bar-t) + ${L.bar.h + 8}px);transform:none;}
 .mar-desk.mar-bar-top .mar-tools,.mar-desk.mar-bar-top .mar-sheet{left:auto;right:var(--mar-bar-r);}

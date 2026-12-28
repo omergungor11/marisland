@@ -47,6 +47,12 @@ export const CAMERA_MOVE = {
   snapSeconds: 0.4,
   /** camera-controls smoothTime for fly-tos (≈ flyToSeconds / 3.5, critically damped). */
   flySmoothTime: 0.45,
+  /** A fitted view moved by more than this share of its distance is the user's own view now. */
+  followSlack: 0.02,
+  /** An island beside an open panel: at most this much further away, so its detail stays. */
+  clearMaxScale: 1.3,
+  /** … and not as far as the map tier begins on the way down (380 less its hysteresis). */
+  clearMaxDist: 335,
   /** Island fly-to: sphere radius × this, distance clamp (u). */
   islandFitScale: 1.35,
   islandMaxDist: 380,

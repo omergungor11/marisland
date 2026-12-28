@@ -76,6 +76,8 @@ export const HUD_COPY = {
   /** No sound is made yet: the row says so and cannot be pressed. */
   soundOff: 'Henüz yok',
   compass: 'Pusula: kuzeye dön',
+  /** On screen while the camera is down at an island. */
+  whole: 'Bütün harita',
   time: 'Günün saati',
   timeTip: 'Saat: sürükle, kaydır ya da tıkla',
   flyTo: (name: string): string => `${name} adasına git`,

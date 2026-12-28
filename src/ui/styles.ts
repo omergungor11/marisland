@@ -122,6 +122,8 @@ export const HUD_CSS = `
 .mar-hud .mar-pill.mar-on{background:${UI.secondary};}
 .mar-pill svg{display:block;}
 .mar-pill{position:relative;}
+.mar-hud .mar-pill.mar-whole{position:absolute;left:16px;top:60px;height:40px;padding:0 14px 0 10px;gap:6px;z-index:5;}
+.mar-hud:not(.mar-hud-on) .mar-whole,.mar-panel-photo .mar-whole,.mar-panel-edit .mar-whole,.mar-bar-off .mar-whole{display:none;}
 @media (hover:hover){.mar-hud .mar-pill:hover{filter:brightness(.97);}}
 .mar-tools{position:absolute;left:50%;bottom:${16 + 64 + 14}px;transform:translateX(-50%);z-index:6;width:264px;max-width:calc(100vw - 24px);padding:6px;border-radius:18px;background:${UI.surface};box-shadow:${lip},${soft};pointer-events:auto;}
 .mar-tools[hidden]{display:none;}

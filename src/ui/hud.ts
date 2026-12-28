@@ -44,6 +44,8 @@ export interface HudActions {
   onTour(on: boolean): void;
   /** Compass click: back to north. */
   onCompass(): void;
+  /** Back up to the whole map. */
+  onWhole(): void;
   onLabel(name: string): void;
   onQuality(q: Quality): void;
   onReducedMotion(on: boolean): void;
@@ -100,6 +102,8 @@ export interface Hud {
   setLabelAvoid(boxes: (() => readonly Box[]) | null): void;
   /** The row stands where `deskLayout().bar` says (it is an avoid box then) instead of the bottom. */
   setTopBar(on: boolean): void;
+  /** The camera is down at an island: the way back to the whole map shows. */
+  setAway(on: boolean): void;
   /** Lay the labels out again with the last `update` arguments (an avoid box appeared / moved). */
   relayout(): void;
   /** Hide everything for clean screenshots (key `h`); a ghost button brings it back. */
@@ -183,6 +187,7 @@ export function createHud(
         <path d="M32 47 L37.5 32 L26.5 32 Z" fill="${UI.muted}" stroke="${UI.muted}" stroke-width="2" stroke-linejoin="round"/>
         <circle cx="32" cy="32" r="3" fill="${UI.surface}" stroke="${UI.ink}" stroke-width="1.5"/></g></svg>
     </button>
+    <button class="mar-pill mar-whole" type="button" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>${T.whole}</span></button>
     <div class="mar-labels"></div>
     <div class="mar-dock" role="toolbar" aria-label="${T.toolbar}">
       <div class="mar-dial mar-pop" role="slider" tabindex="0" aria-label="${T.time}" aria-valuemin="0" aria-valuemax="24" style="animation-delay:0ms">
@@ -229,6 +234,7 @@ export function createHud(
   const dialArm = q<HTMLElement>('.mar-dial-arm');
   const dialIcon = q<HTMLElement>('.mar-dial-icon');
   const settings = q<HTMLElement>('.mar-settings');
+  const wholeBtn = q<HTMLButtonElement>('.mar-whole');
   const toolsBtn = q<HTMLButtonElement>('[data-action="tools"]');
   const toolsEl = q<HTMLElement>('.mar-tools');
   const toolRows = [...toolsEl.querySelectorAll<HTMLButtonElement>('.mar-tool-row')];
@@ -348,6 +354,10 @@ export function createHud(
   on(compassBtn, 'click', () => {
     press(compassBtn);
     actions.onCompass();
+  });
+  on(wholeBtn, 'click', () => {
+    press(wholeBtn);
+    actions.onWhole();
   });
 
   // ---- time dial: drag / scroll / tap / keys
@@ -743,6 +753,9 @@ export function createHud(
     },
     setLabelAvoid(boxes) {
       labelAvoid = boxes;
+    },
+    setAway(on) {
+      wholeBtn.hidden = !on;
     },
     setTopBar(on) {
       topBar = on;

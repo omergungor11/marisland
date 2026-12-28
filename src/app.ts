@@ -1052,6 +1052,7 @@ export async function boot(): Promise<void> {
             hud?.setState({ tour: tour.active }); // a refused start (intro) stays unlit
           },
           onCompass: () => cam.resetNorth(),
+          onWhole: () => cam.applyPreset('overview', true),
           onLabel: (name) => {
             void cam.flyToIsland(name);
             // with a fleet the island's list card opens beside it (TASK-756)
@@ -1115,6 +1116,8 @@ export async function boot(): Promise<void> {
       );
       hud.setWorld(testScene.cameraWorld, ISLAND_ACCENTS);
       appScope.defer(() => hud?.dispose());
+      hud.setAway(cam.tier > 0);
+      appScope.defer(events.on('tierChanged', ({ tier }) => hud?.setAway(tier > 0)));
       // ---- edit panel (TASK-221): drives the live world's edit mode; `E` / Esc / the brush
       // button / Done / photo mode all meet in `editModeChanged` ↔ `openPanel`. Capture has no
       // edit mode: `panel=edit[:tool]` shows a static panel (fixed tool, the log's change count).

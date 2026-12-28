@@ -414,6 +414,24 @@ export function islandPose(
 }
 
 /**
+ * The same look with its target in the middle of the free part of the screen (`vp.insets`: the HUD,
+ * the command card, an open panel) instead of the middle of the canvas, a little further away when
+ * that part is small.
+ */
+export function clearOfInsets(p: Pose, view: View, vp: Viewport): Pose {
+  const { left, right, top, bottom } = vp.insets;
+  const free = Math.min(vp.width - left - right, vp.height - top - bottom);
+  const back = p.dist * clamp(vp.height / Math.max(1, free), 1, CAMERA_MOVE.clearMaxScale);
+  const dist = Math.max(p.dist, Math.min(back, CAMERA_MOVE.clearMaxDist));
+  // world units per px at the target
+  const px = (2 * dist * Math.tan((view.fov * DEG) / 2)) / vp.height;
+  const side = ((left - right) / 2) * px;
+  const down = (((top - bottom) / 2) * px) / Math.sin(p.pitch * DEG);
+  const [s, c] = [Math.sin(p.az * DEG), Math.cos(p.az * DEG)];
+  return { ...p, dist, tx: p.tx - c * side - s * down, tz: p.tz + s * side - c * down };
+}
+
+/**
  * Zoom-ladder pose (D-031, `cam=ladder:<island>:<dist>`; also the tour's `ladder` stops): fixed
  * pitch, the village frame's heading (camera over the water), target on the frame anchor —
  * shifted per island (`FRAMING.ladder.shift`) and slid toward the camera along the heading until

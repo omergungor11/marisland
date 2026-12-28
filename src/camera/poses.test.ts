@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { generateWorld, heightAt, type WorldData } from '../world/index.ts';
 import { FRAMING } from '../content/camera.ts';
 import { TIERS } from '../content/tiers.ts';
+import { tierForDistance } from '../detail/tier.ts';
 import { islandFrames } from './frames.ts';
 import { fractionInFrame, projectNdc, ringPoints, type View } from './framing.ts';
 import {
+  clearOfInsets,
   findIsland,
   framePose,
   heroPose,
@@ -260,5 +262,33 @@ describe('island lookup by theme (TASK-308)', () => {
     expect(findIsland(bare, 'Marketing')?.archetypeName).toBe('Beacon Rock');
     expect(findIsland(cw, cw.islands[2].name)).toBe(cw.islands[2]);
     expect(findIsland(cw, 'nope')).toBeUndefined();
+  });
+});
+
+describe('clearOfInsets', () => {
+  const pose = { tx: 40, ty: 3, tz: -25, dist: 260, pitch: 48, az: 30 };
+  const view: View = { fov: 35, aspect: 1512 / 860 };
+  it.each([
+    ['full panel', { left: 16, right: 942, top: 16, bottom: 84 }],
+    ['command card and island card', { left: 16, right: 440, top: 84, bottom: 236 }],
+  ])('puts the old target in the middle of what is free: %s', (_, insets) => {
+    const p = clearOfInsets(pose, view, { width: 1512, height: 860, insets });
+    projectNdc(p, view, { x: pose.tx, y: pose.ty, z: pose.tz }, o);
+    const x = ((o.x + 1) / 2) * 1512;
+    const y = ((1 - o.y) / 2) * 860;
+    expect(Math.abs(x - (insets.left + 1512 - insets.right) / 2)).toBeLessThan(40);
+    expect(Math.abs(y - (insets.top + 860 - insets.bottom) / 2)).toBeLessThan(40);
+    expect(p.dist).toBeGreaterThan(pose.dist);
+  });
+  it('stays in the island tier, however big the island', () => {
+    const insets = { left: 16, right: 942, top: 16, bottom: 84 };
+    const p = clearOfInsets({ ...pose, dist: 300 }, view, { width: 1512, height: 860, insets });
+    expect(tierForDistance(p.dist, 0)).toBe(1);
+  });
+  it('leaves the pose alone when nothing covers the canvas', () => {
+    const insets = { left: 0, right: 0, top: 0, bottom: 0 };
+    const p = clearOfInsets(pose, view, { width: 1512, height: 860, insets });
+    for (const k of ['tx', 'ty', 'tz', 'dist', 'pitch', 'az'] as const)
+      expect(p[k]).toBeCloseTo(pose[k], 6);
   });
 });
