@@ -110,10 +110,6 @@ export interface JobView {
 const name = (t: FleetIsland): string => THEMES[t].displayName;
 const dot = (text: string): string => (/[.!?…]$/.test(text) ? text : `${text}.`);
 
-/** Never the bare word "default". */
-export const agentText = (s: Pick<FleetSession, 'source' | 'agent' | 'projectName'>): string =>
-  !isTerminal(s) && s.agent === 'default' ? P.agent : whoOf(s);
-
 export const kindOf = (job: Job): JobKind =>
   job.column === 'waiting'
     ? 'waiting'
@@ -263,7 +259,7 @@ const detailOf = (it: JobWait): string =>
 function techOf(s: FleetSession, now: number, tzMin: number, single: boolean): StepTech {
   const long = longRunning(s, now, LONG);
   const facts: Fact[] = [
-    [N.agent, agentText(s)],
+    [N.agent, whoOf(s)],
     ...(s.model ? [[N.model, s.model] as const] : []),
     [N.time, long === null ? sessionSpan(s, now) : P.long(sessionSpan(s, now))],
     ...(isTerminal(s)

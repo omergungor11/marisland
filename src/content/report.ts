@@ -60,7 +60,7 @@ export const REPORT = {
     day: 'Karşılaştırma önceki günün tamamıyla.',
     week: 'Karşılaştırma önceki 7 günle.',
     panelOnly:
-      'Önceki dönemde terminal verisi kısmi: karşılaştırma yalnız panelden verilen işlerle yapılır.',
+      'Önceki dönemin terminal işleri eksik: karşılaştırma yalnız panelden verilen işlerle yapılır.',
   },
   chart: {
     title: 'Başka bir güne bak',
@@ -108,10 +108,9 @@ export const REPORT = {
     title: 'Kapsam',
     off: 'Terminal izleme kapalı: rapor yalnız panelden verilen işleri sayar.',
     partial: (hours: number): string =>
-      `Terminal verisi kısmi: bridge yalnız son ${hours} saatin terminal işlerini listeler.`,
-    capped: (n: number): string =>
-      `Terminal verisi kısmi: bridge en çok ${n} terminal işi listeler.`,
-    unknown: 'Terminal verisi kısmi olabilir: bridge yalnız son saatleri listeler.',
+      `Terminal işleri eksik olabilir: yalnız son ${hours} saatinkiler görünür.`,
+    capped: (n: number): string => `Terminal işleri eksik olabilir: en çok ${n} tanesi görünür.`,
+    unknown: 'Terminal işleri eksik olabilir: yalnız son saatlerdekiler görünür.',
   },
   file: { prefix: 'marisland-rapor', fleet: 'filo', day: 'gun', week: 'hafta' },
   md: {

@@ -16,6 +16,7 @@ import { studioIsland } from '../fleet/studio-view.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import type { BoardContext } from './board-context.ts';
 import { put, setHtml, typedIn } from './dom.ts';
+import { missing } from './how.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
@@ -122,10 +123,10 @@ export function createStudioView(o: BoardContext): StudioView {
       ? // never connected: the line above says so already
         offline()
         ? ''
-        : `<div class="mar-astate"><p>${esc(S.how.old)}</p></div>`
+        : `<div class="mar-astate">${missing(S.how.old, 'old')}</div>`
       : st.enabled
         ? ''
-        : `<div class="mar-stu-off"><b>${esc(S.how.title)}</b><p>${esc(S.how.text)}</p><p><code>${esc(S.how.command)}</code></p><p>${esc(S.how.or)}</p><p><code>${esc(S.how.config)}</code></p></div>`;
+        : `<div class="mar-stu-off"><b>${esc(S.how.title)}</b>${missing(S.how.text, 'studio')}</div>`;
 
   const itemHtml = (x: StudioItem, enabled: boolean): string => {
     const key = keyOf(x);
@@ -378,7 +379,12 @@ export function createStudioView(o: BoardContext): StudioView {
       lines.push([said.bad ? 'bad' : 'ok', said.text]);
     setHtml(
       notes,
-      lines.map(([k, l]) => `<p class="mar-sch-note" data-n="${k}">${esc(l)}</p>`).join(''),
+      lines
+        .map(
+          ([k, l]) =>
+            `<div class="mar-sch-note" data-n="${k}">${l === S.offline ? missing(l, 'program') : `<p>${esc(l)}</p>`}</div>`,
+        )
+        .join(''),
     );
     isles.hidden = !st;
     setHtml(

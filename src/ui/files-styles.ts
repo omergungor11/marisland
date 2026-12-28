@@ -33,10 +33,10 @@ export const FILES_CSS = `
 .mar-fl-kinds em:empty{display:none;}
 .mar-fl-kinds button[aria-pressed="true"]{background:${UI.ink};color:#FFFFFF;}
 .mar-fl-kinds button[aria-pressed="true"] em{color:#FFFFFFCC;}
+.mar-fl-top .mar-fl-btn{flex:none;}
 .mar-fl .mar-fl-what{padding:0 10px 8px;max-width:64ch;font:600 14px/1.5 ${nun};color:${quiet};}
 .mar-fl-off{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0 10px 12px;padding:12px 16px;border-radius:14px;background:${amber};font:700 14.5px/1.5 ${nun};}
-.mar-fl-off p{flex:1 1 260px;}
-.mar-fl-off code{padding:1px 6px;border-radius:6px;background:#FFFFFF;font:600 14px/1.4 ${mono};}
+.mar-fl-off>div{flex:1 1 260px;}
 .mar-fl-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px 10px;align-items:start;width:100%;min-height:44px;padding:9px 10px;border:0;border-radius:12px;background:none;color:${UI.ink};text-align:left;cursor:pointer;}
 .mar-fl-disc{grid-area:1/1;flex:none;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:${quiet};color:#FFFFFF;}
 .mar-fl-disc svg{width:13px;height:13px;display:block;}
@@ -122,11 +122,13 @@ export const FILES_CSS = `
 @media (hover:hover){.mar-fl-row:hover,.mar-fl-hits button:hover,.mar-fl-btn:not(.mar-fl-go,.mar-fl-danger):hover,.mar-fl-back:hover,.mar-fl-link:hover,.mar-fl-kinds button:not([aria-pressed="true"]):hover{background:#3B3A5A1F;}.mar-fl-btn.mar-fl-go:hover,.mar-fl-btn.mar-fl-danger:hover{filter:brightness(1.2);}}
 @media (pointer:coarse){.mar-fl-btn,.mar-fl-back,.mar-fl-kinds button{min-height:40px;}}
 @container (max-width:560px){
-  .mar-fl-top{align-items:center;}
-  .mar-fl-top p{font-size:14px;}
-  .mar-fl-find{grid-template-columns:minmax(0,1fr);}
-  .mar-fl-owner{max-width:none;}
-  .mar-fl-find{position:static;}
+  .mar-fl-top{align-items:center;padding-bottom:6px;}
+  .mar-fl-top p{font-size:14px;line-height:1.35;}
+  .mar-fl-top p span{display:none;}
+  .mar-fl-find{position:static;grid-template-columns:minmax(0,1fr) 100px;padding-bottom:8px;}
+  .mar-fl-owner{max-width:none;padding:0 6px;}
+  .mar-fl-kinds{flex-wrap:nowrap;margin:0 -10px;padding:0 10px;overflow-x:auto;scrollbar-width:none;}
+  .mar-fl-kinds button{flex:none;padding:0 12px;}
   .mar-facts div{grid-template-columns:84px minmax(0,1fr);}
 }
 /* Ayarlar → Görüntü ve ses */
@@ -135,8 +137,6 @@ export const FILES_CSS = `
 .mar-look-rows{display:contents;}
 .mar-look .mar-wide{order:1;flex:none;margin-top:16px;}
 .mar-look .mar-look-hint{order:2;}
-.mar-look .mar-switch{height:32px;width:52px;}
-.mar-look .mar-switch i{top:5px;}
 .mar-look p{margin:0 0 10px;font:600 14.5px/1.5 ${nun};color:${quiet};}
 .mar-look .mar-row{min-height:52px;border-bottom:1.5px solid #3B3A5A12;}
 .mar-look .mar-row em{font:700 14px/1.2 ${nun};color:${quiet};}

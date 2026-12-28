@@ -13,6 +13,7 @@ import { createCommand } from './command.ts';
 import { coveredBoxes, deskLayout, type Box, type DeskLayout } from './desk-layout.ts';
 import { createDockTerm } from './dock-term.ts';
 import { createGive, type Give } from './give.ts';
+import { howTo } from './how.ts';
 import { createInspector, type Inspector } from './inspector.ts';
 import { createTimelineDock } from './timeline-dock.ts';
 
@@ -222,7 +223,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
   const command = createCommand(root, {
     counts: () => {
       const now = o.now();
-      return storeCounts(store, now, tzMin(now));
+      return storeCounts(store, now, tzMin(now), inspector.archived());
     },
     onWaiting: (byKey) => inspector.open({ kind: 'inbox' }, byKey),
     onJobs: (byKey) => inspector.showBoard('sessionlar', byKey),
@@ -279,7 +280,7 @@ export function createDesk(root: HTMLElement, o: DeskOptions): Desk {
     keyCard.hidden = !on;
     const K = FLEET_KEY_CARD;
     keyCard.innerHTML = on
-      ? `<div class="mar-astate"><b>${K.title}</b>${K.lines.map((l) => `<p>${l}</p>`).join('')}</div>`
+      ? `<div class="mar-astate"><b>${K.title}</b>${K.lines.map((l) => `<p>${l}</p>`).join('')}${howTo('program')}</div>`
       : '';
     root.classList.toggle('mar-nokey', on);
   }

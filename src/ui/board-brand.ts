@@ -16,6 +16,7 @@ import type { BoardContext } from './board-context.ts';
 import { diffHtml } from './board-studio.ts';
 import { markFacts, sourcesHtml } from './brand-marks.ts';
 import { put, setHtml, typedIn } from './dom.ts';
+import { missing } from './how.ts';
 import { escHtml as esc, renderMd } from './md.ts';
 
 /**
@@ -126,7 +127,8 @@ export function createBrandView(
     const note = (kind: string, text: string, acts = ''): string =>
       `<div class="mar-sch-note" data-n="${kind}">${esc(text)}${acts ? `<div class="mar-fl-acts">${acts}</div>` : ''}</div>`;
     const out: string[] = [];
-    if (offline()) out.push(note('bad', B.offline));
+    if (offline())
+      out.push(`<div class="mar-sch-note" data-n="bad">${missing(B.offline, 'program')}</div>`);
     else if (waiting) out.push(note('warn', B.waiting));
     if (said && !offline()) out.push(note(said.bad ? 'bad' : 'ok', said.text));
     if (formOpen || shown || !k) return out.join('');
@@ -187,7 +189,7 @@ export function createBrandView(
     const acts = `<div class="mar-fl-acts mar-brand-acts">${button('edit', B.edit)}${learn ? button('learn', B.learn, true, k.running) : ''}</div>`;
     const how = learn
       ? `<p class="mar-stu-what">${esc(B.learnNote(B.run.budgetUsd, B.run.timeoutMs / 60_000))}</p>`
-      : `<div class="mar-stu-off"><p>${esc(B.off.text)}</p><p><code>${esc(B.off.command)}</code></p></div>`;
+      : `<div class="mar-stu-off">${missing(B.off, 'chat')}</div>`;
     const body = k.text
       ? `<div class="mar-brand-secs">${SECTION_IDS.map((id) => {
           const m = markFacts(renderMd(lineByLine(s[id])));

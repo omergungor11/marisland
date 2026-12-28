@@ -1,3 +1,4 @@
+import { PROGRAM } from './program.ts';
 import type { FleetReport } from '../fleet/protocol.ts';
 import type { ThemeId } from '../world/types.ts';
 import type { StatusGlyph } from './fleet.ts';
@@ -94,7 +95,7 @@ export const REASON = {
     [/^exit /, 'Claude beklenmedik biçimde kapandı'],
     [/^(stopped by user|durduruldu)$/, 'sen durdurdun'],
     [/^out-of-bounds write/, 'izin verilen klasörün dışına yazdı'],
-    [/^bridge restarted$/, 'bridge yeniden başladı'],
+    [/^bridge restarted$/, PROGRAM.restarted],
     [/max_turns/, 'tur sınırına ulaşıldı'],
     [/max_budget/, 'harcama sınırına ulaşıldı'],
     [/^error_during_execution/, 'çalışırken bir sorun çıktı'],
@@ -119,8 +120,8 @@ export const TERMINAL_VIEW = {
     agent: 'Agent',
     started: 'Başladı',
   },
-  subs: (n: number): string => `Subagent’lar · ${n}`,
-  noSubs: 'Bu iş subagent çalıştırmadı.',
+  subs: (n: number): string => `Yardımcı agent’lar · ${n}`,
+  noSubs: 'Bu iş yardımcı agent çalıştırmadı.',
 } as const;
 
 /** TASK-744: the İşler tab (`fleet/jobs.ts`, `ui/board-jobs.ts`): words and numbers. */
@@ -163,7 +164,7 @@ export const JOBS = {
   pinnedTag: 'Sabit',
   routePaused: (why: string): string => (why ? `Plan duraklatıldı: ${why}` : 'Plan duraklatıldı.'),
   routeCut: 'Plan yarıda kaldı; sen devam ettirene kadar bekler.',
-  notSent: 'Gönderilemedi: bridge bağlantısı yok.',
+  notSent: `Gönderilemedi. ${PROGRAM.offline}`,
   reply: {
     label: (title: string): string => `Devamını iste: ${title}`,
     placeholder: 'Bu işin devamında ne yapılsın?',
@@ -430,7 +431,8 @@ export const SESSION_VIEW = {
     less: 'daha az',
     older: (n: number): string => `${n} eski adımı göster`,
     /** Lines before the window the panel asks for. */
-    cut: (n: number): string => `İlk ${n} satır burada yok, bridge’in kaydında duruyor.`,
+    cut: (n: number): string =>
+      `İlk ${n} satır burada yok, panelin bilgisayarında kayıtlı duruyor.`,
     toEnd: 'Sona git',
     unread: (n: number): string => `${n} yeni satır`,
   },
@@ -458,10 +460,10 @@ export const SESSION_VIEW = {
       handoff: 'Verdiği iş sürüyor. Taslağın burada durur, bitince gönderebilirsin.',
       approval: 'Önce onayını bekliyor. Taslağın burada durur.',
     },
-    lost: 'Bridge bağlantısı koptu. Taslağın burada durur, bağlanınca gönderebilirsin.',
-    refused: (why: string): string => `Bridge kabul etmedi: ${why}`,
+    lost: `${PROGRAM.offline} Taslağın burada durur.`,
+    refused: (why: string): string => `Kabul edilmedi: ${why}`,
     stopRefused: (why: string): string => `Durdurulamadı: ${why}`,
-    unanswered: 'Bridge henüz cevap vermedi. İş başlamadıysa yeniden gönderebilirsin.',
+    unanswered: 'Henüz cevap gelmedi. İş başlamadıysa yeniden gönderebilirsin.',
   },
   /** A sent prompt without an answer this long may be sent again (ms). */
   ackMs: 15_000,

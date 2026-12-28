@@ -2,6 +2,7 @@
  * The frame of the fleet panel and the HUD around it (Phase 8 TASK-756, D-243): Turkish copy of the
  * command card, the menu and "Harita araçları". Sizes: `DESK.layout`. Pure data.
  */
+import { PROGRAM } from './program.ts';
 import type { WeatherName } from '../core/params.ts';
 
 /** Sections of the full panel, in menu order; the last one stands at the bottom. */
@@ -21,7 +22,6 @@ export const FRAME = {
   ] as const satisfies readonly (readonly [FrameSection, string])[],
   /** Said after the section's name when something waits. */
   waiting: (n: number): string => `${n} iş seni bekliyor`,
-  filesLabel: 'Dosya türü',
   settingsLabel: 'Ayar türü',
   /** The İşler button that swaps the list for the timeline, and back. */
   toLine: 'Zaman çizelgesi',
@@ -133,10 +133,9 @@ export const GIVE = {
   },
   /** One sentence: what is missing, and what to do. */
   blocked: {
-    offline:
-      'Bridge’e bağlantı yok, şimdi iş verilemez: bridge’i başlat ve terminalde yazan bağlantıyı aç.',
-    old: 'Bu bridge yazıyla iş almayı bilmiyor: güncel kodla yeniden başlat.',
-    off: 'Yazıyla iş vermek şu an kapalı: açmak için bridge’i FLEET_CHAT=1 ile yeniden başlat.',
+    offline: PROGRAM.offline,
+    old: PROGRAM.old,
+    off: PROGRAM.chatOff,
   },
   own: { go: 'İşi bir adaya kendin ver', head: 'Hangi adaya?', back: 'Geri' },
   /** The page in the panel. */

@@ -169,7 +169,7 @@ export function windowOf(
   count: number,
   top: number,
   height: number,
-  rowPx = D.rowPx,
+  rowPx: number = D.rowPx,
   overscan = D.overscan,
 ): [number, number] {
   const to = Math.min(count, Math.max(0, Math.ceil((top + height) / rowPx) + overscan));

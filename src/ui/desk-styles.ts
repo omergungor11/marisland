@@ -42,7 +42,9 @@ export const DESK_CSS = `
 .mar-desk .mar-dock{left:var(--mar-bar-l);top:var(--mar-bar-t);bottom:auto;transform:none;max-width:none;flex-wrap:nowrap;gap:${L.bar.gap}px;}
 .mar-desk.mar-bar-off .mar-dock,.mar-desk.mar-bar-off .mar-compass,.mar-desk.mar-bar-off .mar-tools,.mar-desk.mar-bar-off .mar-settings{display:none;}
 .mar-desk .mar-dock .mar-dial{--d:${L.bar.dial}px;}
-.mar-desk .mar-dock .mar-dial-time{font-size:10.5px;letter-spacing:0;}
+/* the smaller dial keeps its time readable: a thinner ring */
+.mar-desk .mar-dock .mar-dial-face{inset:calc(var(--d) * .1);}
+.mar-desk .mar-dock .mar-dial-time{font-size:13px;letter-spacing:0;}
 .mar-desk .mar-dock .mar-dial-icon{width:16px;height:16px;left:-8px;top:calc(var(--d) * -.414 - 8px);}
 .mar-desk .mar-dock .mar-dial-icon svg{width:16px;height:16px;}
 .mar-desk .mar-dock .mar-tools-btn{width:${L.bar.tools}px;height:${L.bar.h}px;justify-content:center;padding:0 10px;}
@@ -55,7 +57,7 @@ export const DESK_CSS = `
 .mar-desk.mar-bar-low .mar-tools,.mar-desk.mar-bar-low .mar-sheet{top:auto;bottom:calc(var(--mar-bar-b) + 8px);}
 .mar-desk.mar-panel-settings .mar-settings{transform:none;}
 .mar-hud .mar-compass{right:calc(16px + var(--mar-cshift,0px));}
-.mar-badge{position:absolute;right:-3px;top:-3px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:${C.mine};box-shadow:0 0 0 2px ${UI.surface};font:800 12px/20px ${nun};color:${UI.ink};}
+.mar-badge{position:absolute;right:-3px;top:-3px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:${C.mine};box-shadow:0 0 0 2px ${UI.surface};font:800 13px/20px ${nun};color:${UI.ink};}
 .mar-badge[hidden]{display:none;}
 /* the map says only the island's name: the rest is on its card */
 .mar-desk .mar-label-sub{display:none;}
@@ -75,7 +77,7 @@ export const DESK_CSS = `
 @media (hover:hover){.mar-hud .mar-cmd-counts button:hover{filter:brightness(.95);}}
 .mar-cmd-short{padding:12px;}
 /* a step to read has the low card to itself */
-.mar-cmd-high.mar-cmd-short .mar-cmd-counts{display:none;}
+.mar-cmd-high.mar-cmd-short:not(:has([data-step="blocked"])) .mar-cmd-counts{display:none;}
 .mar-cmd>.mar-give{flex:1 1 auto;min-height:0;}
 .mar-cmd-phone .mar-cmd-counts{gap:6px;}
 .mar-hud .mar-cmd-phone .mar-cmd-counts button{flex:1 1 0;padding:0 4px;font-size:14px;}
@@ -86,7 +88,7 @@ ${GIVE_CSS}
 /* timeline (İşler) and the terminal strip */
 .mar-tl{box-sizing:border-box;padding:0 ${L.padX}px;}
 .mar-line{height:100%;overflow-y:auto;padding-top:8px;scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;}
-.mar-line .mar-tl{border-radius:14px;background:#FFFFFF66;}
+.mar-line .mar-tl{max-width:100%;border-radius:14px;background:#FFFFFF66;}
 .mar-strip.mar-tl{display:flex;flex-direction:column;}
 .mar-strip.mar-tl[hidden]{display:none;}
 .mar-strip .mar-tl-head{flex:none;}
@@ -106,22 +108,24 @@ ${GIVE_CSS}
 .mar-tl .mar-tl-head .mar-tl-spans .mar-tl-cur{color:${UI.ink};text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;}
 @media (hover:hover){.mar-tl-head button:hover{filter:brightness(.95);}}
 .mar-tl-body{position:relative;margin-top:${L.axisH}px;}
-.mar-tl-grid{position:absolute;left:${L.laneHead}px;right:0;top:0;height:calc(100% + 1px);pointer-events:none;}
+.mar-tl-grid{position:absolute;left:var(--tl-head);right:0;top:0;height:calc(100% + 1px);pointer-events:none;}
 .mar-tl-grid i{position:absolute;top:0;height:var(--tl-h);border-left:1px solid ${C.grid};}
 .mar-tl-grid span{position:absolute;left:0;top:${-L.axisH}px;transform:translateX(-50%);font:700 13px/${L.axisH - 2}px ${nun};font-style:normal;font-variant-numeric:tabular-nums;color:${mute(0.3)};white-space:nowrap;}
 .mar-tl-grid .mar-tl-now{border-left:2px solid ${C.now};z-index:3;}
 .mar-tl-now span{color:${mixHex(C.now, UI.ink, 0.45)};font-weight:800;transform:translateX(calc(-100% + ${DESK.timeline.nowPad}px));}
 .mar-tl-lane{position:absolute;left:0;right:0;}
-.mar-tl-lhead{position:absolute;left:0;top:0;width:${L.laneHead - 6}px;height:100%;max-height:${L.line.row - 2}px;display:flex;align-items:center;gap:3px;}
+.mar-tl-lhead{position:absolute;left:0;top:0;width:calc(var(--tl-head) - 6px);height:100%;max-height:${L.line.row - 2}px;display:flex;align-items:center;gap:3px;}
 .mar-tl .mar-tl-name{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:6px;padding:0 4px 0 2px;border-radius:8px;background:none;text-align:left;font:${F.name};color:${UI.ink};}
 .mar-tl .mar-tl-name b{font-weight:600;white-space:nowrap;}
+/* a phone: the name alone, it opens the island's list with the same jobs */
+.mar-tl-tight :is(.mar-tl-hid,.mar-tl-new),.mar-tl-tight .mar-tl-off span{display:none!important;}
 .mar-tl-disc{flex:none;width:15px;height:15px;border-radius:50%;background:var(--acc);display:inline-flex;align-items:center;justify-content:center;color:#fff;}
 .mar-tl-disc svg{width:10px;height:10px;display:block;}
 .mar-tl .mar-tl-here .mar-tl-name{background:#3B3A5A12;}
 .mar-tl .mar-tl-hid{flex:none;min-width:32px;height:${L.line.row - 2}px;padding:0 6px;border-radius:999px;background:#3B3A5A14;font:800 13px/${L.line.row - 2}px ${nun};color:${UI.ink};}
 .mar-tl .mar-tl-new{flex:none;width:${L.line.row - 2}px;height:${L.line.row - 2}px;padding:0;border-radius:50%;background:none;font:800 17px/${L.line.row - 3}px ${nun};color:${mute(0.2)};}
 @media (hover:hover){.mar-tl .mar-tl-name:hover,.mar-tl .mar-tl-hid:hover,.mar-tl .mar-tl-new:hover{background:#3B3A5A1C;}}
-.mar-tl-track{position:absolute;left:${L.laneHead}px;right:0;top:0;bottom:2px;border-radius:6px;background:${C.track};}
+.mar-tl-track{position:absolute;left:var(--tl-head);right:0;top:0;bottom:2px;border-radius:6px;background:${C.track};}
 .mar-tl-note{position:absolute;left:8px;top:0;height:100%;display:flex;align-items:center;font:700 13px/1 ${nun};color:${mute(0.3)};white-space:nowrap;}
 .mar-tl .mar-tl-bar{position:absolute;padding:0;background:none;border-radius:6px;font:${F.bar};color:${UI.ink};text-align:left;}
 .mar-tl-fill{position:absolute;top:0;bottom:0;border-radius:5px;background:var(--fill);box-shadow:inset 0 0 0 1.5px var(--edge);}
@@ -141,7 +145,7 @@ ${GIVE_CSS}
 .mar-tl-bar[aria-current] .mar-tl-fill{outline:2px solid ${UI.ink};outline-offset:0;}
 @media (hover:hover){.mar-tl-bar:hover .mar-tl-fill{filter:brightness(.94);}}
 .mar-tl .mar-tl-bar:focus-visible{outline-offset:0;z-index:2;}
-.mar-tl-empty{position:absolute;left:${L.laneHead + L.padX}px;right:${L.padX}px;top:${L.headH + L.axisH}px;bottom:${L.padY}px;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 16px;font:700 13.5px/1.4 ${nun};color:${mute(0.15)};pointer-events:none;}
+.mar-tl-empty{position:absolute;left:calc(var(--tl-head) + ${L.padX}px);right:${L.padX}px;top:${L.headH + L.axisH}px;bottom:${L.padY}px;margin:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 16px;font:700 13.5px/1.4 ${nun};color:${mute(0.15)};pointer-events:none;}
 .mar-tl-tip{position:absolute;left:0;top:0;z-index:5;width:max-content;max-width:min(320px,100%);display:flex;flex-direction:column;gap:2px;padding:8px 12px 9px 14px;border-radius:12px;background:${UI.surface};
   box-shadow:inset 4px 0 0 var(--acc),${soft};font:700 13px/1.35 ${nun};color:${mute(0.25)};pointer-events:none;opacity:0;visibility:hidden;}
 .mar-tl-tip b{font:800 13px/1.3 ${nun};color:${UI.ink};overflow-wrap:anywhere;}
@@ -190,10 +194,13 @@ ${GIVE_CSS}
 .mar-insp-row.mar-insp .mar-menu button:last-child{margin-top:0;}
 .mar-insp-row.mar-insp .mar-menu .mar-sch-dot::after{position:absolute;right:4px;top:4px;margin:0;}
 .mar-insp-row .mar-menu em{min-width:20px;padding:0 5px;font:800 13px/20px ${nun};}
+.mar-sampled .mar-insp-row:not(.mar-insp-wide) .mar-insp-title span::before{content:'${FRAME.sample} · ';}
 /* second row of a section */
 .mar-sub{display:flex;flex-wrap:wrap;gap:4px;padding:3px;border-radius:14px;background:#3B3A5A10;}
 .mar-insp .mar-sub button{height:34px;border:0;border-radius:11px;padding:0 14px;background:none;font:800 14px/1 ${nun};color:${mute(0.15)};white-space:nowrap;cursor:pointer;}
 .mar-insp .mar-sub button[aria-pressed="true"]{background:#FFFFFF;color:${UI.ink};box-shadow:0 1.5px 0 #3B3A5A26;}
 .mar-insp-row.mar-insp .mar-sub button{padding:0 10px;}
+.mar-insp .mar-sub button span{white-space:pre;}
+.mar-insp-row .mar-sub button span{display:none;}
 .mar-hud .mar-insp-wide .mar-admin-body{border-top:0;}
 `;

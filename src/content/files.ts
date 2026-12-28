@@ -1,3 +1,5 @@
+import { PROGRAM } from './program.ts';
+
 /**
  * Dosyalar (Phase 8 TASK-760, D-243): one list of projects, brands, notes, knowledge and reports.
  * Turkish copy and limits. Pure data.
@@ -5,7 +7,8 @@
 export type FileKind = 'proje' | 'marka' | 'not' | 'bilgi' | 'rapor';
 
 export const FILES = {
-  about: 'Projelerin, markaların, ekibin notları ve raporlar tek listede. En yenisi üstte.',
+  /** The second half only where there is room. */
+  about: ['Projelerin, markaların, ekibin notları ve raporlar tek listede.', ' En yenisi üstte.'],
   kindsLabel: 'Tür',
   /** The filters, in order; the word a row says of itself. */
   kinds: [
@@ -86,9 +89,9 @@ export const FILES = {
     kind: 'Burada henüz bir şey yok.',
   },
   off: {
-    text: 'Dosyalar bilgisayarındaki bridge üzerinden okunur ve şu an okunamıyor. Terminalde `pnpm bridge` ile başlat, sonra yeniden dene.',
+    text: PROGRAM.offline,
     /** Rows of an earlier answer are still on screen. */
-    old: 'Bridge cevap vermiyor. Aşağıdakiler en son görülenler.',
+    old: `${PROGRAM.offline} Aşağıdakiler en son görülenler.`,
     retry: 'Yeniden dene',
   },
 
@@ -99,7 +102,7 @@ export const FILES = {
   doc: {
     loading: 'Açılıyor…',
     missing: 'Bu dosya artık yok: silinmiş ya da adı değişmiş. Listeye dönüp başka birini aç.',
-    failed: 'Dosya okunamadı, bridge cevap vermiyor. Biraz sonra yeniden dene.',
+    failed: `Dosya okunamadı. ${PROGRAM.offline}`,
     empty: 'Bu dosyanın içi boş.',
     stale: (days: number): string => `${days} günden uzun süredir değişmedi, eskimiş olabilir.`,
     changed: (when: string): string => `${when} değişti`,
@@ -116,7 +119,7 @@ export const FILES = {
     quota: 'Başlatınca Claude kotandan harcar.',
     noPrompt: 'Önce ne yapılmasını istediğini yaz.',
     started: 'İş başladı, aşağıdaki listede görünür.',
-    offline: 'Bridge bağlı değil: iş verilemez, aşağıdakiler en son görülenler.',
+    offline: `${PROGRAM.offline} Aşağıdakiler en son görülenler.`,
     running: (n: number): string => `Şu an sürüyor · ${n}`,
     waiting: (n: number): string => `Seni bekliyor · ${n}`,
     finished: (n: number): string => `Biten işler · ${n}`,
@@ -135,14 +138,14 @@ export const FILES = {
   },
 } as const;
 
-/** Ayarlar (TASK-760): its three views and what the first line of each says. */
+/** Ayarlar (TASK-760): its three views (a phone leaves the last part of a name out) and what the first line of each says. */
 export type SettingsView = 'zamanli' | 'studyo' | 'goruntu';
 export const SETTINGS = {
   views: [
-    ['zamanli', 'Zamanlanmış işler'],
-    ['studyo', 'Agent’lar ve skill’ler'],
-    ['goruntu', 'Görüntü ve ses'],
-  ] as const satisfies readonly (readonly [SettingsView, string])[],
+    ['zamanli', 'Zamanlanmış', ' işler'],
+    ['studyo', 'Agent’lar', ' ve skill’ler'],
+    ['goruntu', 'Görüntü', ' ve ses'],
+  ] as const satisfies readonly (readonly [SettingsView, string, string])[],
   /** Görüntü ve ses: the rows themselves are the HUD's (`hud.ts`). */
   look: {
     about:

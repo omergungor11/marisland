@@ -157,11 +157,12 @@ describe('giving a job from the map (TASK-758)', () => {
       { kind: 'load' },
       { kind: 'think', doing: '', sent: '' },
       { kind: 'started', run: 'r', title: 't' },
-      { kind: 'blocked', avail: 'offline' },
     ] as const;
     for (const k of kinds) expect(giveIsHigh(k)).toBe(false);
     expect(giveIsHigh({ kind: 'plan', turn: 't', title: 'x', asks: '' })).toBe(true);
-    expect(giveIsHigh({ kind: 'blocked', avail: 'off' })).toBe(true);
+    // "Nasıl açılır?" and the way out stand under the sentence
+    for (const avail of ['offline', 'old', 'off'] as const)
+      expect(giveIsHigh({ kind: 'blocked', avail })).toBe(true);
     expect(giveIsHigh({ kind: 'failed', why: 'w', sent: '', plan: false })).toBe(true);
     // one sentence per step for a screen reader
     expect(giveSays({ kind: 'plan', turn: 't', title: 'x', asks: '' })).toContain('x');

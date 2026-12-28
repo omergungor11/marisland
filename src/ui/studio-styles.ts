@@ -25,8 +25,6 @@ export const STUDIO_CSS = `
 .mar-stu-tpl small{flex:1 0 100%;}
 .mar-stu small{font:700 13px/1.35 ${nun};color:${muted(0.3)};}
 .mar-stu-off{margin-bottom:12px;padding:10px 12px;border-radius:14px;background:#FFF0CC;box-shadow:inset 0 0 0 1.5px #E0A21F;font:700 14px/1.45 ${nun};}
-.mar-stu-off p{margin-top:4px!important;}
-.mar-stu-off code{overflow-wrap:anywhere;}
 .mar-stu .mar-sch-note[data-n="ok"]{background:#2F6B3B1C;box-shadow:none;color:#24552E;}
 .mar-stu .mar-stu-public{margin-bottom:10px;}
 .mar-stu .mar-stu-file{margin:6px 0 10px;max-height:min(46vh,420px);overflow:auto;padding:9px 11px;border-radius:10px;background:#3B3A5A0D;font:500 13px/1.5 ui-monospace,Menlo,monospace;color:${UI.ink};white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-width:thin;}
@@ -45,7 +43,7 @@ export const STUDIO_CSS = `
 .mar-stu-tools .mar-asf{padding:7px 11px;font-size:13px;}
 .mar-stu .mar-stu-body{min-height:150px;font:500 13.5px/1.5 ui-monospace,Menlo,monospace;}
 .mar-stu .mar-aerr{margin:4px 0 8px;overflow-wrap:anywhere;}
-.mar-stu-pick{display:flex;align-items:center;gap:8px;min-width:0;font:800 12px/1.2 ${nun};color:${muted(0.25)};}
+.mar-stu-pick{display:flex;align-items:center;gap:8px;min-width:0;font:800 13px/1.2 ${nun};color:${muted(0.25)};}
 .mar-stu-pick[hidden]{display:none;}
 .mar-stu-pick select{flex:1;min-width:0;height:33px;padding:0 8px;cursor:pointer;text-overflow:ellipsis;}
 .mar-ses-foot .mar-stu-pick{flex:1 0 100%;}

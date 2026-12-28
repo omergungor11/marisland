@@ -3,7 +3,12 @@
  * four cases (see `WorkState`); every list, tip and card reads the state from here.
  */
 import { FLEET_STATUS } from '../content/fleet.ts';
-import { TERMINAL_VIEW as T, WORK_STATE as W, type WorkState } from '../content/session-view.ts';
+import {
+  JOBS,
+  TERMINAL_VIEW as T,
+  WORK_STATE as W,
+  type WorkState,
+} from '../content/session-view.ts';
 import { TERMINAL } from '../content/terminal.ts';
 import type { FleetSession } from './protocol.ts';
 import { glyphSvg } from './rows.ts';
@@ -51,8 +56,12 @@ export const stateGlyph = (w: WorkState): { color: string; svg: string } => ({
   svg: glyphSvg(W.glyph[w], FLEET_STATUS.sizePx),
 });
 
+/** An agent's name on screen: "default" is the island itself, never shown as that bare word. */
+export const agentName = (agent: string): string =>
+  agent === TERMINAL.mainAgent ? JOBS.page.agent : agent;
+
 /** Who works: the agent; a terminal main thread goes by its project. */
 export function whoOf(s: Pick<FleetSession, 'source' | 'agent' | 'projectName'>): string {
-  if (!isTerminal(s) || s.agent !== TERMINAL.mainAgent) return s.agent;
+  if (!isTerminal(s) || s.agent !== TERMINAL.mainAgent) return agentName(s.agent);
   return s.projectName ?? T.name;
 }

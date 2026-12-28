@@ -1,6 +1,7 @@
 import { FLEET_BOTS as B } from '../content/fleet.ts';
 import { PORTRAIT } from '../content/fleet-portrait.ts';
 import type { FleetSession } from '../fleet/protocol.ts';
+import { agentName } from '../fleet/state.ts';
 import { injectPortraitCss, putPortrait, sessionLook } from './bot-portrait.ts';
 
 /**
@@ -32,7 +33,7 @@ export function createFleetTip(root: HTMLElement): FleetTip {
       putPortrait(bot, sessionLook(s, pendingGate), PORTRAIT.px.tip);
       if (shownId !== s.id) {
         shownId = s.id;
-        agent.textContent = s.agent;
+        agent.textContent = agentName(s.agent);
         title.textContent = s.title;
         el.style.setProperty('--acc', accent);
       }

@@ -17,7 +17,6 @@ export const TODAY_CSS = `
 .mar-td>.mar-inb{overflow:visible;padding:0;}
 .mar-td .mar-inb-none{display:none;}
 .mar-td .mar-td-link{margin:0 0 12px;padding:12px 16px;border-radius:14px;background:${mixHex(UI.surface, UI.ink, 0.08)};font:700 15px/1.5 ${nun};}
-.mar-td-link code{padding:1px 6px;border-radius:6px;background:#FFFFFF;font:600 14px/1.4 ui-monospace,Menlo,monospace;}
 .mar-td .mar-td-calm{margin:0 0 6px;max-width:64ch;font:700 15.5px/1.5 ${nun};color:${quiet};}
 .mar-td .mar-td-first{max-width:520px;margin:12vh auto 0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px;font:600 16px/1.5 ${nun};}
 .mar-td-first h3{font:600 26px/1.2 'Fredoka',sans-serif;}

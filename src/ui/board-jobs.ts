@@ -40,6 +40,7 @@ import { jobRow } from '../fleet/today.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import type { BoardContext } from './board-context.ts';
 import { guardSwap, put, setHtml } from './dom.ts';
+import { missing } from './how.ts';
 import { createJobMenu, createRedoForm, createReplyBox, type Redo } from './job-controls.ts';
 import { createJobFile } from './job-file.ts';
 import { createJobPage } from './job-page.ts';
@@ -157,7 +158,7 @@ export function createJobsTab(
         ${chips(W.sort, '', F.sort.map(([id]) => chip('data-sort', id, W.sorts[id])).join(''))}
       </div>
       <p class="mar-jf-now" role="status" hidden><span></span> <button class="mar-td-all" type="button" data-act="clear" data-k="clear">${esc(W.clear)}</button></p>
-      <p class="mar-td-link" role="status" hidden></p>
+      <div class="mar-td-link" role="status" hidden></div>
       <section class="mar-td-first mar-jobs-empty" hidden></section>
       <div class="mar-td-cols mar-jobs-cols">${COLUMNS.map(
         (c) =>
@@ -461,7 +462,7 @@ export function createJobsTab(
     // without a word from a bridge nothing is known: no "no jobs"
     const link = store.connected ? '' : store.ready ? TODAY.link.lost : TODAY.link.none;
     linkEl.hidden = !link;
-    setHtml(linkEl, esc(link).replace(/`(.+?)`/g, '<code>$1</code>'));
+    setHtml(linkEl, link && missing(link, 'program'));
     const known = store.connected || store.ready;
     const narrowed = filtersActive(filters) || query.trim() !== '';
     for (const c of COLUMNS) renderColumn(c, board[c], now, tz, narrowed);
@@ -1049,12 +1050,11 @@ export function createJobsTab(
       return home;
     },
     set home(to) {
-      if (to === home) return;
       home = to;
       for (const b of [jobEl, form.el].map(
         (e) => e.querySelector('.mar-job-back') as HTMLElement,
       )) {
-        b.textContent = `‹ ${to?.back ?? J.back}`;
+        put(b, `‹ ${to?.back ?? J.back}`);
         b.setAttribute('aria-label', to?.backLabel ?? J.backLabel);
       }
     },

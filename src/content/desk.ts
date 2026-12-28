@@ -34,7 +34,7 @@ export const DESK = {
        * With something to read (TASK-758: a plan, a question): the most it takes, by the same two
        * heights; on a phone this share of the screen; never less than `highMin`.
        */
-      high: { tall: 392, short: 330, phoneShare: 0.5 },
+      high: { tall: 392, short: 330, phoneShare: 0.62 },
       highMin: 260,
       /** Viewport height from which the tall one fits. */
       tallFrom: 800,
@@ -78,8 +78,9 @@ export const DESK = {
     axisH: 20,
     padY: 6,
     padX: 10,
-    /** Lane head column: disc, name, "+N", "+". */
+    /** Lane head column: disc, name, "+N", "+"; tight: disc and name, the rest is for the titles. */
     laneHead: 162,
+    laneHeadTight: 104,
     /** Content width under which the screens use their two-column layout. */
     boardNarrow: 620,
   },
@@ -138,7 +139,7 @@ export const DESK = {
     openFleet: 'Ekip listesini aç',
     older: (n: number): string => `${n} eski adım`,
     olderHint: 'Bu aralıktan eski adımları listede aç',
-    offline: 'Bridge koptu, son bilinen durum',
+    offline: ['Bağlantı koptu', ', son bilinen durum'],
     empty: 'Henüz iş yok. “Yeni iş ver”e basarak ilkini başlat.',
     spans: 'Zaman aralığı',
     now: 'şimdi',

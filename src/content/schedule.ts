@@ -1,3 +1,5 @@
+import { PROGRAM } from './program.ts';
+
 /**
  * Scheduled tasks (TASK-733): limits and Turkish copy. The bridge enforces the limits
  * (`server/schedule.ts`, `server/scheduler.ts`); `fleet.config.json → schedule` overrides the first
@@ -39,14 +41,14 @@ export const SCHEDULE = {
   used: (n: number, max: number): string =>
     `Bugün kendiliğinden başlayan: ${n}. Günde en çok ${max}.`,
   rules: (grace: number): string =>
-    `Vakti gelince bridge açık değilse, makine uykudaysa ya da ${grace} dakikadan fazla gecikirse o gün atlanır; sonradan telafi edilmez. Her iş günde en çok bir kez kendiliğinden başlar.`,
+    `Vakti gelince panelin bilgisayarındaki program açık değilse, bilgisayar uykudaysa ya da ${grace} dakikadan fazla gecikirse o gün atlanır; sonradan telafi edilmez. Her iş günde en çok bir kez kendiliğinden başlar.`,
   pause: 'Hepsini duraklat',
   resume: 'Devam ettir',
   paused: 'Hepsi duraklatıldı: hiçbir iş kendiliğinden başlamaz.',
   add: 'Yeni zamanlanmış iş',
   empty:
     'Henüz zamanlanmış iş yok. “Yeni zamanlanmış iş” ile bir adaya her gün aynı saatte iş verebilirsin.',
-  offline: 'Bridge bağlı değil',
+  offline: PROGRAM.offline,
 
   days: {
     /** Display order (0 = Sunday, as in `Date`). */
@@ -124,19 +126,18 @@ export const SCHEDULE = {
   },
 
   ok: 'Kapalı kalsın',
-  offNotice: (n: number): string => `${n} çalışma üst üste yarıda kaldı, bridge bu işi kapattı.`,
+  offNotice: (n: number): string =>
+    `${n} çalışma üst üste yarıda kaldı, bu yüzden iş kendiliğinden kapandı.`,
   /** Under the notice on top of the page: what to do about it. */
   offWhatNow:
     'Son çalışmaya bakıp nedenini gör. Düzelttiysen yeniden aç, istemiyorsan kapalı kalsın.',
   offLook: 'Son çalışmaya bak',
   offAgain: 'Yeniden aç',
   problem: {
-    log: 'Zamanlayıcı durdu: kayıt dosyası (schedule-log.jsonl) okunamıyor, bugün kaç kez başlatıldığı bilinmiyor. Dosyayı düzeltip bridge’i yeniden başlat.',
-    schedules:
-      'Zamanlayıcı durdu: zamanlanmış işlerin dosyası (schedules.json) okunamıyor. Dosyayı düzeltip bridge’i yeniden başlat.',
-    write:
-      'Zamanlayıcı durdu: diske yazılamıyor. Yer ve izinleri kontrol edip bridge’i yeniden başlat.',
-    internal: 'Zamanlayıcı beklenmedik bir sorunla durdu. Bridge’in çıktısına bak, yeniden başlat.',
+    log: `Zamanlayıcı durdu: kayıt dosyası (schedule-log.jsonl) okunamıyor, bugün kaç kez başlatıldığı bilinmiyor. Dosyayı düzelt, sonra ${PROGRAM.restart}.`,
+    schedules: `Zamanlayıcı durdu: zamanlanmış işlerin dosyası (schedules.json) okunamıyor. Dosyayı düzelt, sonra ${PROGRAM.restart}.`,
+    write: `Zamanlayıcı durdu: diske yazılamıyor. Boş yere ve izinlere bak, sonra ${PROGRAM.restart}.`,
+    internal: `Zamanlayıcı beklenmedik bir sorunla durdu. Nedeni terminal penceresinde yazar; oraya bak, sonra ${PROGRAM.restart}.`,
   },
 
   log: {
@@ -151,7 +152,7 @@ export const SCHEDULE = {
     noSession: 'iş kaydı yok',
   },
   skip: {
-    missed: 'vaktinde bridge kapalıydı ya da makine uykudaydı',
+    missed: `o saatte ${PROGRAM.closed} ya da bilgisayar uykudaydı`,
     clock: 'saat değişimi yüzünden o gün bu saat yoktu',
     paused: 'hepsi duraklatılmıştı',
     twice: 'bugün zaten bir kez başladı',
@@ -159,7 +160,7 @@ export const SCHEDULE = {
     project: 'proje dizini yok, yazılamıyor ya da proje kayıtlı değil',
     cap: 'günlük otomatik başlatma sınırı doldu',
     /* the morning summary (TASK-751) */
-    chat: 'sohbet kapalıydı (FLEET_CHAT)',
+    chat: 'sohbet kapalıydı',
     back: 'saat geri alınmış, kayıtta daha ileri tarihli bir özet var; yeniden açarsan sürer',
     busy: 'o sırada başka cevaplar hazırlanıyordu',
     data: 'kayıtlar okunamadı',
@@ -169,12 +170,8 @@ export const SCHEDULE = {
   /** The feature is off: how to switch it on. */
   how: {
     title: 'Zamanlanmış işler kapalı',
-    text: 'Bu özellik sen yokken Claude’a iş başlatır ve kotandan harcar, bu yüzden varsayılan olarak kapalıdır. Açmak için bridge’i şöyle başlat:',
-    command: 'FLEET_SCHEDULE=1 pnpm bridge',
-    or: 'Kalıcı olsun istersen:',
-    config: 'fleet/fleet.config.json → "schedule": { "enabled": true }',
-    after:
-      'Bridge’i yeniden başlatman gerekir. Yeni işler yine kapalı oluşturulur, her birini ayrıca açarsın.',
-    old: 'Bağlı bridge bu özelliği tanımıyor: güncel sürümle yeniden başlat.',
+    text: 'Bu özellik sen yokken Claude’a iş başlatır ve kotandan harcar, bu yüzden sen açana kadar kapalıdır. Açmak için panelin bilgisayarındaki programı bu özellikle yeniden başlat.',
+    after: 'Yeni işler yine kapalı oluşturulur, her birini ayrıca açarsın.',
+    old: PROGRAM.old,
   },
 } as const;

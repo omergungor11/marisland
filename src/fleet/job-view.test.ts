@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CONTINUE } from '../content/continue.ts';
 import { JOBS } from '../content/session-view.ts';
 import { TODAY } from '../content/inbox.ts';
-import { agentText, filterWords, jobView, kbPathOf, reportFile } from './job-view.ts';
+import { filterWords, jobView, kbPathOf, reportFile } from './job-view.ts';
+import { whoOf } from './state.ts';
 import { buildJobs, DEFAULT_FILTERS, type Job, type JobFilters } from './jobs.ts';
 import type { FleetGate, FleetSession, RouteRun } from './protocol.ts';
 
@@ -216,7 +217,7 @@ describe('the page of one job (TASK-759)', () => {
     expect(facts[P.facts.model]).toBe('sonnet');
     expect(facts[P.facts.cost]).toBe(P.unknown);
     expect(facts[P.facts.session]).toBe('a');
-    expect(agentText({ agent: 'engine' })).toBe('engine');
+    expect(whoOf({ agent: 'engine' })).toBe('engine');
     const all = view([mk('a', { schedule: { id: 's' }, project: 'kahve' })]);
     expect(Object.fromEntries(all.total)[P.facts.project]).toBe('P:kahve');
     expect(Object.fromEntries(all.total)[P.facts.by]).toBe(P.bySchedule);

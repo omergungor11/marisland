@@ -25,7 +25,7 @@ export const INBOX_CSS = `
 /* one card per job; the closed ones are a row. The list decides by its own width: it stands in Bugün and in the narrow card */
 .mar-inb-list{container-type:inline-size;display:flex;flex-direction:column;gap:8px;}
 .mar-inb-list>li{border-radius:14px;background:${closed};}
-.mar-inb-list>.mar-inb-on{background:${G.cardBg};box-shadow:inset 0 0 0 1.5px ${mixHex(G.bar, G.cardBg, 0.45)};}
+.mar-inb-list>.mar-inb-on{--ct-bg:${G.cardBg};background:${G.cardBg};box-shadow:inset 0 0 0 1.5px ${mixHex(G.bar, G.cardBg, 0.45)};}
 .mar-inb .mar-inb-head{display:grid;grid-template-columns:26px minmax(0,auto) minmax(0,1fr) auto;align-items:center;gap:0 10px;width:100%;min-height:48px;padding:9px 14px;border-radius:14px;background:none;text-align:left;}
 .mar-inb-disc{grid-area:1/1;display:flex;}
 .mar-inb-disc .mar-fgate-disc{width:26px;height:26px;}
@@ -91,5 +91,5 @@ export const INBOX_CSS = `
 .mar-inb-qs{padding:4px 14px 14px!important;}
 }
 /* waiting rows on top of the session lists (TASK-633) */
-.mar-fdur.mar-fdur-wait{padding:3px 8px;border-radius:999px;background:${G.cardBg};box-shadow:inset 0 0 0 1.5px ${G.bar};font-size:11.5px;}
+.mar-fdur.mar-fdur-wait{padding:3px 8px;border-radius:999px;background:${G.cardBg};box-shadow:inset 0 0 0 1.5px ${G.bar};font-size:13px;}
 `;

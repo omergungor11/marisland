@@ -12,6 +12,7 @@ import { FLEET_TERM } from '../content/fleet.ts';
 import { MORNING } from '../content/morning.ts';
 import {
   atEnd,
+  availHow,
   availText,
   chatAvail,
   composerKey,
@@ -31,6 +32,7 @@ import { syncKeyed } from '../fleet/rows.ts';
 import { relTime } from '../fleet/sessions.ts';
 import type { BoardContext } from './board-context.ts';
 import { put, setHtml } from './dom.ts';
+import { missing } from './how.ts';
 import { escHtml as esc } from './md.ts';
 import { createRouteCard, type RouteCard } from './route-card.ts';
 
@@ -76,7 +78,7 @@ export function createChatTab(
   const el = document.createElement('div');
   el.className = 'mar-chat';
   el.innerHTML = `
-    <div class="mar-chat-how" hidden><p></p></div>
+    <div class="mar-chat-how" hidden></div>
     <div class="mar-chat-side">
       <button class="mar-abtn mar-chat-new" type="button" data-act="new">${esc(V.new)}</button>
       <ul aria-label="${esc(V.listLabel)}"></ul>
@@ -536,18 +538,18 @@ export function createChatTab(
     askEl.hidden = !confirmDel || !c || c.status === 'running';
     setHtml(
       banner,
-      [
-        ...(a === 'ok' ? [] : [availText[a]]),
-        ...(brandGone(c) ? [V.brandGone] : []),
-        ...(c?.closed ?? []).map((x) =>
-          V.closed(
-            projects().find((p) => p.id === x.project)?.name ?? x.project,
-            CHAT.closed[x.why],
+      (a === 'ok' ? '' : `<div>${missing(availText[a], availHow[a])}</div>`) +
+        [
+          ...(brandGone(c) ? [V.brandGone] : []),
+          ...(c?.closed ?? []).map((x) =>
+            V.closed(
+              projects().find((p) => p.id === x.project)?.name ?? x.project,
+              CHAT.closed[x.why],
+            ),
           ),
-        ),
-      ]
-        .map((x) => `<p>${esc(x)}</p>`)
-        .join(''),
+        ]
+          .map((x) => `<p>${esc(x)}</p>`)
+          .join(''),
     );
 
     // at the end before anything is added: stay there
@@ -631,7 +633,7 @@ export function createChatTab(
     const bare = a !== 'ok' && chats().length === 0;
     how.hidden = !bare;
     side.hidden = main.hidden = bare;
-    if (bare) return put(how.firstElementChild as HTMLElement, availText[a]);
+    if (bare) return setHtml(how, `<div>${missing(availText[a], availHow[a])}</div>`);
     // the conversation that was on screen is gone (deleted here or in another window)
     if (cur && cur !== NEW && !chatOf(cur) && !(pending?.kind === 'new' && pending.id === cur)) {
       pane = 'list';

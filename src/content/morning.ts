@@ -3,6 +3,7 @@
  * A task of the scheduler (`server/scheduler.ts`) that writes one message into one conversation of the
  * general agent (`server/chat.ts`). Off until the user turns it on. Pure data.
  */
+import { PROGRAM } from './program.ts';
 import { money } from './fleet.ts';
 import { SCHEDULE } from './schedule.ts';
 
@@ -68,21 +69,20 @@ export const MORNING = {
     failed: SCHEDULE.offNotice,
     /** `overCap`. */
     cap: (cost: number, cap: number): string =>
-      `Son özet ${money(cost)} tuttu, sınır ${money(cap)} idi: bridge sabah özetini kapattı.`,
+      `Son özet ${money(cost)} tuttu, sınır ${money(cap)} idi. Bu yüzden sabah özeti kendiliğinden kapandı.`,
   },
   /** On top of the page: what to do about it. */
   offWhatNow: 'Son özete bakabilirsin. İstersen yeniden aç, istemiyorsan kapalı kalsın.',
   /** The same in the log, where the amounts are not kept. */
-  offLog: 'çalışma sınırı aştı, bridge sabah özetini kapattı',
+  offLog: 'çalışma sınırı aştı, sabah özeti kendiliğinden kapandı',
   why: {
-    chat: 'Sabah özeti için sohbet de açık olmalı. Bridge’i şöyle başlat: FLEET_SCHEDULE=1 FLEET_CHAT=1 pnpm bridge',
+    chat: 'Sabah özeti için sohbet de açık olmalı. Panelin bilgisayarındaki programı ikisi de açık olarak yeniden başlat.',
     page: 'Sabah özeti yalnız panelden açılabilir.',
     cap: 'Ekrandaki sınır artık geçerli değil, açılmadı. Paneli yenile.',
-    old: 'Bağlı bridge sabah özetini tanımıyor: güncel kodla yeniden başlat.',
+    old: PROGRAM.old,
   },
   /** On the page that says the scheduler is off. */
-  needs:
-    'Sabah özeti de burada durur. O ayrıca sohbeti ister: FLEET_SCHEDULE=1 FLEET_CHAT=1 pnpm bridge',
+  needs: 'Sabah özeti de burada durur, onun için sohbetin de açık olması gerekir.',
 
   /* ---- Sohbet ---- */
   unread: 'okunmadı',

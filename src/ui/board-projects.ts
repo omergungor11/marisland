@@ -14,6 +14,7 @@ import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import { agentOptions } from './agent-pick.ts';
 import type { BoardContext } from './board-context.ts';
 import { put, setHtml, typedIn } from './dom.ts';
+import { missing } from './how.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
@@ -62,7 +63,7 @@ export function createProjectsView(o: BoardContext, hooks: ProjectsHooks): Proje
   el.className = 'mar-pj';
   el.innerHTML = `
     <p class="mar-pj-note"></p>
-    <p class="mar-pj-said" role="status" hidden></p>
+    <div class="mar-pj-said" role="status" hidden></div>
     <div class="mar-pj-give"></div>
     <div class="mar-pj-jobs"></div>
     <section class="mar-pj-brand"></section>
@@ -383,9 +384,9 @@ export function createProjectsView(o: BoardContext, hooks: ProjectsHooks): Proje
     const offline = store.mode === 'live' && !store.connected;
     const refusal = store.refusals.get('start');
     const refused = refusal && refusal.n > startRefusals ? refusal.message : '';
-    const said = offline ? F.offline : refused ? sentence(refused) : started ? F.started : '';
-    put(saidEl, said);
-    saidEl.hidden = !said;
+    const said = refused ? sentence(refused) : started ? F.started : '';
+    setHtml(saidEl, offline ? missing(F.offline, 'program') : said ? `<p>${esc(said)}</p>` : '');
+    saidEl.hidden = !offline && !said;
     saidEl.classList.toggle('mar-pj-bad', offline || refused !== '');
     if (!giveEl.childElementCount) drawGive();
     setHtml(jobsEl, jobsHtml());

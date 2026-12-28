@@ -14,7 +14,13 @@
 import { CHAT_VIEW as V } from '../content/chat.ts';
 import { GIVE as G } from '../content/frame.ts';
 import { THEMES } from '../content/themes.ts';
-import { chatAvail, composerKey, messageError, type ChatAvail } from '../fleet/chat-view.ts';
+import {
+  availHow,
+  chatAvail,
+  composerKey,
+  messageError,
+  type ChatAvail,
+} from '../fleet/chat-view.ts';
 import type { FleetStore } from '../fleet/client.ts';
 import {
   giveIsHigh,
@@ -29,6 +35,7 @@ import {
 import type { BridgeInfo, ChatCommand, FleetChat } from '../fleet/protocol.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import { put, setHtml } from './dom.ts';
+import { missing } from './how.ts';
 import { escHtml as esc } from './md.ts';
 import { createRouteCard } from './route-card.ts';
 
@@ -402,7 +409,7 @@ export function createGive(o: GiveOptions): Give {
             acts: [['own-back', G.own.back]],
           });
         return l({
-          body: line(G.blocked[s.avail]),
+          body: missing(G.blocked[s.avail], availHow[s.avail]),
           acts: s.avail === 'offline' ? [] : [['own', G.own.go]],
         });
       case 'load':
@@ -412,7 +419,7 @@ export function createGive(o: GiveOptions): Give {
         return l({
           head: G.think.head,
           body:
-            line(off ? G.blocked.offline : s.doing || G.think.hint, 'mar-give-doing') +
+            (off ? line(G.blocked.offline) : line(s.doing || G.think.hint, 'mar-give-doing')) +
             line(s.sent && `“${s.sent}”`, 'mar-give-sent'),
           acts: [['stop', G.drop]],
         });

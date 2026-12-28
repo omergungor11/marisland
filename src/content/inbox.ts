@@ -1,3 +1,5 @@
+import { PROGRAM } from './program.ts';
+
 /**
  * "Seni bekliyor" inbox (Phase 6 TASK-722): everything that cannot go on without the user, oldest
  * first. The panel answers hand-off gates, and a terminal job by going on with a copy of it (TASK-763).
@@ -41,8 +43,8 @@ export const INBOX = {
   facts: 'Ayrıntı',
   agent: (name: string): string => `Agent: ${name}`,
   sending: 'Gönderiliyor…',
-  offline: 'Bridge bağlı değil, cevap gitmedi.',
-  refused: (why: string): string => `Bridge kabul etmedi: ${why}`,
+  offline: `Cevabın gitmedi. ${PROGRAM.offline}`,
+  refused: (why: string): string => `Kabul edilmedi: ${why}`,
   /** Why a press on "İzin ver" / "Reddet" did nothing. */
   held: {
     early: 'Kart yeni açıldı ya da yer değiştirdi. Okuyup yeniden bas.',
@@ -90,10 +92,10 @@ export const TODAY = {
     text: 'Ne yapılmasını istediğini kendi cümlenle yaz. İş sürerken burada izler, sana soru çıkarsa burada cevaplarsın.',
   },
   link: {
-    noneTitle: 'Bridge bağlı değil',
-    none: 'İşler bilgisayarındaki bridge üzerinden gelir. Terminalde `pnpm bridge` ile başlat, sonra orada yazan bağlantıyı aç.',
+    noneTitle: 'Panel bağlı değil',
+    none: PROGRAM.offline,
     lostTitle: 'Bağlantı koptu',
-    lost: 'Aşağıdakiler en son görülenler, cevapların şimdi gitmez. Bridge geri gelince sayfa kendiliğinden yenilenir.',
+    lost: `${PROGRAM.offline} Aşağıdakiler en son görülenler, cevapların şimdi gitmez.`,
   },
   retry: 'Tekrar dene',
   retryLabel: (title: string): string => `Tekrar dene: ${title}`,

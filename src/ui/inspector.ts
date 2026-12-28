@@ -62,6 +62,8 @@ export interface Inspector {
   readonly giving: boolean;
   /** The timeline is on screen. */
   readonly line: boolean;
+  /** Jobs put away by the user: no count has them. */
+  archived(): ReadonlySet<string>;
   /** `bugun` or `<tab>[:<arg>]` of the full panel (`admin=`), opened. */
   showBoard(spec: string, byKey?: boolean): void;
   /** TASK-749: `Board.mapFocus` while the wide mode is on screen, else the command card's conversation. */
@@ -428,6 +430,7 @@ export function createInspector(root: HTMLElement, o: InspectorOptions): Inspect
     get line() {
       return view?.kind === 'board' && board.line();
     },
+    archived: () => board.archived(),
     get giving() {
       return view?.kind === 'board' && board.newOpen();
     },

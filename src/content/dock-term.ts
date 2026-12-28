@@ -5,14 +5,10 @@
 export const DOCK_TERM = {
   /** `<key><fleet mode>` in this browser: which face the strip shows and the last session. */
   key: 'marisland.dock.',
-  /** The strip's switch. */
-  switchLabel: 'Alt şeridin görünümü',
-  timeline: 'Zaman çizelgesi',
-  terminal: 'Terminal',
   /** Under this strip width (px) the head drops words that are said elsewhere. */
   tightW: 760,
   /** Row height (px), also the line height of the text; rows drawn past each edge of the view. */
-  rowPx: 17,
+  rowPx: 19,
   overscan: 8,
   /** Within this many px of the end the terminal follows the feed. */
   stickPx: 20,
@@ -38,7 +34,6 @@ export const DOCK_TERM = {
   none: 'Henüz iş yok. Bir adaya iş yazınca ya da terminalde bir iş başlatınca burada görünür.',
   open: 'Panelde aç',
   openHint: 'İşi sağ panelde aç',
-  openIn: 'Terminalde aç',
   stop: 'Durdur',
   stopSure: 'Evet, durdur',
   decide: 'Karar ver',

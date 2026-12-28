@@ -1,3 +1,4 @@
+import { PROGRAM } from './program.ts';
 import type { BrandSectionId } from '../fleet/protocol.ts';
 import { money } from './fleet.ts';
 
@@ -132,12 +133,9 @@ Bölüm başına en çok ${o.facts} madde, madde başına en çok ${o.chars} kar
     go: 'Onayla ve yaz',
   },
   done: 'Yazıldı.',
-  waiting: 'Bridge’den cevap bekleniyor…',
-  offline: 'Bridge bağlı değil',
-  off: {
-    text: '“Markayı tanı” kapalı: bir Claude koşusu başlatır ve kotandan harcar. Açmak için bridge’i şöyle başlat:',
-    command: 'FLEET_CHAT=1 pnpm bridge',
-  },
+  waiting: 'Cevap bekleniyor…',
+  offline: PROGRAM.offline,
+  off: '“Markayı tanı” kapalı: proje klasörlerini Claude’a okutur ve kotandan harcar. Açmak için panelin bilgisayarındaki programı sohbet açık olarak yeniden başlat.',
 
   /** Why something is refused. */
   why: {

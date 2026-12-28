@@ -1,4 +1,4 @@
-import { SETTINGS, type SettingsView } from '../content/files.ts';
+import { FILES, SETTINGS, type SettingsView } from '../content/files.ts';
 import { FRAME, type FrameSection } from '../content/frame.ts';
 import { TODAY } from '../content/inbox.ts';
 import { MORNING } from '../content/morning.ts';
@@ -48,6 +48,8 @@ export interface Board {
   newOpen(): boolean;
   /** The timeline is on screen (while the panel is). */
   line(): boolean;
+  /** Jobs put away by the user. */
+  archived(): ReadonlySet<string>;
   /** Work waiting for the user: the number in the menu. */
   /** The number beside Bugün; `hint` says what it is made of. */
   setWaiting(n: number, hint: string): void;
@@ -107,11 +109,15 @@ export function createBoard(
 
   const el = document.createElement('div');
   el.className = 'mar-board';
-  const row = (cls: string, label: string, btns: readonly (readonly [string, string])[]): string =>
+  const row = (
+    cls: string,
+    label: string,
+    btns: readonly (readonly [string, string, string?])[],
+  ): string =>
     `<div class="mar-sub ${cls}" role="group" aria-label="${esc(label)}" hidden>${btns
       .map(
-        ([id, text]) =>
-          `<button type="button" data-sub="${id}" aria-pressed="false">${esc(text)}</button>`,
+        ([id, text, rest = '']) =>
+          `<button type="button" data-sub="${id}" aria-pressed="false"${rest ? ` aria-label="${esc(text + rest)}"` : ''}>${esc(text)}${rest ? `<span>${esc(rest)}</span>` : ''}</button>`,
       )
       .join('')}</div>`;
   el.innerHTML = `
@@ -148,13 +154,17 @@ export function createBoard(
     return t !== 'sessionlar' ? t : isSetting(sessView) ? 'ayarlar' : 'isler';
   };
 
-  const files = createFilesPage(o, (id) => openChat(id));
+  const rowCtx = { ...o, openSession: (id: string) => openJobOf(id) };
+  const files = createFilesPage(rowCtx, (id) => openChat(id));
   const jobs = createJobsTab(
     { ...o, openChat: (id) => openChat(id), give: slots.give },
     files.projects,
   );
   bar.append(jobs.tools);
-  const schedule = createScheduleView({ ...o, openChat: (id) => openChat(id) }, files.projects);
+  const schedule = createScheduleView(
+    { ...rowCtx, openChat: (id) => openChat(id) },
+    files.projects,
+  );
   const studio = createStudioView(o);
   const chat = createChatTab({ ...o, openJob: (id) => openJob(id) }, files.projects);
   const look = createLookView();
@@ -215,6 +225,40 @@ export function createBoard(
       (bars.find((b) => of(b) === id) ?? secBtn('isler')).focus({ preventScroll: true });
     },
   };
+  /**
+   * From a row of a project's page, of the report or of a scheduled job (TASK-761): the job opens in the
+   * place of that page, and the way back stands on the row again. `rowKey`: its `data-k`.
+   */
+  let rowKey = '';
+  const rowHome = (page: { el: HTMLElement }, back: () => string): JobsHome => ({
+    get back() {
+      return back();
+    },
+    get backLabel() {
+      return FILES.backLabel(back());
+    },
+    leave() {
+      const k = rowKey;
+      rowKey = '';
+      o.onSection();
+      if (o.capture) return;
+      const at = [...page.el.querySelectorAll<HTMLElement>('[data-k]')].find(
+        (e) => e.dataset.k === k && e.offsetParent,
+      );
+      (at ?? secBtn(section())).focus();
+    },
+  });
+  const filesHome = rowHome(files, () => files.heading());
+  const schedHome = rowHome(schedule, () => S.title);
+  function openJobOf(sid: string): void {
+    const job = o.store.sessions.get(sid)?.requestId;
+    // older than what the store keeps: only its own page may still know it
+    if (!job) return o.openSession(sid);
+    const a = document.activeElement;
+    rowKey = a instanceof HTMLElement ? (a.dataset.k ?? '') : '';
+    jobs.open(job);
+    showOverToday();
+  }
   function showOverToday(): void {
     o.onSection();
     if (!o.capture) focusJobPage();
@@ -262,8 +306,18 @@ export function createBoard(
     const board = tab === 'sessionlar' && sessView === 'liste';
     const onToday = tab === 'bugun';
     const onLine = tab === 'sessionlar' && sessView === 'cizelge';
-    jobs.home = onToday ? todayHome : onLine ? lineHome : null;
-    const over = (onToday || onLine) && jobs.covering;
+    const onFiles = tab === 'dosyalar';
+    const onSched = tab === 'sessionlar' && sessView === 'zamanli';
+    jobs.home = onToday
+      ? todayHome
+      : onLine
+        ? lineHome
+        : onFiles
+          ? filesHome
+          : onSched
+            ? schedHome
+            : null;
+    const over = jobs.home !== null && jobs.covering;
     // the one job page and the one inbox: an approval has one guarded place
     const host = onToday ? todayEl : body;
     if ((board || over) && jobs.el.parentElement !== host) host.append(jobs.el);
@@ -271,21 +325,20 @@ export function createBoard(
     today.el.hidden = over;
     chat.el.hidden = tab !== 'sohbet';
     newJob.el.hidden = tab !== 'yeni';
-    files.el.hidden = tab !== 'dosyalar';
+    files.el.hidden = !onFiles || over;
     jobs.el.hidden = !board && !over;
     slots.line.hidden = !onLine || over;
-    schedule.el.hidden = tab !== 'sessionlar' || sessView !== 'zamanli';
+    schedule.el.hidden = !onSched || over;
     studio.el.hidden = tab !== 'sessionlar' || sessView !== 'studyo';
     look.el.hidden = tab !== 'sessionlar' || sessView !== 'goruntu';
     // an open job stands alone, with its way back
     const syncTools = (): void => {
       jobs.tools.hidden = !board || jobs.covering;
-      bar.hidden = tab !== 'sessionlar' || ((board || onLine) && jobs.covering);
+      bar.hidden = tab !== 'sessionlar' || jobs.covering;
     };
     syncTools();
     renderAlert();
     if (tab === 'sohbet') chat.render();
-    else if (tab === 'dosyalar') files.render();
     else if (onToday) {
       if (over) {
         const had = jobs.el.contains(document.activeElement);
@@ -308,11 +361,15 @@ export function createBoard(
       jobs.render();
       if (!jobs.covering) {
         jobs.el.hidden = true;
-        slots.line.hidden = false;
+        const page = onLine ? slots.line : onFiles ? files.el : schedule.el;
+        page.hidden = false;
         syncTools();
+        if (onFiles) files.render();
+        else if (onSched) schedule.render();
       }
-    } else if (tab === 'sessionlar') {
-      if (sessView === 'zamanli') schedule.render();
+    } else if (onFiles) files.render();
+    else if (tab === 'sessionlar') {
+      if (onSched) schedule.render();
       else if (sessView === 'studyo') studio.render();
       else if (sessView === 'goruntu') look.render();
     } else if (tab === 'yeni') newJob.render();
@@ -368,8 +425,11 @@ export function createBoard(
   const openSection = (id: FrameSection): void => {
     // the menu leads to the page, not to the job over it
     if (id === 'bugun' && !onTodayPage()) jobs.query = '';
-    if (id === 'isler' && jobs.covering) jobs.open('');
-    if (id === 'dosyalar' && tab === id) files.home();
+    if ((id === 'isler' || id === 'ayarlar') && jobs.covering) jobs.open('');
+    if (id === 'dosyalar' && tab === id) {
+      if (jobs.covering) jobs.open('');
+      files.home();
+    }
     if (id === 'bugun' || id === 'sohbet' || id === 'dosyalar') setTab(id);
     else setSessView(id === 'ayarlar' ? setView : 'liste');
     o.onSection();
@@ -406,6 +466,7 @@ export function createBoard(
     today: onTodayPage,
     newOpen: () => tab === 'yeni',
     line: () => tab === 'sessionlar' && sessView === 'cizelge',
+    archived: () => jobs.archived(),
     setWaiting(n, hint) {
       if (secBtn('bugun').title !== hint) secBtn('bugun').title = hint;
       if (n === waiting) return;
@@ -442,6 +503,7 @@ export function createBoard(
       if (t === 'sessionlar' || t === 'sohbet') tab = t;
       if (FILE_LINKS.includes(t)) {
         tab = 'dosyalar';
+        jobs.query = '';
         files.show(t, arg);
       }
       if (t === 'sessionlar') {
@@ -487,8 +549,8 @@ export function createBoard(
         return true;
       }
       if (tab === 'sohbet') return chat.back();
+      if (tab === 'bugun' || jobs.covering) return jobs.back();
       if (tab === 'dosyalar') return files.back();
-      if (tab === 'bugun') return jobs.back();
       return sessView === 'zamanli'
         ? schedule.back()
         : sessView === 'studyo'

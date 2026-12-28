@@ -87,9 +87,9 @@ describe('deskLayout (TASK-756)', () => {
           vh - d.command.t + DESK.layout.gap,
         );
       }
-    // a phone: the lower half
+    // a phone: more than a third is left for the map
     const phone = deskLayout(390, 844, 'closed', true, false, true).command as Box;
-    expect(phone.t).toBeGreaterThanOrEqual(844 / 2 - 10);
+    expect(phone.t).toBeGreaterThanOrEqual(844 * 0.35);
     // the full panel shows the steps itself
     expect(deskLayout(1512, 860, 'wide', true, false, true).command).toBeNull();
   });

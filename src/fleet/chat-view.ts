@@ -3,6 +3,7 @@
  * the message field. Pure, no DOM.
  */
 import { CHAT, CHAT_VIEW as V } from '../content/chat.ts';
+import type { HowTo } from '../content/program.ts';
 import type { FleetMode } from './client.ts';
 import type { ChatState, ChatTurn } from './protocol.ts';
 
@@ -19,6 +20,11 @@ export const availText: Record<Exclude<ChatAvail, 'ok'>, string> = {
   old: V.old,
   off: V.off,
 };
+/** Which "Nasıl açılır?" stands under it. */
+export const availHow = { offline: 'program', old: 'old', off: 'chat' } as const satisfies Record<
+  Exclude<ChatAvail, 'ok'>,
+  HowTo
+>;
 
 /** The lines of a turn under its answer; every text is plain, the caller escapes it. */
 export interface TurnView {

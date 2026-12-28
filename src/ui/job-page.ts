@@ -230,7 +230,7 @@ export function createJobPage(o: BoardContext, h: JobPageHooks): JobPage {
       `${m.answer ? text(m.answer) : ''}${
         store.sessions.has(m.from)
           ? `<button class="mar-jact" type="button" data-tone="quiet" data-origin="${esc(m.from)}" data-k="origin" title="${esc(CONTINUE.fromHint(m.title))}">${esc(CONTINUE.from)}</button>`
-          : `<p class="mar-jquiet">${esc(CONTINUE.from)}</p>`
+          : `<p class="mar-jquiet">${esc(CONTINUE.fromGone)}</p>`
       }`,
     );
 

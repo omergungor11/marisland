@@ -1,3 +1,4 @@
+import { PROGRAM } from './program.ts';
 import type { TerminalAsk, TerminalWhy } from '../fleet/protocol.ts';
 
 /**
@@ -41,7 +42,7 @@ export const CONTINUE = {
   go: 'Buradan devam et',
   going: 'Başlatılıyor…',
   sample: 'Bu bir örnek iş: denemek serbest, kota harcanmaz.',
-  offline: 'Panelin bilgisayarındaki programla bağlantısı yok. Bağlantı gelince devam edebilirsin.',
+  offline: PROGRAM.offline,
   late: 'Henüz cevap gelmedi. Yeniden basabilirsin, iş iki kez başlamaz.',
   /** How long until `late`, until `unread` (ms). */
   lateMs: 15_000,
@@ -81,7 +82,9 @@ export const CONTINUE = {
   /** Its row in a list. */
   continuedLine: 'Bu işi buradan devam ettirdin.',
   /** On the copy. */
-  from: 'terminaldeki işin devamı',
+  from: 'Terminaldeki işi aç',
+  /** The same place, the terminal job is not listed any more. */
+  fromGone: 'Terminaldeki bir işin devamı',
   /** On the copy's page, over what the user answered. */
   mine: 'Senin cevabın',
   fromHint: (title: string): string => `Terminaldeki işi aç: ${title}`,

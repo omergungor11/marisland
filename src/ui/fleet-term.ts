@@ -25,7 +25,14 @@ import {
   type ChainLinks,
   type NowView,
 } from '../fleet/session-view.ts';
-import { byItself, isTerminal, outOfTurns, stateGlyph, workState } from '../fleet/state.ts';
+import {
+  agentName,
+  byItself,
+  isTerminal,
+  outOfTurns,
+  stateGlyph,
+  workState,
+} from '../fleet/state.ts';
 import type { ThemeId } from '../world/types.ts';
 import { agentOptions } from './agent-pick.ts';
 import { putPortrait, sessionLook } from './bot-portrait.ts';
@@ -190,7 +197,7 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
   // ---- head -----------------------------------------------------------------------------------
   const subHtml = (s: FleetSession, links: ChainLinks): string => {
     const term = isTerminal(s);
-    const who = term && !s.parentId ? (s.projectName ?? X.noProject) : s.agent;
+    const who = term && !s.parentId ? (s.projectName ?? X.noProject) : agentName(s.agent);
     const parts = [`<b>${term ? `${terminalMark(12)} ` : ''}${esc(who)}</b>`];
     if (s.model) parts.push(esc(s.model));
     const p = links.parent;
@@ -279,12 +286,12 @@ export function createFleetTerm(store: FleetStore, o: FleetTermOptions): FleetTe
     const row = (k: string, v: string): string => `<dt>${k}</dt><dd>${v}</dd>`;
     const subs = main ? subagentsOf(store, s) : [];
     const subRow = (x: FleetSession): string =>
-      `<li><button type="button" data-k="${esc(x.id)}" data-id="${esc(x.id)}" title="${esc(x.title)}">${disc(x.island)}<span><b>${esc(x.title)}</b><small>${esc(x.agent)} · ${esc(THEMES[x.island].displayName)}</small></span><span class="mar-ses-substate">${glyph(x)}${W.label[workState(x, 0)]}<small>${esc(sessionDuration(x, now))}</small></span></button></li>`;
+      `<li><button type="button" data-k="${esc(x.id)}" data-id="${esc(x.id)}" title="${esc(x.title)}">${disc(x.island)}<span><b>${esc(x.title)}</b><small>${esc(agentName(x.agent))} · ${esc(THEMES[x.island].displayName)}</small></span><span class="mar-ses-substate">${glyph(x)}${W.label[workState(x, 0)]}<small>${esc(sessionDuration(x, now))}</small></span></button></li>`;
     answer.show(s.id);
     answer.render(now);
     setHtml(
       infoEl,
-      `<dl>${row(F.project, esc(s.projectName ?? X.noProject))}${row(F.agent, esc(main ? X.main : s.agent))}${row(F.started, esc(relTime(s.startedAt, now, o.tzMin(now))))}</dl>${
+      `<dl>${row(F.project, esc(s.projectName ?? X.noProject))}${row(F.agent, esc(main ? X.main : agentName(s.agent)))}${row(F.started, esc(relTime(s.startedAt, now, o.tzMin(now))))}</dl>${
         main
           ? subs.length
             ? `<h4>${X.subs(subs.length)}</h4><ul>${subs.map(subRow).join('')}</ul>`

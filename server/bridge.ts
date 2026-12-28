@@ -37,6 +37,7 @@ import {
 } from '../src/fleet/protocol.ts';
 import { CHAT, ROUTE_RUN, ROUTE_RUN_WHY } from '../src/content/chat.ts';
 import { CONTINUE } from '../src/content/continue.ts';
+import { PROGRAM } from '../src/content/program.ts';
 import { WEB, WEB_PROMPT } from '../src/content/web.ts';
 import { parseReport } from '../src/fleet/report-text.ts';
 import { THEME_IDS } from '../src/world/types.ts';
@@ -198,7 +199,7 @@ process.on('SIGUSR1', () => {});
 const children = createChildren(join(RUNS, 'pids.json'));
 /** The bridge is going down: no process starts any more, whatever ends now would have led to. */
 let closing = false;
-const CLOSING = 'bridge kapanıyor';
+const CLOSING = PROGRAM.closing;
 
 /* ---------------------------------------------------------------- live session runtime */
 
@@ -1000,8 +1001,8 @@ async function sendSession(
   const blocked = (s: FleetSession): string | undefined => {
     if (by === 'chain') return s.status === 'waiting' ? undefined : 'send: parent is not waiting';
     if (by === 'user' && routes.active(s.requestId)) return ROUTE_RUN_WHY.send;
-    if (s.status === 'waiting') return 'send: önce bekleyen soruyu cevapla';
-    return isLive(s) ? 'send: session is still running' : undefined;
+    if (s.status === 'waiting') return 'önce bekleyen soruyu cevapla';
+    return isLive(s) ? 'iş hâlâ sürüyor, bitince yazabilirsin' : undefined;
   };
   const why = blocked(known);
   if (why) throw new Error(why);
@@ -1399,7 +1400,7 @@ function handleCommand(ws: WebSocket, raw: string, client: StudioClient): void {
           ...(typeof sessionId === 'string' ? { sessionId } : {}),
         });
       if (typeof sessionId === 'string' && viewOnly(sessionId)) return no(VIEW_ONLY);
-      if (typeof sessionId !== 'string' || !stopSession(sessionId)) no('no such live session');
+      if (typeof sessionId !== 'string' || !stopSession(sessionId)) no('bu iş artık sürmüyor');
       return;
     }
     case 'tail': {

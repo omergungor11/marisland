@@ -51,13 +51,13 @@ export const INTRO = {
 
 /** Loading-screen captions, rotated in order (ART_BIBLE §8; Phase 3 adds the agent-org lines). */
 export const LOADER_CAPTIONS: readonly string[] = [
-  'Raising islands…',
-  'Booting agents…',
-  'Planting palms…',
-  'Spinning up servers…',
-  'Teaching crabs to walk sideways…',
-  'Filling the lagoon…',
-  'Hanging the laundry…',
+  'Adalar yükseliyor…',
+  'Ekip uyanıyor…',
+  'Palmiyeler dikiliyor…',
+  'Makineler ısınıyor…',
+  'Yengeçler yan yan yürümeyi öğreniyor…',
+  'Lagün doluyor…',
+  'Çamaşırlar asılıyor…',
 ];
 
 /** HUD (ART_BIBLE §9). */

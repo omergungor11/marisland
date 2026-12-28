@@ -5,6 +5,7 @@ import { syncKeyed } from '../fleet/rows.ts';
 import { buildToday, todayTitle, type Today, type TodayRow } from '../fleet/today.ts';
 import type { BoardContext } from './board-context.ts';
 import { put, setHtml } from './dom.ts';
+import { missing } from './how.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
@@ -79,7 +80,7 @@ export function createTodayPage(o: TodayOptions, inbox: HTMLElement): TodayPage 
   const el = document.createElement('div');
   el.className = 'mar-td';
   el.innerHTML = `
-    <p class="mar-td-link" role="status" hidden></p>
+    <div class="mar-td-link" role="status" hidden></div>
     <p class="mar-td-calm" hidden>${esc(T.calm)}</p>
     <section class="mar-td-first" hidden><h3>${esc(T.first.title)}</h3><p>${esc(T.first.text)}</p><button class="mar-td-go" type="button" data-td="give">${esc(T.give)}</button></section>
     <div class="mar-td-cols">${COLUMNS.map(
@@ -124,7 +125,7 @@ export function createTodayPage(o: TodayOptions, inbox: HTMLElement): TodayPage 
     const t = model();
     const { waiting, running } = t.counts;
     link.hidden = t.link === 'on';
-    if (t.link !== 'on') setHtml(link, esc(T.link[t.link]).replace(/`(.+?)`/g, '<code>$1</code>'));
+    if (t.link !== 'on') setHtml(link, missing(T.link[t.link], 'program'));
     // without a word from a bridge nothing is known: no zeros, no "nothing to do"
     const known = t.link !== 'none';
     if (inbox.parentElement !== el) cols.before(inbox);

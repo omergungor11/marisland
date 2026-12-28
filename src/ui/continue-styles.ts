@@ -38,6 +38,11 @@ export const CONTINUE_CSS = `
 .mar-ct-sample{font:800 13.5px/1.4 ${nun};}
 .mar-ct-note{max-width:76ch;font:800 14px/1.45 ${nun};}
 .mar-ct-warn{color:#8E2F1F;}
+/* on screen while the question is read (TASK-761) */
+.mar-ct-acts{position:sticky;bottom:0;z-index:1;margin:-4px 0;padding:8px 0;background:var(--ct-bg);}
+/* the scrolling box ends with this much air */
+.mar-job .mar-ct-acts{bottom:-28px;}
+.mar-td .mar-ct-acts{bottom:-16px;}
 .mar-ct .mar-ct-go{min-height:44px;padding:0 22px;border-radius:12px;background:${UI.ink};color:#FFFFFF;font:800 15px/1 ${nun};}
 .mar-ct .mar-ct-go[aria-disabled="true"]{opacity:.55;cursor:default;}
 .mar-ct-term{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font:700 13.5px/1.4 ${nun};color:${quiet};}

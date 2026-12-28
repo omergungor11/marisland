@@ -85,12 +85,10 @@ export function giveStep(i: GiveInput): GiveStep {
 
 /**
  * The card needs its tall box: there is something to read before the next press. Without chat the way
- * out ("İşi bir adaya kendin ver") stands under the sentence.
+ * out ("İşi bir adaya kendin ver", "Nasıl açılır?") stands under the sentence.
  */
 export const giveIsHigh = (s: GiveStep): boolean =>
-  s.kind === 'blocked'
-    ? s.avail !== 'offline'
-    : !['write', 'load', 'think', 'started'].includes(s.kind);
+  !['write', 'load', 'think', 'started'].includes(s.kind);
 
 /** What a screen reader is told when the step comes up; '' nothing. `sample`: the data is invented. */
 export function giveSays(s: GiveStep, sample = false): string {

@@ -23,6 +23,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { MORNING } from '../src/content/morning.ts';
+import { PROGRAM } from '../src/content/program.ts';
 import { SCHEDULE } from '../src/content/schedule.ts';
 import {
   draftTitle,
@@ -437,7 +438,7 @@ export function createScheduler(o: SchedulerOptions): Scheduler {
 
   function command(v: Record<string, unknown>, page = false): void {
     // stopped: nothing starts by itself, and a file that could not be read is not overwritten
-    if (problem) throw new Error('zamanlayıcı durdu, bridge’i yeniden başlat');
+    if (problem) throw new Error(`zamanlayıcı durdu, ${PROGRAM.restart}`);
     try {
       run(v, page);
     } catch (e) {

@@ -96,8 +96,12 @@ export const GIVE_CSS = `
 .mar-route-short .mar-route-held{flex:none;order:3;font:800 14px/1.35 ${nun};color:${bad};}
 .mar-hud .mar-route-short .mar-route-acts [data-act="approve"]{min-width:112px;background:${go};color:#FFFFFF;}
 .mar-cmd-phone .mar-route-short .mar-route-body ol>li{grid-template-columns:minmax(0,1fr);}
-.mar-cmd-phone .mar-route-short li>span{-webkit-line-clamp:1;padding-left:29px;}
-.mar-hud .mar-cmd-phone .mar-route-short .mar-route-acts [data-act="whole"]{margin-left:0;}
+.mar-cmd-phone .mar-route-short li>span{display:block;padding-left:29px;}
+.mar-cmd-phone .mar-route-short{position:relative;}
+.mar-cmd-phone .mar-route-short .mar-route-kind{line-height:32px;margin-top:-6px;}
+.mar-hud .mar-cmd-phone .mar-route-short .mar-route-acts [data-act="whole"]{position:absolute;right:0;top:-6px;min-height:32px;margin:0;padding:0 2px;}
+/* no room beside the buttons */
+.mar-cmd-phone .mar-give[data-step="started"] .mar-give-sent:not(:last-child){display:none;}
 
 /* the page in the panel */
 .mar-new{height:100%;overflow-y:auto;overscroll-behavior:contain;padding:0 2px 12px;scrollbar-width:thin;scrollbar-color:${UI.muted} transparent;}
@@ -106,6 +110,7 @@ export const GIVE_CSS = `
 .mar-insp .mar-new-back{min-height:36px;margin-bottom:8px;border:0;border-radius:12px;padding:0 14px;background:#3B3A5A10;font:800 14px/1 ${nun};color:${UI.ink};cursor:pointer;}
 .mar-new-box{padding:16px;border-radius:16px;background:#FFFFFF;box-shadow:inset 0 0 0 1.5px #3B3A5A1F;}
 .mar-new-box .mar-give{grid-template-rows:auto auto;}
+.mar-insp-row .mar-new-box .mar-give[data-step="blocked"]{display:flex;flex-direction:column;align-items:stretch;}
 .mar-new-box .mar-give[data-step="write"] textarea{height:92px;}
 .mar-new-box .mar-give textarea{background:${mixHex(UI.surface, '#FFFFFF', 0.4)};}
 .mar-new-recipes{margin-top:20px;font:700 14px/1.4 ${nun};color:${mute(0.2)};}

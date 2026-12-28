@@ -87,7 +87,7 @@ describe('work state (TASK-721)', () => {
     expect(whoOf(term({ agent: 'default', projectName: 'ornek' }))).toBe('ornek');
     expect(whoOf(term({ agent: 'default' }))).toBe(TERMINAL_VIEW.name);
     expect(whoOf(term({ agent: 'qa', projectName: 'ornek' }))).toBe('qa');
-    expect(whoOf(sess('a', { agent: 'default' }))).toBe('default');
+    expect(whoOf(sess('a', { agent: 'default' }))).toBe('Genel agent');
   });
   it('idle terminal sessions stand behind the working ones', () => {
     const rows = panelRows(

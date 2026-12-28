@@ -2,6 +2,7 @@
  * Chat with a brand's agent or the general one (TASK-739): limits, Turkish copy, and what the agent
  * is told. The bridge enforces the limits (`server/chat.ts`). Pure data.
  */
+import { PROGRAM } from './program.ts';
 import { money } from './fleet.ts';
 
 export const CHAT = {
@@ -58,7 +59,8 @@ export const CHAT = {
     failed: 'Claude cevap veremedi.',
   },
   stopped: 'Durduruldu.',
-  interrupted: 'Bridge kapandığı için yarıda kaldı. Kendiliğinden yeniden başlamaz.',
+  interrupted:
+    'Panelin bilgisayarındaki program kapandığı için yarıda kaldı. Kendiliğinden yeniden başlamaz.',
   /** `ChatClosed.why`: a project the agent of its brand may not read. */
   closed: {
     private: 'özel verilerin ya da Claude kayıtlarının bulunduğu dizini içeriyor',
@@ -78,7 +80,7 @@ export const CHAT = {
 
   /** Refusals. */
   why: {
-    off: 'Sohbet kapalı. Açmak için bridge’i FLEET_CHAT=1 ile başlat.',
+    off: PROGRAM.chatOff,
     page: 'Sohbet yalnız panelden kullanılabilir.',
     input: 'Geçersiz sohbet komutu.',
     empty: 'Mesaj boş olamaz.',
@@ -185,13 +187,13 @@ export const CHAT_VIEW = {
   removeGo: 'Evet, sil',
   cancel: 'Vazgeç',
   answered: 'Cevap geldi.',
-  offline: 'Bridge’e bağlanılamıyor. Bridge’i başlat ve terminalde yazan bağlantıyı aç.',
-  old: 'Bu bridge sohbeti bilmiyor. Güncel kodla yeniden başlat.',
-  off: 'Sohbet kapalı. Açmak için bridge’i FLEET_CHAT=1 ile yeniden başlat.',
+  offline: PROGRAM.offline,
+  old: PROGRAM.old,
+  off: PROGRAM.chatOff,
   empty: 'Henüz sohbet yok',
   emptyHint:
     'Bir marka ya da “Genel” seç, aşağıya yaz. Agent yalnız okur, hiçbir şeyi değiştirmez.',
-  notSent: 'Gönderilemedi: bridge bağlı değil. Yazdığın duruyor.',
+  notSent: `Gönderilemedi, yazdığın duruyor. ${PROGRAM.offline}`,
   recipes: {
     hint: 'Biten bir planın kartından “Hazır iş olarak kaydet” ile eklenir.',
     remove: 'Sil',
@@ -265,8 +267,8 @@ export const CHAT_VIEW = {
     job: 'İşler’de aç',
     sending: 'Gönderiliyor…',
     superseded: 'Bunun yerine aşağıda yeni bir plan var.',
-    off: 'Sohbet kapalıyken onay verilemez.',
-    offline: 'Bridge bağlı değil: şimdi onay verilemez.',
+    off: `Şimdi onay verilemez. ${PROGRAM.chatOff}`,
+    offline: `Şimdi onay verilemez. ${PROGRAM.offline}`,
     changed: 'Kart değişti, basışın sayılmadı. Yeniden oku.',
     held: {
       early: 'Kart yeni açıldı ya da yer değiştirdi. Okuyup yeniden bas.',

@@ -1,3 +1,4 @@
+import { PROGRAM } from './program.ts';
 import type { StudioKind } from '../fleet/protocol.ts';
 
 /**
@@ -66,7 +67,7 @@ export const STUDIO = {
   cancel: 'Vazgeç',
   back: 'Forma dön',
   toPreview: 'Önizle',
-  waiting: 'Bridge’den cevap bekleniyor…',
+  waiting: 'Cevap bekleniyor…',
   noTools: 'araç yok',
   readOnly: 'Panelden değiştirilemez',
   notNow: 'Şu an kullanılamaz',
@@ -85,7 +86,7 @@ export const STUDIO = {
     /** Read out before a line of the difference. */
     added: 'eklendi',
     removed: 'silindi',
-    note: 'Bridge bu metni harfi harfine yazar. Commit etmez: dosyayı sen gözden geçirip commit edersin.',
+    note: 'Dosyaya harfi harfine bu metin yazılır. Commit edilmez: sen gözden geçirip commit edersin.',
     removeNote: 'Dosya diskten silinir. Commit edildiyse git geçmişinde kalır.',
     go: 'Onayla ve yaz',
     removeGo: 'Onayla ve kaldır',
@@ -96,15 +97,12 @@ export const STUDIO = {
   /** Agent choice where a session starts. */
   pick: { label: 'Agent', none: 'Adanın kendisi' },
 
-  offline: 'Bridge bağlı değil',
+  offline: PROGRAM.offline,
   /** Editing is off: how to switch it on. */
   how: {
     title: 'Düzenleme kapalı',
-    text: 'Agent ve skill dosyaları işlerin ne yapacağını belirler, bu yüzden panelden yazmak varsayılan olarak kapalıdır. Var olanlar aşağıda. Açmak için bridge’i şöyle başlat:',
-    command: 'FLEET_STUDIO=1 pnpm bridge',
-    or: 'Kalıcı olsun istersen (sonra bridge’i yeniden başlat):',
-    config: 'fleet/fleet.config.json → "studio": { "enabled": true }',
-    old: 'Bağlı bridge bu özelliği tanımıyor: güncel sürümle yeniden başlat.',
+    text: 'Agent ve skill dosyaları işlerin ne yapacağını belirler, bu yüzden sen açana kadar panelden değiştirilemez. Var olanlar aşağıda. Açmak için panelin bilgisayarındaki programı bu özellikle yeniden başlat.',
+    old: PROGRAM.old,
   },
 
   /** Why something is refused or shown read-only. */

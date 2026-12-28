@@ -23,7 +23,7 @@ import {
   trackAnswers,
 } from '../fleet/rows.ts';
 import { clipWords, tidyPaths } from '../fleet/report-text.ts';
-import { stateGlyph, whoOf } from '../fleet/state.ts';
+import { agentName, stateGlyph, whoOf } from '../fleet/state.ts';
 import type { ThemeId } from '../world/types.ts';
 import type { Continues } from '../fleet/continue.ts';
 import { createContinueForm } from './continue.ts';
@@ -156,7 +156,7 @@ export function createInbox(o: InboxOptions): Inbox {
     const s = it.session;
     return s
       ? [
-          it.kind === 'ask' ? `${TERMINAL_VIEW.name} · ${whoOf(s)}` : I.agent(s.agent),
+          it.kind === 'ask' ? `${TERMINAL_VIEW.name} · ${whoOf(s)}` : I.agent(agentName(s.agent)),
           sessionSpan(s, now),
           T.turns(s.turns),
           ...(s.costUsd !== undefined ? [T.cost(s.costUsd)] : []),

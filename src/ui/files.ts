@@ -19,6 +19,7 @@ import { createDocView } from './board-kb.ts';
 import { createProjectsView } from './board-projects.ts';
 import { createReportView } from './board-report.ts';
 import { guardSwap, put, setHtml, typedIn } from './dom.ts';
+import { missing } from './how.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
@@ -35,6 +36,8 @@ export interface FilesPage {
    * tabs (`projeler`, `hafiza`, `bilgi`, `raporlar`) with their arguments.
    */
   show(tab: string, arg: string): void;
+  /** Name of what is open in it, for the way back. */
+  heading(): string;
   /** The section was entered: files may have changed since. */
   enter(): void;
   /** The menu was pressed while the page is on screen: back to the list, unless something is typed. */
@@ -90,7 +93,7 @@ export function createFilesPage(
   el.className = 'mar-fl';
   el.innerHTML = `
     <div class="mar-fl-list">
-      <div class="mar-fl-top"><p>${esc(T.about)}</p><button class="mar-fl-btn" type="button" data-fl="add">${esc(T.project.add)}</button></div>
+      <div class="mar-fl-top"><p>${esc(T.about[0])}<span>${esc(T.about[1])}</span></p><button class="mar-fl-btn" type="button" data-fl="add">${esc(T.project.add)}</button></div>
       <div class="mar-fl-find">
         <input class="mar-fl-search" type="search" spellcheck="false" autocomplete="off" placeholder="${esc(T.search.placeholder)}" aria-label="${esc(T.search.placeholder)}">
         <select class="mar-fl-owner" aria-label="${esc(T.owner.label)}"></select>
@@ -303,7 +306,7 @@ export function createFilesPage(
     if (gone)
       setHtml(
         off,
-        `<p>${esc(tree ? T.off.old : T.off.text).replace(/`(.+?)`/g, '<code>$1</code>')}</p>${button('retry', T.off.retry)}`,
+        `<div>${missing(tree ? T.off.old : T.off.text, 'program')}</div>${button('retry', T.off.retry)}`,
       );
 
     const n = view.rows.length;
@@ -531,6 +534,10 @@ export function createFilesPage(
   return {
     el,
     projects: projects.projects,
+    heading() {
+      const v = top();
+      return v ? titleOf(v) : T.back;
+    },
     show(tab, arg) {
       stack = [];
       const openOne = (v: Open, how?: string): void => {

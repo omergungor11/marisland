@@ -28,6 +28,8 @@ import {
 } from '../fleet/timeline.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import type { LineSize } from './desk-layout.ts';
+import { put, setHtml } from './dom.ts';
+import { missing } from './how.ts';
 import { mixHex } from './hud-math.ts';
 import { escHtml as esc } from './md.ts';
 
@@ -92,9 +94,6 @@ interface LaneNode {
   key: string;
 }
 
-const put = (e: HTMLElement, text: string): void => {
-  if (e.textContent !== text) e.textContent = text;
-};
 const px = (n: number): string => `${Math.round(n * 10) / 10}px`;
 
 /** Fill and edge of a bar. */
@@ -134,7 +133,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
   el.innerHTML = `
     <header class="mar-tl-head">
       <button class="mar-tl-fleet" type="button" title="${C.openFleet}"><b>${C.fleet}</b><span></span></button>
-      <span class="mar-tl-off" hidden>${C.offline}</span>
+      <span class="mar-tl-off" hidden>${C.offline[0]}<span>${C.offline[1]}</span></span>
       <span class="mar-tl-sp"></span>
       <button class="mar-tl-older" type="button" title="${C.olderHint}" hidden></button>
       <div class="mar-tl-spans" role="group" aria-label="${C.spans}">${[[0, T.auto], ...T.spans]
@@ -142,7 +141,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
         .join('')}</div>
     </header>
     <div class="mar-tl-body"><div class="mar-tl-grid" aria-hidden="true"></div></div>
-    <p class="mar-tl-empty" hidden></p>
+    <div class="mar-tl-empty" hidden></div>
     <div class="mar-tl-tip" role="tooltip" id="mar-tl-tip"></div>`;
   root.appendChild(el);
   const q = <E extends HTMLElement>(sel: string): E => el.querySelector(sel) as E;
@@ -178,6 +177,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
   });
 
   let layout: LineSize | null = null;
+  let laneHead: number = DESK.layout.laneHead;
   let width = 0;
   /** 0 = auto. */
   let pinned = 0;
@@ -286,7 +286,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
     tip.innerHTML = `<b>${esc(s.title)}</b><span>${esc(parts.join(' · '))}</span><span>${esc(sessionDuration(s, now))} · ${esc(C.started(relTime(s.startedAt, now, o.tzMin(now))))}</span>${last ? `<span class="mar-tl-tiplast">${esc(last)}</span>` : ''}`;
     tip.style.setProperty('--acc', o.accents[s.island]);
     const w = tip.offsetWidth;
-    const { padX, laneHead, headH, axisH } = DESK.layout;
+    const { padX, headH, axisH } = DESK.layout;
     const mid = padX + laneHead + Math.max(b.x, b.hitX) + Math.min(b.w, b.hitW) / 2;
     const max = layout.w - w;
     const left = Math.max(0, Math.min(max, mid - w / 2));
@@ -376,8 +376,11 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
       if (!size) return;
       el.style.width = px(size.w);
       el.style.height = px(size.h);
-      el.classList.toggle('mar-tl-tight', size.w < DESK.layout.line.tightW);
-      width = size.w - 2 * DESK.layout.padX - DESK.layout.laneHead;
+      const tight = size.w < DESK.layout.line.tightW;
+      el.classList.toggle('mar-tl-tight', tight);
+      laneHead = tight ? DESK.layout.laneHeadTight : DESK.layout.laneHead;
+      el.style.setProperty('--tl-head', px(laneHead));
+      width = size.w - 2 * DESK.layout.padX - laneHead;
     },
     render(at) {
       if (!layout) return;
@@ -411,7 +414,7 @@ export function createTimelineDock(root: HTMLElement, o: TimelineDockOptions): T
       emptyEl.hidden = all.length > 0;
       // without a word from a bridge nothing is known: no "no jobs"
       const known = store.connected || store.ready;
-      put(emptyEl, known ? C.empty : TODAY.link.none.replace(/`/g, ''));
+      setHtml(emptyEl, known ? `<p>${esc(C.empty)}</p>` : missing(TODAY.link.none, 'program'));
       for (const b of spansEl.children as unknown as HTMLElement[]) {
         const v = Number(b.dataset.span);
         b.setAttribute('aria-pressed', String(v === pinned));

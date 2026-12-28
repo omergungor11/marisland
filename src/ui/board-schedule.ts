@@ -30,6 +30,7 @@ import { stateGlyph, workState } from '../fleet/state.ts';
 import { THEME_IDS, type ThemeId } from '../world/types.ts';
 import type { BoardContext } from './board-context.ts';
 import { put, setHtml, typedIn } from './dom.ts';
+import { howTo, missing } from './how.ts';
 import { escHtml as esc } from './md.ts';
 
 /**
@@ -151,8 +152,8 @@ export function createScheduleView(
   const howHtml = (old: boolean): string =>
     `<div class="mar-astate"><b>${esc(S.how.title)}</b>${
       old
-        ? `<p>${esc(S.how.old)}</p>`
-        : `<p>${esc(S.how.text)}</p><p><code>${esc(S.how.command)}</code></p><p>${esc(S.how.or)}</p><p><code>${esc(S.how.config)}</code></p><p>${esc(S.how.after)}</p><p>${esc(M.needs)}</p>`
+        ? missing(S.how.old, 'old')
+        : `<p>${esc(S.how.text)}</p><p>${esc(S.how.after)}</p><p>${esc(M.needs)}</p>${howTo('schedule')}`
     }</div>`;
 
   const sessionBtn = (s: FleetSession, key: string, text: string): string => {
@@ -283,7 +284,8 @@ export function createScheduleView(
     m.last?.status !== undefined && !!store.chat?.chats.some((c) => c.id === M.id);
   const morningHtml = (st: ScheduleState, now: number): string => {
     const m = st.morning;
-    if (!m) return `<b>${esc(M.title)}</b><p class="mar-sch-meta">${esc(M.why.old)}</p>`;
+    if (!m)
+      return `<b>${esc(M.title)}</b><div class="mar-sch-meta">${missing(M.why.old, 'old')}</div>`;
     const last = m.last
       ? `${relTime(m.last.at, now, o.tzMin(now))}, ${morningRun(m.last)}`
       : S.never;
@@ -304,7 +306,9 @@ export function createScheduleView(
       },
       `<span class="mar-fl-disc" aria-hidden="true">${SUN}</span>`,
     );
-    const why = m.why ? `<p class="mar-sch-warn">${esc(M.why[m.why])}</p>` : '';
+    const why = m.why
+      ? `<div class="mar-sch-warn">${m.why === 'chat' ? missing(M.why.chat, 'morning') : `<p>${esc(M.why[m.why])}</p>`}</div>`
+      : '';
     // the question says the cap itself, and has to fit a low panel together with its buttons
     if (asking || !opened.has(M.id)) return `${row}${why}`;
     const acts = `${canOpen(m) ? `<button class="mar-fl-btn" type="button" data-act="m-open" data-k="m-open">${esc(M.open)}</button>` : ''}${m.enabled ? `<button class="mar-fl-btn" type="button" data-act="m-time" data-k="m-time">${esc(M.change)}</button>` : ''}`;
@@ -526,7 +530,12 @@ export function createScheduleView(
     if (said && !(offline && said === S.offline)) lines.push(['bad', said]);
     setHtml(
       notes,
-      lines.map(([k, l]) => `<p class="mar-sch-note" data-n="${k}">${esc(l)}</p>`).join(''),
+      lines
+        .map(
+          ([k, l]) =>
+            `<div class="mar-sch-note" data-n="${k}">${l === S.offline ? missing(l, 'program') : `<p>${esc(l)}</p>`}</div>`,
+        )
+        .join(''),
     );
     formEl.hidden = !form;
     const saveBtn = formEl.querySelector<HTMLButtonElement>('[data-act="save"]');

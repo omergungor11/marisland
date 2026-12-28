@@ -1,3 +1,4 @@
+import { PROGRAM } from './program.ts';
 import type { ThemeId } from '../world/types.ts';
 import type { LineKind, SessionStatus } from '../fleet/protocol.ts';
 
@@ -25,7 +26,7 @@ export const FLEET_PANEL = {
   rowCap: 12,
   /** Running glyph halo pulse (s); off under capture (`.mar-hud-instant`). */
   pulseSeconds: 1.6,
-  fonts: { header: "600 18px/1.1 'Fredoka',sans-serif", row: "700 13px/1.3 'Nunito',sans-serif" },
+  fonts: { row: "700 13px/1.3 'Nunito',sans-serif" },
   statusLabel: {
     queued: 'sırada',
     running: 'sürüyor',
@@ -93,8 +94,8 @@ export const money = (usd: number): string => `$${usd.toFixed(2)}`;
 export const FLEET_KEY_CARD = {
   title: 'Panel için bağlantı gerekli',
   lines: [
-    'Bridge çalışıyor ama bu sayfada anahtarı yok ya da anahtar eski.',
-    'Bridge’i başlattığın terminalde yazan bağlantıyı aç. Bridge her başladığında yeni bir bağlantı yazar.',
+    'Panelin bilgisayarındaki program çalışıyor ama bu sayfa ona bağlı değil: bağlantısı yok ya da eski.',
+    'Programı başlattığın terminalde yazan bağlantıyı aç. Program her başladığında yeni bir bağlantı yazar.',
   ],
 } as const;
 
@@ -107,7 +108,7 @@ export const FLEET_TERM = {
   noLines: 'Henüz satır yok',
   newHint:
     'İlk yazdığın işi başlatır; ilk satırı başlık olur. Enter gönderir, Shift+Enter yeni satır açar.',
-  offline: 'Bridge bağlı değil, komut gitmedi',
+  offline: `Gönderilemedi. ${PROGRAM.offline}`,
   turns: (n: number): string => `${n} tur`,
   cost: (usd: number): string => money(usd),
   /** Prompt box height (px): min, max (it grows with the text up to max). */
@@ -154,7 +155,6 @@ export const FLEET_BOTS = {
     /** Cream ring radius (x gem half width) and the gem's lit top (accent mixed toward cream). */
     ring: 1.5,
     shine: '#FFF6E0',
-    shineMix: 0.25,
   },
   /** Capacity of the beacon InstancedMesh (one instance per bound bot; count 0 = no draw call). */
   maxBeacons: 64,
@@ -219,7 +219,6 @@ export const FLEET_DURATION = {
   hour: 'sa',
   day: 'g',
   /** The work of a job, apart from a session's span, which may hold hours of waiting. */
-  worked: (t: string): string => `${t} çalışma`,
   withWait: (t: string): string => `${t} (bekleme dahil)`,
 } as const;
 
@@ -304,8 +303,8 @@ export const FLEET_MOCK = {
     devops: [
       'Pages deploy süresini kısalt',
       'CI’da shots önbelleği',
-      'Bridge için systemd servis dosyası',
-      'pnpm bağımlılık güncellemesi',
+      'Yedekleme için servis dosyası',
+      'Paket güncellemesi',
       'Sürüm notlarını otomatik üret',
     ],
     research: [
@@ -384,7 +383,7 @@ export const FLEET_MOCK = {
       'Read .github/workflows/pages.yml',
       'pnpm audit: 0 kritik',
       'Edit .github/workflows/ci.yml',
-      'Bridge servisi yeniden başladı',
+      'Yedekleme servisi yeniden başladı',
       'Grep "cache" .github/',
     ],
     research: [
@@ -727,8 +726,6 @@ export const ADMIN = {
     short: '<1 dk',
     none: '—',
     atLeast: '≥ ',
-    long: 'uzun',
-    longHint: (dur: string): string => `${dur} süredir sürüyor`,
     noteTerminal: (n: number): string =>
       `Terminal (${n}): maliyet yok, tur alt sınır, süre boş beklemeyi de sayar; yalnız son saatler listelenir.`,
     noteUnknown: (n: number): string => `${n} adımın maliyeti henüz belli değil.`,
@@ -747,7 +744,7 @@ export const ADMIN = {
   },
   /** The knowledge base: files read over the bridge. */
   kb: {
-    offline: 'Bridge bağlı değil',
+    offline: PROGRAM.offline,
     kind: {
       memory: 'hafıza',
       knowledge: 'bilgi',
@@ -763,7 +760,7 @@ export const ADMIN = {
   fonts: {
     title: "600 18px/1.1 'Fredoka',sans-serif",
     body: "600 13.5px/1.5 'Nunito',sans-serif",
-    small: "800 11px/1.2 'Nunito',sans-serif",
+    small: "800 13px/1.2 'Nunito',sans-serif",
   },
 } as const;
 
